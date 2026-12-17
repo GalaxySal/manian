@@ -102,7 +102,7 @@ Handles are `u32`, and 0 means invalid. Functions return `u32` status (`OK` = 0)
 
 Programs:
 - **LIT**
-  - albedo = `tex0(uv * params0.xy) * vcolor * tint`, with 0.08 metal F0, energy-conserving GGX + Lambert.
+  - albedo = `tex0(uv * params0.xy) * vcolor * tint`, with dielectric **F0 = 0.04** (`F0 = mix(0.04, albedo, metal)`), energy-conserving GGX + Lambert.
   - Lighting:
     - The sun (shadowed) and up to `light_count` point lights, with falloff `(1-(d/r)^2)^2`.
     - Hemispheric ambient mixes `ambient_ground` and `sky_zenith`/`sky_horizon` by normal.y, times AO.

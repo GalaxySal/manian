@@ -239,17 +239,6 @@ fn capture(e: &mut Engine, path: &str) {
     }
 }
 
-fn env_for_hour(hour: f32, t: f32) -> FrameEnv {
-    let mut env = FrameEnv { time: t, ..FrameEnv::default() };
-    let ang = (hour / 24.0) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
-    let sun = vec3(ang.cos() * 0.6, ang.sin(), 0.45).normalize_or(Vec3::Y);
-    env.sun_dir = sun;
-    let day = crate::core::math::smoothstep(-0.12, 0.2, sun.y);
-    env.night = 1.0 - day;
-    env.sun_intensity = 3.2 * day;
-    env
-}
-
 fn dump_map(seed: u64, path: &str) -> Result<(), String> {
     let t0 = std::time::Instant::now();
     let map = Map::generate(seed);
@@ -385,7 +374,7 @@ pub fn run(args: Args) -> Result<(), String> {
         camera.aspect = e.width as f32 / e.height.max(1) as f32;
         camera.fov_y = e.settings.fov_deg.to_radians() * 0.75;
         let t = e.time as f32;
-        let mut env = env_for_hour(args.hour.unwrap_or(15.0), t);
+        let mut env = FrameEnv::at_hour(args.hour.unwrap_or(15.0), t);
         e.ui.begin(e.width, e.height);
 
         if let Some(g) = game.as_mut() {

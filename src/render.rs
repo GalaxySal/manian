@@ -1,5 +1,5 @@
 use crate::core::geom::Frustum;
-use crate::core::math::{Mat4, Quat, Vec3, vec3};
+use crate::core::math::{Mat4, Quat, Vec3, smoothstep, vec3};
 use crate::ffi;
 use crate::gfx::{Bone, Draw, FrameConstants, Gfx, Instance, Light, MaterialId, MeshId, Pass};
 
@@ -81,6 +81,53 @@ impl Default for FrameEnv {
             cloud_cover: 0.3,
             wind: 0.3,
             night: 0.0,
+        }
+    }
+}
+
+fn mix3(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    a.lerp(b, t.clamp(0.0, 1.0))
+}
+
+impl FrameEnv {
+    pub fn at_hour(hour: f32, time: f32) -> FrameEnv {
+        let ang = (hour.rem_euclid(24.0) / 24.0) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+        let sun = vec3(ang.cos() * 0.62, ang.sin(), 0.42).normalize_or(Vec3::Y);
+        let day = smoothstep(-0.10, 0.22, sun.y);
+        let dusk = (1.0 - (sun.y.abs() / 0.28).min(1.0)) * smoothstep(-0.25, 0.0, sun.y);
+        let night = 1.0 - day;
+
+        let zenith_day = vec3(0.20, 0.40, 0.76);
+        let horizon_day = vec3(0.66, 0.77, 0.88);
+        let zenith_night = vec3(0.010, 0.016, 0.035);
+        let horizon_night = vec3(0.030, 0.040, 0.065);
+        let horizon_dusk = vec3(0.95, 0.52, 0.28);
+        let zenith_dusk = vec3(0.24, 0.22, 0.40);
+
+        let mut zenith = mix3(zenith_night, zenith_day, day);
+        let mut horizon = mix3(horizon_night, horizon_day, day);
+        zenith = mix3(zenith, zenith_dusk, dusk * 0.7);
+        horizon = mix3(horizon, horizon_dusk, dusk);
+
+        let sun_warm = vec3(1.0, 0.56, 0.30);
+        let sun_white = vec3(1.0, 0.95, 0.87);
+        let low = 1.0 - smoothstep(0.05, 0.45, sun.y);
+        let moon = vec3(-sun.x, (-sun.y).max(0.25), -sun.z).normalize_or(Vec3::Y);
+        let (dir, color, intensity) =
+            if sun.y > -0.05 { (sun, mix3(sun_white, sun_warm, low), 3.2 * day) } else { (moon, vec3(0.55, 0.65, 0.90), 0.18) };
+
+        FrameEnv {
+            time,
+            sun_dir: dir,
+            sun_color: color,
+            sun_intensity: intensity,
+            sky_zenith: zenith,
+            sky_horizon: horizon,
+            ambient_ground: mix3(vec3(0.020, 0.022, 0.030), vec3(0.25, 0.23, 0.20), day),
+            fog_color: mix3(horizon * 0.9, horizon_dusk * 0.8, dusk * 0.5),
+            night,
+            exposure: 1.0 + night * 1.6,
+            ..FrameEnv::default()
         }
     }
 }
