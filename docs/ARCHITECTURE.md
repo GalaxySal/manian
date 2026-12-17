@@ -46,6 +46,7 @@ To verify rendering, open the PNG with the Read tool and look at it. A green bui
   - Generate and upload heavy content on background threads (`std::thread` plus `std::sync::mpsc`) and upload GPU data on the main thread.
   - Keep a time budget per frame for uploads.
   - The target is 60 fps at 1080p medium on an AMD R7 200-class GPU with an i7-2600, and playable on weak iGPUs at quality 0.
+- **No fake data.** The shipped game must never rely on placeholder stubs, hardcoded dummy values, mock content or dumped data. Every system produces real content: procedurally generated from the seed, or authored game data such as missions and text. Replace a stub with a real implementation. Dev tools like `--dump-map` or `--capture` only visualise what the game generates and never feed it.
 - **Original content.** Take no names, logos, likenesses or designs from existing games, brands or car makers. Vehicles may evoke real silhouettes but must be original. Architecture is a European and Turkish mix: stone houses, cumbalı (bay-window) timber houses, apartment blocks, çarşı (bazaar) rows, harbour warehouses. Avoid American clichés such as yellow school buses, US police cruisers and strip malls.
 - **UI style.** It must feel designed, not generic. Use restrained typography (Bahnschrift falls back to Segoe UI), a muted palette with one accent, thin rules, real hierarchy and no glassmorphism. Avoid neon gradients, emoji, a centered card stack and "AI dashboard" looks.
 
