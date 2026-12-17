@@ -1,0 +1,9 @@
+// ornek_eklenti.dll yüklüyse onun fonksiyonlarını kullanır.
+
+let SARAY = vec3(1200, 40, -3300)
+
+on eklenti_hazir(surum) {
+    ui.notify(ornek.selam("yolcu"))
+    let km = ornek.mesafe_km(game.player_pos(), SARAY)
+    ui.notify(fmt("Eski saraya {:.1} km var. (eklenti sürümü {})", km, surum))
+}

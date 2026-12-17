@@ -1,0 +1,79 @@
+// Liman Gecesi: gece 22:00 ile 05:00 arasında rıhtım bekçiliği.
+
+let RIHTIM = vec3(-8200, 2, 6400)
+let NOKTALAR = [vec3(-8150, 2, 6380), vec3(-8090, 2, 6455), vec3(-8240, 2, 6510)]
+let UCRET = 350
+let ZAMAN_SINIRI = 240
+
+let aktif = false
+let tamamlanan = 0
+
+fn gece_mi() {
+    let saat = game.hour()
+    return saat >= 22 or saat < 5
+}
+
+fn yakinda(hedef, yaricap) {
+    return game.player_pos().dist(hedef) < yaricap
+}
+
+fn noktaya_git(nokta) {
+    let isaret = world.add_marker(nokta, "kontrol")
+    let gecen = 0
+    while not yakinda(nokta, 6) {
+        wait 0.25
+        gecen += 0.25
+        if gecen > ZAMAN_SINIRI {
+            world.remove_marker(isaret)
+            return false
+        }
+    }
+    world.remove_marker(isaret)
+    return true
+}
+
+fn vardiya() {
+    aktif = true
+    ui.notify(fmt("Vardiya başladı: {} kontrol noktası.", len(NOKTALAR)))
+    let bulunan = 0
+    for i, nokta in NOKTALAR {
+        if not noktaya_git(nokta) {
+            ui.notify("Vardiya yarıda kaldı.")
+            break
+        }
+        bulunan += 1
+        ui.notify(fmt("Kontrol {}/{} tamam.", i + 1, len(NOKTALAR)))
+        if math.random() < 0.3 {
+            emit("liman_supheli", nokta)
+        }
+    }
+    if bulunan == len(NOKTALAR) {
+        tamamlanan += 1
+        player.add_money(UCRET + tamamlanan * 25)
+    }
+    aktif = false
+}
+
+fn bekci() {
+    while true {
+        wait_until(gece_mi() and not aktif and yakinda(RIHTIM, 15))
+        ui.hint("Bekçi kulübesinin önünde bekle...")
+        wait 3
+        if yakinda(RIHTIM, 15) {
+            vardiya()
+        }
+        wait_until(not gece_mi())
+    }
+}
+
+on liman_supheli(konum) {
+    let arac = game.spawn_vehicle("kamyonet", konum + vec3(12, 0, 0), 90)
+    wait 20
+    game.despawn(arac)
+}
+
+on save_loaded() {
+    aktif = false
+}
+
+start bekci()
