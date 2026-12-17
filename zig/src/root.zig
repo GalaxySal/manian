@@ -13,6 +13,7 @@ export fn mn_platform_init(cfg: ?*const api.WindowConfig) callconv(.c) u32 {
 }
 
 export fn mn_platform_shutdown() callconv(.c) void {
+    gamepad.rumble(0, 0);
     audio.close();
     window.shutdown();
 }

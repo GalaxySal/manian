@@ -91,6 +91,7 @@ pub fn shutdown() void {
     setMouseCapture(false);
     if (s.hwnd) |h| _ = w.DestroyWindow(h);
     s.hwnd = null;
+    _ = w.UnregisterClassW(&class_name, s.inst);
     _ = w.timeEndPeriod(1);
 }
 

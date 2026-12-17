@@ -149,6 +149,7 @@ pub extern "kernel32" fn LoadLibraryW(name: [*:0]const u16) callconv(.winapi) ?H
 pub extern "kernel32" fn GetProcAddress(module: HMODULE, name: [*:0]const u8) callconv(.winapi) ?FARPROC;
 pub extern "kernel32" fn FreeLibrary(module: HMODULE) callconv(.winapi) BOOL;
 
+pub extern "user32" fn UnregisterClassW(class: [*:0]const u16, inst: ?HINSTANCE) callconv(.winapi) BOOL;
 pub extern "user32" fn RegisterClassExW(wc: *const WNDCLASSEXW) callconv(.winapi) u16;
 pub extern "user32" fn CreateWindowExW(ex: u32, class: [*:0]const u16, title: [*:0]const u16, style: u32, x: i32, y: i32, w: i32, h: i32, parent: ?HWND, menu: ?*anyopaque, inst: ?HINSTANCE, param: ?*anyopaque) callconv(.winapi) ?HWND;
 pub extern "user32" fn DestroyWindow(hwnd: HWND) callconv(.winapi) BOOL;
