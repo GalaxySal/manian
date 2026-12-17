@@ -240,7 +240,16 @@ impl RenderList {
                 n += 1;
                 idx += 1;
             }
-            let d = Draw { mesh: mesh.0, material: material.0, first_index: 0, index_count: 0, instance_first: start, instance_count: n, bone_first: 0, bone_count: 0 };
+            let d = Draw {
+                mesh: mesh.0,
+                material: material.0,
+                first_index: 0,
+                index_count: 0,
+                instance_first: start,
+                instance_count: n,
+                bone_first: 0,
+                bone_count: 0,
+            };
             out.push(d);
             if caster && let Some(s) = shadow.as_deref_mut() {
                 s.push(d);
@@ -260,7 +269,16 @@ impl RenderList {
         self.transparent.sort_unstable_by_key(|i| i.key);
         Self::batch(&mut self.transparent, &mut self.instances, &mut self.draws_transparent, None, false);
         for s in &self.skinned {
-            let d = Draw { mesh: s.mesh.0, material: s.material.0, first_index: 0, index_count: 0, instance_first: 0, instance_count: 1, bone_first: s.bone_first, bone_count: s.bone_count };
+            let d = Draw {
+                mesh: s.mesh.0,
+                material: s.material.0,
+                first_index: 0,
+                index_count: 0,
+                instance_first: 0,
+                instance_count: 1,
+                bone_first: s.bone_first,
+                bone_count: s.bone_count,
+            };
             self.draws_skinned.push(d);
             if s.caster {
                 self.draws_skinned_shadow.push(d);

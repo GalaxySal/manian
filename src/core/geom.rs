@@ -71,7 +71,9 @@ impl Aabb {
     pub fn ray_hit(&self, r: &Ray, max_t: f32) -> Option<f32> {
         let mut tmin = 0.0f32;
         let mut tmax = max_t;
-        for (o, d, lo, hi) in [(r.origin.x, r.dir.x, self.min.x, self.max.x), (r.origin.y, r.dir.y, self.min.y, self.max.y), (r.origin.z, r.dir.z, self.min.z, self.max.z)] {
+        for (o, d, lo, hi) in
+            [(r.origin.x, r.dir.x, self.min.x, self.max.x), (r.origin.y, r.dir.y, self.min.y, self.max.y), (r.origin.z, r.dir.z, self.min.z, self.max.z)]
+        {
             if d.abs() < 1e-12 {
                 if o < lo || o > hi {
                     return None;

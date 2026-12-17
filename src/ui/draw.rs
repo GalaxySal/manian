@@ -1,5 +1,5 @@
 use super::text::Font;
-use crate::gfx::{Draw, Gfx, Indices, Material, MaterialId, MeshId, Program, TextureId, VertexUi, Blend};
+use crate::gfx::{Blend, Draw, Gfx, Indices, Material, MaterialId, MeshId, Program, TextureId, VertexUi};
 use crate::render::RenderList;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,7 +46,19 @@ impl Ui {
     pub fn new(gfx: &mut Gfx, white: TextureId) -> Ui {
         let font = Font::load(gfx, &["Bahnschrift", "Segoe UI", "Arial"], 32, 400);
         let font_bold = Font::load(gfx, &["Bahnschrift SemiBold", "Segoe UI Semibold", "Arial"], 48, 600);
-        Ui { width: 1.0, height: 1.0, scale: 1.0, font, font_bold, vertices: Vec::new(), indices: Vec::new(), batches: Vec::new(), mesh: MeshId(0), materials: Vec::new(), white }
+        Ui {
+            width: 1.0,
+            height: 1.0,
+            scale: 1.0,
+            font,
+            font_bold,
+            vertices: Vec::new(),
+            indices: Vec::new(),
+            batches: Vec::new(),
+            mesh: MeshId(0),
+            materials: Vec::new(),
+            white,
+        }
     }
 
     pub fn begin(&mut self, width: u32, height: u32) {
@@ -141,7 +153,16 @@ impl Ui {
         let batches = std::mem::take(&mut self.batches);
         for (tex, first, count) in &batches {
             let mat = self.material(gfx, *tex);
-            list.push_ui(Draw { mesh: self.mesh.0, material: mat.0, first_index: *first, index_count: *count, instance_first: 0, instance_count: 1, bone_first: 0, bone_count: 0 });
+            list.push_ui(Draw {
+                mesh: self.mesh.0,
+                material: mat.0,
+                first_index: *first,
+                index_count: *count,
+                instance_first: 0,
+                instance_count: 1,
+                bone_first: 0,
+                bone_count: 0,
+            });
         }
         self.batches = batches;
     }

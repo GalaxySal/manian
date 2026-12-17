@@ -35,7 +35,13 @@ pub mod vk {
         KEY_0 + if d > 9 { 9 } else { d }
     }
     pub const fn f(n: u8) -> u8 {
-        F1 + if n == 0 { 0 } else if n > 12 { 11 } else { n - 1 }
+        F1 + if n == 0 {
+            0
+        } else if n > 12 {
+            11
+        } else {
+            n - 1
+        }
     }
 }
 

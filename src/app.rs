@@ -46,7 +46,21 @@ pub struct Args {
 
 impl Default for Args {
     fn default() -> Self {
-        Args { backend: None, width: None, height: None, fullscreen: None, capture: None, frames: None, scene: Scene::Game, seed: 0x4d41_4e49_414e, pos: None, look: None, hour: None, quality: None, dump_map: None }
+        Args {
+            backend: None,
+            width: None,
+            height: None,
+            fullscreen: None,
+            capture: None,
+            frames: None,
+            scene: Scene::Game,
+            seed: 0x4d41_4e49_414e,
+            pos: None,
+            look: None,
+            hour: None,
+            quality: None,
+            dump_map: None,
+        }
     }
 }
 
@@ -239,7 +253,14 @@ fn env_for_hour(hour: f32, t: f32) -> FrameEnv {
 fn dump_map(seed: u64, path: &str) -> Result<(), String> {
     let t0 = std::time::Instant::now();
     let map = Map::generate(seed);
-    log_info!("map generated in {:.2}s: {} buildings, {} props, {} road edges, {} pois", t0.elapsed().as_secs_f32(), map.buildings.len(), map.props.len(), map.roads.edges.len(), map.pois.len());
+    log_info!(
+        "map generated in {:.2}s: {} buildings, {} props, {} road edges, {} pois",
+        t0.elapsed().as_secs_f32(),
+        map.buildings.len(),
+        map.props.len(),
+        map.roads.edges.len(),
+        map.pois.len()
+    );
     let size = 2048;
     let rgba = crate::world::debug::overview(&map, size);
     let bytes = png::encode_rgba(size, size, &rgba).ok_or("png encode failed")?;
@@ -392,10 +413,27 @@ pub fn run(args: Args) -> Result<(), String> {
                 streamer.update(&mut e.gfx, &e.assets, camera.pos);
                 streamer.draw(&mut e.list, &camera, env.night);
                 let st = streamer.stats();
-                e.ui.text(16.0, 40.0, 18.0, [255, 255, 255, 230], Align::Left, &format!("{:.0},{:.0},{:.0}  chunks {} / {}  tris {}", camera.pos.x, camera.pos.y, camera.pos.z, st.chunks_loaded, st.chunks_pending, st.triangles));
+                e.ui.text(
+                    16.0,
+                    40.0,
+                    18.0,
+                    [255, 255, 255, 230],
+                    Align::Left,
+                    &format!(
+                        "{:.0},{:.0},{:.0}  chunks {} / {}  tris {}",
+                        camera.pos.x, camera.pos.y, camera.pos.z, st.chunks_loaded, st.chunks_pending, st.triangles
+                    ),
+                );
             }
             let s = e.gfx.stats();
-            e.ui.text(16.0, 16.0, 18.0, [255, 255, 255, 230], Align::Left, &format!("{} {:.0} fps  draws {}  tris {}", e.gfx.backend().name(), fps_acc.2, s.draw_calls, s.triangles));
+            e.ui.text(
+                16.0,
+                16.0,
+                18.0,
+                [255, 255, 255, 230],
+                Align::Left,
+                &format!("{} {:.0} fps  draws {}  tris {}", e.gfx.backend().name(), fps_acc.2, s.draw_calls, s.triangles),
+            );
         }
 
         e.ui.end(&mut e.gfx, &mut e.list);

@@ -322,13 +322,7 @@ impl Quat {
             b = Quat { x: -o.x, y: -o.y, z: -o.z, w: -o.w };
         }
         if d > 0.9995 {
-            return Quat {
-                x: lerp(self.x, b.x, t),
-                y: lerp(self.y, b.y, t),
-                z: lerp(self.z, b.z, t),
-                w: lerp(self.w, b.w, t),
-            }
-            .normalize();
+            return Quat { x: lerp(self.x, b.x, t), y: lerp(self.y, b.y, t), z: lerp(self.z, b.z, t), w: lerp(self.w, b.w, t) }.normalize();
         }
         let th = d.clamp(-1.0, 1.0).acos();
         let s = th.sin();
@@ -376,9 +370,7 @@ impl Mat4 {
     }
     pub fn to_cols_array(self) -> [f32; 16] {
         let c = &self.c;
-        [
-            c[0][0], c[0][1], c[0][2], c[0][3], c[1][0], c[1][1], c[1][2], c[1][3], c[2][0], c[2][1], c[2][2], c[2][3], c[3][0], c[3][1], c[3][2], c[3][3],
-        ]
+        [c[0][0], c[0][1], c[0][2], c[0][3], c[1][0], c[1][1], c[1][2], c[1][3], c[2][0], c[2][1], c[2][2], c[2][3], c[3][0], c[3][1], c[3][2], c[3][3]]
     }
     pub fn translation(t: Vec3) -> Mat4 {
         let mut m = Mat4::IDENTITY;
@@ -423,14 +415,7 @@ impl Mat4 {
         let f = (target - eye).normalize_or(Vec3::Z);
         let s = f.cross(up).normalize_or(Vec3::X);
         let u = s.cross(f);
-        Mat4 {
-            c: [
-                [s.x, u.x, -f.x, 0.0],
-                [s.y, u.y, -f.y, 0.0],
-                [s.z, u.z, -f.z, 0.0],
-                [-s.dot(eye), -u.dot(eye), f.dot(eye), 1.0],
-            ],
-        }
+        Mat4 { c: [[s.x, u.x, -f.x, 0.0], [s.y, u.y, -f.y, 0.0], [s.z, u.z, -f.z, 0.0], [-s.dot(eye), -u.dot(eye), f.dot(eye), 1.0]] }
     }
     pub fn perspective_rh_zo(fov_y: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
         let h = 1.0 / (fov_y * 0.5).tan().max(1e-6);

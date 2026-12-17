@@ -116,6 +116,13 @@ pub fn build(kind: VehicleKind, lod: Lod) -> VehicleModel {
     let mut body = Model::default();
     body.part(MatKey::CarPaint).add_box(vec3(0.0, s.half_extents.y + 0.2, 0.0), s.half_extents * 0.95, Quat::IDENTITY, 1.0, &Surf::default());
     let mut wheel = Model::default();
-    wheel.part(MatKey::CarRubber).add_cylinder(vec3(-s.wheel_width * 0.5, 0.0, 0.0), vec3(s.wheel_width, 0.0, 0.0), (s.wheel_radius, s.wheel_radius), 16, true, &Surf::default());
+    wheel.part(MatKey::CarRubber).add_cylinder(
+        vec3(-s.wheel_width * 0.5, 0.0, 0.0),
+        vec3(s.wheel_width, 0.0, 0.0),
+        (s.wheel_radius, s.wheel_radius),
+        16,
+        true,
+        &Surf::default(),
+    );
     VehicleModel { body, wheel, spec: s }
 }

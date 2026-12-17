@@ -41,7 +41,11 @@ fn parse_table(src: &str) -> HashMap<String, String> {
 fn tables() -> &'static RwLock<Tables> {
     static T: OnceLock<RwLock<Tables>> = OnceLock::new();
     T.get_or_init(|| {
-        RwLock::new(Tables { current: Lang::Tr, tr: parse_table(include_str!("../../assets/lang/tr.txt")), en: parse_table(include_str!("../../assets/lang/en.txt")) })
+        RwLock::new(Tables {
+            current: Lang::Tr,
+            tr: parse_table(include_str!("../../assets/lang/tr.txt")),
+            en: parse_table(include_str!("../../assets/lang/en.txt")),
+        })
     })
 }
 
