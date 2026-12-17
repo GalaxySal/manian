@@ -41,11 +41,12 @@ pub struct Args {
     pub look: Option<(f32, f32)>,
     pub hour: Option<f32>,
     pub quality: Option<u32>,
+    pub dump_map: Option<String>,
 }
 
 impl Default for Args {
     fn default() -> Self {
-        Args { backend: None, width: None, height: None, fullscreen: None, capture: None, frames: None, scene: Scene::Game, seed: 0x4d41_4e49_414e, pos: None, look: None, hour: None, quality: None }
+        Args { backend: None, width: None, height: None, fullscreen: None, capture: None, frames: None, scene: Scene::Game, seed: 0x4d41_4e49_414e, pos: None, look: None, hour: None, quality: None, dump_map: None }
     }
 }
 
@@ -89,6 +90,7 @@ impl Args {
                 }
                 "--hour" => a.hour = val().parse().ok(),
                 "--quality" => a.quality = val().parse().ok(),
+                "--dump-map" => a.dump_map = Some(val()),
                 _ => log_warn!("unknown argument {flag}"),
             }
         }
@@ -234,8 +236,23 @@ fn env_for_hour(hour: f32, t: f32) -> FrameEnv {
     env
 }
 
+fn dump_map(seed: u64, path: &str) -> Result<(), String> {
+    let t0 = std::time::Instant::now();
+    let map = Map::generate(seed);
+    log_info!("map generated in {:.2}s: {} buildings, {} props, {} road edges, {} pois", t0.elapsed().as_secs_f32(), map.buildings.len(), map.props.len(), map.roads.edges.len(), map.pois.len());
+    let size = 2048;
+    let rgba = crate::world::debug::overview(&map, size);
+    let bytes = png::encode_rgba(size, size, &rgba).ok_or("png encode failed")?;
+    std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+    log_info!("map overview written to {path}");
+    Ok(())
+}
+
 pub fn run(args: Args) -> Result<(), String> {
     crate::core::log::init("manian.log");
+    if let Some(path) = args.dump_map.as_deref() {
+        return dump_map(args.seed, path);
+    }
     let mut settings = Settings::load();
     if let Some(b) = args.backend {
         settings.backend = b;

@@ -17,7 +17,7 @@ mod world;
 
 fn main() {
     let args = app::Args::parse();
-    let interactive = args.frames.is_none();
+    let interactive = args.frames.is_none() && args.dump_map.is_none();
     if let Err(e) = app::run(args) {
         log_error!("{e}");
         if interactive {
