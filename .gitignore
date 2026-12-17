@@ -1,0 +1,8 @@
+/target
+/zig/.zig-cache
+/zig/zig-out
+*.png
+!assets/**/*.png
+/captures
+/mods
+manian.log
