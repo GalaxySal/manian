@@ -157,6 +157,27 @@ pub extern "kernel32" fn GetProcAddress(m: HMODULE, name: [*:0]const u8) callcon
 pub extern "kernel32" fn QueryPerformanceCounter(out: *i64) callconv(.winapi) BOOL;
 pub extern "kernel32" fn QueryPerformanceFrequency(out: *i64) callconv(.winapi) BOOL;
 pub extern "kernel32" fn Sleep(ms: u32) callconv(.winapi) void;
+pub extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
+pub extern "kernel32" fn CreateThread(attr: ?*anyopaque, stack: usize, start: *const fn (?*anyopaque) callconv(.winapi) u32, param: ?*anyopaque, flags: u32, id: ?*u32) callconv(.winapi) ?HANDLE;
+pub extern "kernel32" fn CreateEventW(attr: ?*anyopaque, manual: BOOL, initial: BOOL, name: ?[*:0]const u16) callconv(.winapi) ?HANDLE;
+pub extern "kernel32" fn SetEvent(h: HANDLE) callconv(.winapi) BOOL;
+pub extern "kernel32" fn WaitForSingleObject(h: HANDLE, ms: u32) callconv(.winapi) u32;
+pub extern "kernel32" fn WaitForMultipleObjects(n: u32, hs: [*]const HANDLE, all: BOOL, ms: u32) callconv(.winapi) u32;
+pub extern "kernel32" fn CloseHandle(h: HANDLE) callconv(.winapi) BOOL;
+pub extern "kernel32" fn GetCurrentThread() callconv(.winapi) HANDLE;
+pub extern "kernel32" fn SetThreadPriority(h: HANDLE, prio: i32) callconv(.winapi) BOOL;
+
+pub extern "ole32" fn CoInitializeEx(reserved: ?*anyopaque, flags: u32) callconv(.winapi) HRESULT;
+pub extern "ole32" fn CoUninitialize() callconv(.winapi) void;
+pub extern "ole32" fn CoCreateInstance(clsid: *const GUID, outer: ?*anyopaque, ctx: u32, iid: *const GUID, out: *?*anyopaque) callconv(.winapi) HRESULT;
+pub extern "ole32" fn CoTaskMemFree(p: ?*anyopaque) callconv(.winapi) void;
+
+pub const INFINITE: u32 = 0xFFFFFFFF;
+pub const WAIT_OBJECT_0: u32 = 0;
+pub const WAIT_TIMEOUT: u32 = 258;
+pub const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
+pub const COINIT_MULTITHREADED: u32 = 0;
+pub const CLSCTX_ALL: u32 = 0x17;
 
 pub extern "user32" fn RegisterClassExW(wc: *const WNDCLASSEXW) callconv(.winapi) u16;
 pub extern "user32" fn UnregisterClassW(name: [*:0]const u16, inst: ?HINSTANCE) callconv(.winapi) BOOL;
