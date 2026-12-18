@@ -18,6 +18,8 @@ export fn mn_platform_shutdown() void {
     if (gfx) |g| g.shutdown();
     gfx = null;
     audio.close();
+    gamepad.shutdown();
+    font.shutdown();
     window.shutdown();
 }
 
