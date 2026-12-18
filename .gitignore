@@ -4,3 +4,4 @@ zig-out/
 /saves/
 /screenshots/
 *.pdb
+/.claude/
