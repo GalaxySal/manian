@@ -93,6 +93,10 @@ impl Vec2 {
         let l = self.length();
         if l > 1e-8 { self * (1.0 / l) } else { Vec2::ZERO }
     }
+    pub fn normalize_or(self, fallback: Vec2) -> Vec2 {
+        let l = self.length();
+        if l > 1e-8 { self * (1.0 / l) } else { fallback }
+    }
     pub fn perp(self) -> Vec2 {
         vec2(-self.y, self.x)
     }
