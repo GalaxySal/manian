@@ -107,7 +107,7 @@ pub fn prop_mesh(kind: PropKind, lod: u8) -> Vec<MeshPart> {
     let paint = surf(Material::Metal, [40, 52, 46], 0.6).metal(0.4);
     match kind {
         PropKind::StreetLamp => {
-            mb.cylinder(o, Vec3::ZERO, 0.12, 0.07, 7.2, segs.min(6), &paint, false);
+            mb.cylinder(o, Vec3::ZERO, (0.12, 0.07, 7.2), segs.min(6), &paint, false);
             mb.obox(o, vec3(0.0, 7.15, 0.7), vec3(0.04, 0.0, 0.0), vec3(0.0, 0.04, 0.0), vec3(0.0, 0.0, 0.75), &paint);
             mb.obox(o, vec3(0.0, 7.05, 1.4), vec3(0.18, 0.0, 0.0), vec3(0.0, 0.08, 0.0), vec3(0.0, 0.0, 0.3), &paint);
             mb.quad(o, [vec3(-0.15, 6.96, 1.15), vec3(0.15, 6.96, 1.15), vec3(0.15, 6.96, 1.65), vec3(-0.15, 6.96, 1.65)], &surf(Material::Light, [255, 230, 190], 0.3).emissive(1.0));
@@ -120,7 +120,7 @@ pub fn prop_mesh(kind: PropKind, lod: u8) -> Vec<MeshPart> {
                 mb.abox(o, vec3(x - 0.04, 0.0, -0.22), vec3(x + 0.04, 0.42, 0.2), &metal);
             }
         }
-        PropKind::Bin => mb.cylinder(o, Vec3::ZERO, 0.28, 0.3, 1.0, segs, &surf(Material::Metal, [60, 80, 70], 0.6), true),
+        PropKind::Bin => mb.cylinder(o, Vec3::ZERO, (0.28, 0.3, 1.0), segs, &surf(Material::Metal, [60, 80, 70], 0.6), true),
         PropKind::BusStop => {
             let glass = surf(Material::Glass, [170, 190, 200], 0.1).alpha(90);
             mb.abox(o, vec3(-2.2, 2.5, -0.9), vec3(2.2, 2.62, 0.7), &surf(Material::Metal, [200, 200, 196], 0.4));
@@ -132,9 +132,9 @@ pub fn prop_mesh(kind: PropKind, lod: u8) -> Vec<MeshPart> {
             mb.abox(o, vec3(2.2, 0.0, 0.3), vec3(2.3, 2.9, 0.4), &metal);
             mb.abox(o, vec3(2.1, 2.3, 0.28), vec3(2.6, 2.9, 0.42), &surf(Material::Metal, [30, 90, 150], 0.5));
         }
-        PropKind::Bollard => mb.cylinder(o, Vec3::ZERO, 0.1, 0.09, 0.9, segs.min(6), &surf(Material::Metal, [50, 50, 50], 0.5), true),
+        PropKind::Bollard => mb.cylinder(o, Vec3::ZERO, (0.1, 0.09, 0.9), segs.min(6), &surf(Material::Metal, [50, 50, 50], 0.5), true),
         PropKind::TrafficLight => {
-            mb.cylinder(o, Vec3::ZERO, 0.09, 0.08, 3.2, 6, &paint, false);
+            mb.cylinder(o, Vec3::ZERO, (0.09, 0.08, 3.2), 6, &paint, false);
             mb.abox(o, vec3(-0.17, 3.2, -0.15), vec3(0.17, 4.2, 0.15), &surf(Material::Metal, [30, 30, 30], 0.6));
             for (k, c) in [[220u8, 40, 30], [230, 170, 30], [40, 200, 80]].iter().enumerate() {
                 let y = 4.05 - k as f32 * 0.3;
@@ -142,7 +142,7 @@ pub fn prop_mesh(kind: PropKind, lod: u8) -> Vec<MeshPart> {
             }
         }
         PropKind::StopSign | PropKind::YieldSign => {
-            mb.cylinder(o, Vec3::ZERO, 0.04, 0.04, 2.2, 5, &metal, false);
+            mb.cylinder(o, Vec3::ZERO, (0.04, 0.04, 2.2), 5, &metal, false);
             let red = surf(Material::Metal, [190, 30, 30], 0.5);
             let n = if kind == PropKind::StopSign { 8 } else { 3 };
             let c = vec3(0.0, 2.45, 0.05);
@@ -156,11 +156,11 @@ pub fn prop_mesh(kind: PropKind, lod: u8) -> Vec<MeshPart> {
             }
         }
         PropKind::PowerPole => {
-            mb.cylinder(o, Vec3::ZERO, 0.16, 0.11, 9.5, 6, &wood([96, 74, 52]), false);
+            mb.cylinder(o, Vec3::ZERO, (0.16, 0.11, 9.5), 6, &wood([96, 74, 52]), false);
             mb.abox(o, vec3(-1.1, 8.9, -0.06), vec3(1.1, 9.05, 0.06), &wood([90, 70, 50]));
         }
         PropKind::Umbrella => {
-            mb.cylinder(o, Vec3::ZERO, 0.03, 0.03, 2.3, 4, &metal, false);
+            mb.cylinder(o, Vec3::ZERO, (0.03, 0.03, 2.3), 4, &metal, false);
             mb.lathe(o, vec3(0.0, 2.0, 0.0), &[(1.4, 0.0), (0.02, 0.45)], 8, &surf(Material::Fabric, [230, 220, 200], 0.9));
             mb.lathe(o, vec3(0.0, 2.0, 0.0), &[(0.02, 0.44), (1.38, -0.01)], 8, &surf(Material::Fabric, [200, 190, 170], 0.9));
         }
@@ -182,15 +182,15 @@ fn tree(mb: &mut MeshBuilder, t: TreeKind, lod: u8) {
     let bark = wood([92, 76, 60]);
     match t {
         TreeKind::Pine => {
-            mb.cylinder(o, Vec3::ZERO, 0.25, 0.12, 9.0, 5, &bark, false);
+            mb.cylinder(o, Vec3::ZERO, (0.25, 0.12, 9.0), 5, &bark, false);
             mb.lathe(o, vec3(0.0, 5.0, 0.0), &[(0.01, -0.8), (2.6, 0.0), (1.6, 2.2), (2.2, 2.3), (0.9, 4.6), (1.3, 4.7), (0.02, 7.2)], s, &surf(Material::Foliage, [52, 78, 50], 0.9));
         }
         TreeKind::Cypress => {
-            mb.cylinder(o, Vec3::ZERO, 0.15, 0.1, 1.5, 5, &bark, false);
+            mb.cylinder(o, Vec3::ZERO, (0.15, 0.1, 1.5), 5, &bark, false);
             crown(mb, vec3(0.0, 6.0, 0.0), 1.1, 5.4, [44, 70, 44], s);
         }
         TreeKind::Plane => {
-            mb.cylinder(o, Vec3::ZERO, 0.32, 0.22, 6.0, 6, &wood([150, 140, 120]), false);
+            mb.cylinder(o, Vec3::ZERO, (0.32, 0.22, 6.0), 6, &wood([150, 140, 120]), false);
             crown(mb, vec3(0.0, 8.5, 0.0), 4.4, 3.6, [86, 118, 60], s + 1);
             if lod == 0 {
                 crown(mb, vec3(1.8, 7.4, 1.0), 2.6, 2.2, [80, 112, 56], s);
@@ -198,29 +198,29 @@ fn tree(mb: &mut MeshBuilder, t: TreeKind, lod: u8) {
             }
         }
         TreeKind::Oak => {
-            mb.cylinder(o, Vec3::ZERO, 0.35, 0.25, 4.0, 6, &bark, false);
+            mb.cylinder(o, Vec3::ZERO, (0.35, 0.25, 4.0), 6, &bark, false);
             crown(mb, vec3(0.0, 6.5, 0.0), 4.0, 3.0, [74, 100, 50], s + 1);
             if lod == 0 {
                 crown(mb, vec3(-2.0, 5.5, 0.8), 2.4, 2.0, [70, 96, 46], s);
             }
         }
         TreeKind::Poplar => {
-            mb.cylinder(o, Vec3::ZERO, 0.2, 0.1, 3.0, 5, &wood([150, 146, 130]), false);
+            mb.cylinder(o, Vec3::ZERO, (0.2, 0.1, 3.0), 5, &wood([150, 146, 130]), false);
             crown(mb, vec3(0.0, 9.0, 0.0), 1.6, 7.0, [96, 130, 66], s);
         }
         TreeKind::Olive => {
-            mb.cylinder(o, Vec3::ZERO, 0.3, 0.2, 2.0, 5, &wood([110, 100, 86]), false);
+            mb.cylinder(o, Vec3::ZERO, (0.3, 0.2, 2.0), 5, &wood([110, 100, 86]), false);
             crown(mb, vec3(0.3, 3.4, 0.0), 2.6, 1.5, [120, 132, 96], s);
             if lod == 0 {
                 crown(mb, vec3(-1.0, 3.0, 0.6), 1.6, 1.1, [112, 126, 90], s);
             }
         }
         TreeKind::Fruit => {
-            mb.cylinder(o, Vec3::ZERO, 0.15, 0.1, 1.6, 5, &bark, false);
+            mb.cylinder(o, Vec3::ZERO, (0.15, 0.1, 1.6), 5, &bark, false);
             crown(mb, vec3(0.0, 2.9, 0.0), 1.9, 1.6, [80, 118, 56], s);
         }
         TreeKind::Palm => {
-            mb.cylinder(o, Vec3::ZERO, 0.28, 0.2, 8.0, 6, &wood([130, 110, 86]), false);
+            mb.cylinder(o, Vec3::ZERO, (0.28, 0.2, 8.0), 6, &wood([130, 110, 86]), false);
             let leaf = surf(Material::Foliage, [70, 110, 50], 0.8);
             let n = if lod == 0 { 9 } else { 6 };
             for i in 0..n {

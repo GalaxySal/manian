@@ -150,7 +150,7 @@ const EURO: [(&str, ShopKind); 8] = [
 pub fn shop_sign(kind: ShopKind, h: u32) -> String {
     let (base, compound) = kind.words();
     let pick = |list: &[&'static str], k: u32| list.get(rnd_u(h, k) as usize % list.len().max(1)).copied().unwrap_or("");
-    if let Some((name, _)) = EURO.iter().find(|(_, k)| *k == kind).filter(|_| h % 7 == 0) {
+    if let Some((name, _)) = EURO.iter().find(|(_, k)| *k == kind).filter(|_| h.is_multiple_of(7)) {
         return (*name).to_string();
     }
     match (kind, h % 3) {

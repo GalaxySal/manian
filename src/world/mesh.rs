@@ -182,12 +182,12 @@ impl MeshBuilder {
     }
 
     /// Box standing on `base` with footprint axes `u` (unit, horizontal) and `w = Y x u`.
-    pub fn post(&mut self, l: Layer, base: Vec3, u: Vec3, half_u: f32, half_w: f32, h: f32, s: &Surf) {
+    pub fn post(&mut self, l: Layer, base: Vec3, u: Vec3, (half_u, half_w): (f32, f32), h: f32, s: &Surf) {
         let w = vec3(u.z, 0.0, -u.x);
         self.obox(l, base + Vec3::Y * (h * 0.5), u * half_u, Vec3::Y * (h * 0.5), w * half_w, s);
     }
 
-    pub fn cylinder(&mut self, l: Layer, base: Vec3, r0: f32, r1: f32, h: f32, segs: u32, s: &Surf, cap: bool) {
+    pub fn cylinder(&mut self, l: Layer, base: Vec3, (r0, r1, h): (f32, f32, f32), segs: u32, s: &Surf, cap: bool) {
         self.lathe(l, base, &[(r0, 0.0), (r1, h)], segs, s);
         if cap && r1 > 0.0 {
             let top = base + Vec3::Y * h;
@@ -275,8 +275,7 @@ impl MeshBuilder {
     pub fn fix_normals(&mut self, l: Layer, from_vertex: u32) {
         let a = self.acc(l);
         let mut acc = vec![Vec3::ZERO; a.v.len().saturating_sub(from_vertex as usize)];
-        for t in a.i.chunks_exact(3) {
-            let [i0, i1, i2] = [t[0], t[1], t[2]];
+        for &[i0, i1, i2] in a.i.as_chunks::<3>().0 {
             if i0 < from_vertex || i1 < from_vertex || i2 < from_vertex {
                 continue;
             }

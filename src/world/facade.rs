@@ -47,46 +47,46 @@ impl Frame {
     fn p(&self, u: f32, v: f32, d: f32) -> Vec3 {
         self.o + self.u * u + Vec3::Y * v + self.n * d
     }
-    fn rect(&self, mb: &mut MeshBuilder, l: Layer, u0: f32, u1: f32, v0: f32, v1: f32, d: f32, s: &Surf) {
+    fn rect(&self, mb: &mut MeshBuilder, l: Layer, (u0, u1): (f32, f32), (v0, v1): (f32, f32), d: f32, s: &Surf) {
         if u1 - u0 < 0.01 || v1 - v0 < 0.01 {
             return;
         }
         mb.quad(l, [self.p(u0, v0, d), self.p(u1, v0, d), self.p(u1, v1, d), self.p(u0, v1, d)], s);
     }
-    fn boxed(&self, mb: &mut MeshBuilder, u0: f32, u1: f32, v0: f32, v1: f32, d0: f32, d1: f32, s: &Surf) {
+    fn boxed(&self, mb: &mut MeshBuilder, (u0, u1): (f32, f32), (v0, v1): (f32, f32), (d0, d1): (f32, f32), s: &Surf) {
         let c = self.p((u0 + u1) * 0.5, (v0 + v1) * 0.5, (d0 + d1) * 0.5);
         mb.obox(O, c, self.u * ((u1 - u0) * 0.5), Vec3::Y * ((v1 - v0) * 0.5), self.n * ((d1 - d0) * 0.5), s);
     }
-    fn ledge(&self, mb: &mut MeshBuilder, u0: f32, u1: f32, v0: f32, v1: f32, d: f32, s: &Surf, under: bool) {
+    fn ledge(&self, mb: &mut MeshBuilder, (u0, u1): (f32, f32), (v0, v1): (f32, f32), d: f32, s: &Surf, under: bool) {
         mb.quad(O, [self.p(u0, v1, d), self.p(u1, v1, d), self.p(u1, v1, 0.0), self.p(u0, v1, 0.0)], s);
-        self.rect(mb, O, u0, u1, v0, v1, d, s);
+        self.rect(mb, O, (u0, u1), (v0, v1), d, s);
         if under {
             mb.quad(O, [self.p(u0, v0, 0.0), self.p(u1, v0, 0.0), self.p(u1, v0, d), self.p(u0, v0, d)], &s.shade(0.7));
         }
     }
-    fn hole(&self, mb: &mut MeshBuilder, u0: f32, u1: f32, v0: f32, v1: f32, depth: f32, reveal: &Surf, glass: &Surf) {
+    fn hole(&self, mb: &mut MeshBuilder, (u0, u1): (f32, f32), (v0, v1): (f32, f32), depth: f32, reveal: &Surf, glass: &Surf) {
         let r = -depth;
         face(mb, O, [self.p(u0, v0, 0.0), self.p(u0, v0, r), self.p(u0, v1, r), self.p(u0, v1, 0.0)], self.u, reveal);
         face(mb, O, [self.p(u1, v0, 0.0), self.p(u1, v1, 0.0), self.p(u1, v1, r), self.p(u1, v0, r)], -self.u, reveal);
         face(mb, O, [self.p(u0, v1, 0.0), self.p(u0, v1, r), self.p(u1, v1, r), self.p(u1, v1, 0.0)], -Vec3::Y, reveal);
         face(mb, O, [self.p(u0, v0, 0.0), self.p(u1, v0, 0.0), self.p(u1, v0, r), self.p(u0, v0, r)], Vec3::Y, reveal);
-        self.rect(mb, O, u0, u1, v0, v1, r, glass);
+        self.rect(mb, O, (u0, u1), (v0, v1), r, glass);
     }
 }
 
 fn band(fr: &Frame, mb: &mut MeshBuilder, v0: f32, v1: f32, holes: &[(f32, f32)], wy: (f32, f32), wall: &Surf) {
     if holes.is_empty() {
-        fr.rect(mb, O, 0.0, fr.w, v0, v1, 0.0, wall);
+        fr.rect(mb, O, (0.0, fr.w), (v0, v1), 0.0, wall);
         return;
     }
-    fr.rect(mb, O, 0.0, fr.w, v0, wy.0, 0.0, wall);
-    fr.rect(mb, O, 0.0, fr.w, wy.1, v1, 0.0, wall);
+    fr.rect(mb, O, (0.0, fr.w), (v0, wy.0), 0.0, wall);
+    fr.rect(mb, O, (0.0, fr.w), (wy.1, v1), 0.0, wall);
     let mut u = 0.0;
     for &(a, b) in holes {
-        fr.rect(mb, O, u, a, wy.0, wy.1, 0.0, wall);
+        fr.rect(mb, O, (u, a), (wy.0, wy.1), 0.0, wall);
         u = b;
     }
-    fr.rect(mb, O, u, fr.w, wy.0, wy.1, 0.0, wall);
+    fr.rect(mb, O, (u, fr.w), (wy.0, wy.1), 0.0, wall);
 }
 
 fn glass_surf(h: u32) -> Surf {
@@ -108,16 +108,16 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
     let plinth = surf(Material::Stone, [150, 142, 130], 0.9).ao(0.8);
     let drop = b.ground_y - b.base_y;
     if drop > 0.05 {
-        fr.rect(mb, O, 0.0, w, -drop, 0.0, 0.0, &plinth);
+        fr.rect(mb, O, (0.0, w), (-drop, 0.0), 0.0, &plinth);
     }
-    if b.party[side] {
-        fr.rect(mb, O, 0.0, w, 0.0, h, 0.0, &wall.shade(0.92));
+    if b.party.get(side).copied().unwrap_or(false) {
+        fr.rect(mb, O, (0.0, w), (0.0, h), 0.0, &wall.shade(0.92));
         return;
     }
     if lod > 0 {
-        fr.rect(mb, O, 0.0, w, 0.0, h, 0.0, &wall);
+        fr.rect(mb, O, (0.0, w), (0.0, h), 0.0, &wall);
         if matches!(b.ground, GroundUse::Shop(_)) && side == 0 {
-            fr.rect(mb, O, 0.4, w - 0.4, 0.3, b.ground_h - 0.9, 0.02, &glass_surf(seed));
+            fr.rect(mb, O, (0.4, w - 0.4), (0.3, b.ground_h - 0.9), 0.02, &glass_surf(seed));
         }
         return;
     }
@@ -152,14 +152,14 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
         band(&fr, mb, 0.0, gh, &holes, (0.15, gh - 0.9), &surf(Material::Stone, [96, 90, 84], 0.7));
         for (i, &(u0, u1)) in holes.iter().enumerate() {
             let g = if i == door_bay { surf(Material::Wood, [70, 50, 38], 0.6) } else { surf(Material::Glass, [60, 72, 80], 0.06).emissive(0.5) };
-            fr.hole(mb, u0, u1, if i == door_bay { 0.0 } else { 0.15 }, gh - 0.9, 0.25, &surf(Material::Metal, [60, 60, 60], 0.5), &g);
+            fr.hole(mb, (u0, u1), (if i == door_bay { 0.0 } else { 0.15 }, gh - 0.9), 0.25, &surf(Material::Metal, [60, 60, 60], 0.5), &g);
         }
-        fr.boxed(mb, 0.1, w - 0.1, gh - 0.85, gh - 0.2, 0.0, 0.12, &surf(Material::Metal, k, 0.6));
+        fr.boxed(mb, (0.1, w - 0.1), (gh - 0.85, gh - 0.2), (0.0, 0.12), &surf(Material::Metal, k, 0.6));
         let aw = surf(Material::Fabric, k, 0.9);
         let y = gh - 0.95;
         face(mb, O, [fr.p(0.2, y + 0.3, 0.0), fr.p(w - 0.2, y + 0.3, 0.0), fr.p(w - 0.2, y - 0.25, 1.3), fr.p(0.2, y - 0.25, 1.3)], Vec3::Y + fr.n, &aw);
         face(mb, O, [fr.p(0.2, y + 0.3, 0.0), fr.p(w - 0.2, y + 0.3, 0.0), fr.p(w - 0.2, y - 0.25, 1.3), fr.p(0.2, y - 0.25, 1.3)], -Vec3::Y - fr.n, &aw.shade(0.7));
-        fr.rect(mb, O, 0.2, w - 0.2, y - 0.5, y - 0.25, 1.3, &aw);
+        fr.rect(mb, O, (0.2, w - 0.2), (y - 0.5, y - 0.25), 1.3, &aw);
     } else {
         let door = if side == 0 { Some((seed as usize / 3) % bays) } else { None };
         let mut holes = Vec::new();
@@ -169,15 +169,15 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
             holes.push((cu - hw, cu + hw));
         }
         let wy = if worship { (1.2, gh - 2.0) } else { (0.9, gh - 0.7) };
-        fr.rect(mb, O, 0.0, w, 0.0, gh, 0.0, &wall);
+        fr.rect(mb, O, (0.0, w), (0.0, gh), 0.0, &wall);
         for (i, &(u0, u1)) in holes.iter().enumerate() {
             if Some(i) == door {
-                fr.rect(mb, O, u0, u1, 0.0, 2.3, 0.04, &surf(Material::Wood, [84, 58, 40], 0.6));
+                fr.rect(mb, O, (u0, u1), (0.0, 2.3), 0.04, &surf(Material::Wood, [84, 58, 40], 0.6));
                 if detail {
-                    fr.boxed(mb, u0 - 0.15, u1 + 0.15, 2.3, 2.5, 0.0, 0.1, &trim);
+                    fr.boxed(mb, (u0 - 0.15, u1 + 0.15), (2.3, 2.5), (0.0, 0.1), &trim);
                 }
             } else {
-                fr.rect(mb, O, u0, u1, wy.0, wy.1, 0.03, &glass_surf(seed ^ i as u32));
+                fr.rect(mb, O, (u0, u1), (wy.0, wy.1), 0.03, &glass_surf(seed ^ i as u32));
             }
         }
     }
@@ -189,11 +189,11 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
         let v1 = v0 + fh;
         let fseed = rnd_u(seed, f as u32 + 1);
         if tower {
-            fr.rect(mb, O, 0.0, w, v0, v0 + 0.9, 0.0, &wall.shade(0.8));
+            fr.rect(mb, O, (0.0, w), (v0, v0 + 0.9), 0.0, &wall.shade(0.8));
             if detail {
-                fr.hole(mb, 0.0, w, v0 + 0.9, v1, 0.25, &reveal, &glass_surf(fseed));
+                fr.hole(mb, (0.0, w), (v0 + 0.9, v1), 0.25, &reveal, &glass_surf(fseed));
             } else {
-                fr.rect(mb, O, 0.0, w, v0 + 0.9, v1, 0.0, &glass_surf(fseed));
+                fr.rect(mb, O, (0.0, w), (v0 + 0.9, v1), 0.0, &glass_surf(fseed));
             }
             continue;
         }
@@ -208,17 +208,17 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
             band(&fr, mb, v0, v1, &holes, wy, &wall);
             for (i, &(u0, u1)) in holes.iter().enumerate() {
                 let g = glass_surf(fseed ^ i as u32);
-                fr.hole(mb, u0, u1, wy.0, wy.1, 0.22, &reveal, &g);
+                fr.hole(mb, (u0, u1), (wy.0, wy.1), 0.22, &reveal, &g);
                 if matches!(b.style, Style::Belle | Style::Civic | Style::Timber) {
-                    fr.ledge(mb, u0 - 0.1, u1 + 0.1, wy.0 - 0.12, wy.0, 0.12, &trim, false);
+                    fr.ledge(mb, (u0 - 0.1, u1 + 0.1), (wy.0 - 0.12, wy.0), 0.12, &trim, false);
                 }
                 if b.flags & F_SHUTTERS != 0 {
-                    fr.rect(mb, O, u0 - ww * 0.5, u0, wy.0, wy.1, 0.05, &shutter);
-                    fr.rect(mb, O, u1, u1 + ww * 0.5, wy.0, wy.1, 0.05, &shutter);
+                    fr.rect(mb, O, (u0 - ww * 0.5, u0), (wy.0, wy.1), 0.05, &shutter);
+                    fr.rect(mb, O, (u1, u1 + ww * 0.5), (wy.0, wy.1), 0.05, &shutter);
                 }
                 if b.flags & F_BALCONY != 0 && (i + f) % 2 == 0 {
                     let bs = surf(Material::Concrete, [200, 198, 190], 0.8).ao(0.8);
-                    fr.ledge(mb, u0 - 0.6, u1 + 0.6, v0 - 0.05, v0 + 0.13, 1.1, &bs, true);
+                    fr.ledge(mb, (u0 - 0.6, u1 + 0.6), (v0 - 0.05, v0 + 0.13), 1.1, &bs, true);
                     let rail = surf(Material::Metal, [70, 70, 72], 0.5).metal(0.5);
                     mb.quad2(O, [fr.p(u0 - 0.6, v0 + 0.13, 1.08), fr.p(u1 + 0.6, v0 + 0.13, 1.08), fr.p(u1 + 0.6, v0 + 1.05, 1.08), fr.p(u0 - 0.6, v0 + 1.05, 1.08)], &rail);
                 }
@@ -227,18 +227,18 @@ fn facade(mb: &mut MeshBuilder, b: &Building, side: usize, lod: u8) {
                 let u0 = bw;
                 let u1 = w - bw;
                 let bay_wall = wall.shade(1.04);
-                fr.boxed(mb, u0, u1, v0 + 0.05, v1, 0.0, 0.7, &bay_wall);
-                fr.rect(mb, O, u0 + 0.3, u1 - 0.3, wy.0, wy.1, 0.73, &glass_surf(fseed));
+                fr.boxed(mb, (u0, u1), (v0 + 0.05, v1), (0.0, 0.7), &bay_wall);
+                fr.rect(mb, O, (u0 + 0.3, u1 - 0.3), (wy.0, wy.1), 0.73, &glass_surf(fseed));
             }
         } else {
-            fr.rect(mb, O, 0.0, w, v0, v1, 0.0, &wall);
+            fr.rect(mb, O, (0.0, w), (v0, v1), 0.0, &wall);
             for (i, &(u0, u1)) in holes.iter().enumerate() {
-                fr.rect(mb, O, u0, u1, wy.0, wy.1, 0.03, &glass_surf(fseed ^ i as u32));
+                fr.rect(mb, O, (u0, u1), (wy.0, wy.1), 0.03, &glass_surf(fseed ^ i as u32));
             }
         }
     }
     if b.flags & F_CORNICE != 0 {
-        fr.boxed(mb, -0.2, w + 0.2, h - 0.45, h, 0.0, 0.35, &trim);
+        fr.boxed(mb, (-0.2, w + 0.2), (h - 0.45, h), (0.0, 0.35), &trim);
     }
 }
 
@@ -316,7 +316,7 @@ fn roof(mb: &mut MeshBuilder, b: &Building, lod: u8) {
             face(mb, O, [c00, c10, c11, c01], -Vec3::Y, &surf(Material::Wood, [90, 74, 60], 0.9).ao(0.6));
             if lod == 0 && matches!(b.style, Style::StoneHouse | Style::Timber | Style::Villa | Style::Whitewashed) {
                 let ch = c + ax * (len * 0.25) + side * (wid * 0.2);
-                mb.post(O, ch.extend(y), axv, 0.35, 0.35, rise + 0.9, &surf(Material::Brick, [140, 90, 70], 0.9));
+                mb.post(O, ch.extend(y), axv, (0.35, 0.35), rise + 0.9, &surf(Material::Brick, [140, 90, 70], 0.9));
             }
         }
         Roof::Sawtooth => {
@@ -347,7 +347,7 @@ fn worship(mb: &mut MeshBuilder, b: &Building, lod: u8) {
     if b.style == Style::Mosque {
         mb.prism(O, &b.corners, y, y, &surf(Material::Concrete, [150, 146, 140], 0.9), true);
         let r = wid.min(len) * 0.4;
-        mb.cylinder(O, c.extend(y), r, r, 1.6, segs, &stone, false);
+        mb.cylinder(O, c.extend(y), (r, r, 1.6), segs, &stone, false);
         let dome: Vec<(f32, f32)> = (0..=6).map(|k| {
             let a = k as f32 / 6.0 * PI * 0.5;
             (a.cos() * r + 0.001, a.sin() * r * 0.9)
@@ -356,8 +356,8 @@ fn worship(mb: &mut MeshBuilder, b: &Building, lod: u8) {
         mb.lathe(O, c.extend(y + 1.6), &dome, segs, &surf(Material::Metal, [120, 130, 136], 0.5).metal(0.6));
         let m = b.corners[2] + (c - b.corners[2]).normalize_or_zero() * 2.0;
         let mh = b.height() + 22.0;
-        mb.cylinder(O, m.extend(b.ground_y), 1.4, 1.2, mh, segs.min(10), &stone, false);
-        mb.cylinder(O, m.extend(b.ground_y + mh * 0.78), 1.9, 1.9, 0.5, segs.min(10), &stone, true);
+        mb.cylinder(O, m.extend(b.ground_y), (1.4, 1.2, mh), segs.min(10), &stone, false);
+        mb.cylinder(O, m.extend(b.ground_y + mh * 0.78), (1.9, 1.9, 0.5), segs.min(10), &stone, true);
         mb.lathe(O, m.extend(b.ground_y + mh), &[(1.25, 0.0), (0.02, 4.5)], segs.min(10), &surf(Material::Metal, [110, 120, 126], 0.5).metal(0.6));
     } else {
         let mut gb = b.clone();
@@ -366,7 +366,7 @@ fn worship(mb: &mut MeshBuilder, b: &Building, lod: u8) {
         let t = b.corners[0] + (c - b.corners[0]).normalize_or_zero() * 3.5;
         let th = b.height() + 14.0;
         let axv = vec3(ax.x, 0.0, ax.y);
-        mb.post(O, t.extend(b.ground_y), axv, 2.6, 2.6, th, &stone);
+        mb.post(O, t.extend(b.ground_y), axv, (2.6, 2.6), th, &stone);
         let top = t.extend(b.ground_y + th);
         let sq = [vec2(-2.8, -2.8), vec2(2.8, -2.8), vec2(2.8, 2.8), vec2(-2.8, 2.8)];
         let tile = surf(Material::RoofTile, b.roof_rgb, 0.8);
@@ -430,9 +430,9 @@ pub fn structure_mesh(mb: &mut MeshBuilder, s: &Structure, ter: &Terrain, lod: u
         Structure::Tower { pos, radius, height, stone } => {
             let y = gy(*pos) - 1.0;
             if *stone {
-                mb.cylinder(O, pos.extend(y), radius * 1.05, *radius, *height + 1.0, segs.min(12), &surf(Material::Stone, [170, 158, 138], 0.9), true);
+                mb.cylinder(O, pos.extend(y), (radius * 1.05, *radius, *height + 1.0), segs.min(12), &surf(Material::Stone, [170, 158, 138], 0.9), true);
             } else {
-                mb.cylinder(O, pos.extend(y), *radius * 0.4, *radius * 0.4, *height, 6, &concrete, false);
+                mb.cylinder(O, pos.extend(y), (*radius * 0.4, *radius * 0.4, *height), 6, &concrete, false);
                 mb.abox(O, pos.extend(y + height) - vec3(*radius, 0.0, *radius), pos.extend(y + height + 3.0) + vec3(*radius, 0.0, *radius), &surf(Material::Concrete, [150, 150, 146], 0.8));
             }
         }
@@ -461,7 +461,7 @@ pub fn structure_mesh(mb: &mut MeshBuilder, s: &Structure, ter: &Terrain, lod: u
             let red = surf(Material::Metal, [180, 60, 40], 0.5).metal(0.6);
             for (a, b) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
                 let p = *pos + d * (a * 9.0) + n * (b * 8.0);
-                mb.post(O, p.extend(y), vec3(d.x, 0.0, d.y), 0.5, 0.5, 34.0, &red);
+                mb.post(O, p.extend(y), vec3(d.x, 0.0, d.y), (0.5, 0.5), 34.0, &red);
             }
             let c = pos.extend(y + 36.0);
             mb.obox(O, c + vec3(n.x, 0.0, n.y) * 12.0, vec3(d.x, 0.0, d.y) * 2.0, Vec3::Y * 1.5, vec3(n.x, 0.0, n.y) * 42.0, &red);
@@ -496,11 +496,11 @@ pub fn structure_mesh(mb: &mut MeshBuilder, s: &Structure, ter: &Terrain, lod: u
             for k in 0..=piles {
                 for sgn in [-1.0f32, 1.0] {
                     let p = *a + d * (k as f32 * 10.0) + d.perp() * (sgn * (width * 0.5 - 0.6));
-                    mb.post(O, p.extend(-6.0), vec3(d.x, 0.0, d.y), 0.35, 0.35, 8.0, &wood_s);
+                    mb.post(O, p.extend(-6.0), vec3(d.x, 0.0, d.y), (0.35, 0.35), 8.0, &wood_s);
                 }
             }
             let hp = *b - d * 8.0;
-            mb.post(O, hp.extend(2.6), vec3(d.x, 0.0, d.y), 4.0, 3.0, 3.2, &surf(Material::Wood, [200, 190, 170], 0.8));
+            mb.post(O, hp.extend(2.6), vec3(d.x, 0.0, d.y), (4.0, 3.0), 3.2, &surf(Material::Wood, [200, 190, 170], 0.8));
         }
         Structure::Dam { a, b, crest } => {
             let d = *b - *a;
@@ -522,9 +522,9 @@ pub fn structure_mesh(mb: &mut MeshBuilder, s: &Structure, ter: &Terrain, lod: u
         }
         Structure::Lighthouse { pos } => {
             let y = gy(*pos).max(2.6);
-            mb.cylinder(O, pos.extend(y), 3.0, 2.2, 18.0, 12, &surf(Material::Plaster, [236, 234, 228], 0.8), false);
-            mb.cylinder(O, pos.extend(y + 18.0), 2.6, 2.6, 0.4, 12, &surf(Material::Metal, [60, 60, 60], 0.5), true);
-            mb.cylinder(O, pos.extend(y + 18.4), 1.6, 1.6, 2.2, 10, &surf(Material::Light, [255, 240, 200], 0.2).emissive(1.0), false);
+            mb.cylinder(O, pos.extend(y), (3.0, 2.2, 18.0), 12, &surf(Material::Plaster, [236, 234, 228], 0.8), false);
+            mb.cylinder(O, pos.extend(y + 18.0), (2.6, 2.6, 0.4), 12, &surf(Material::Metal, [60, 60, 60], 0.5), true);
+            mb.cylinder(O, pos.extend(y + 18.4), (1.6, 1.6, 2.2), 10, &surf(Material::Light, [255, 240, 200], 0.2).emissive(1.0), false);
             mb.lathe(O, pos.extend(y + 20.6), &[(2.0, 0.0), (0.05, 1.8)], 10, &surf(Material::Metal, [170, 40, 40], 0.5));
         }
         Structure::Containers { pos, yaw, rows, cols, tiers } => {
@@ -549,7 +549,7 @@ pub fn structure_mesh(mb: &mut MeshBuilder, s: &Structure, ter: &Terrain, lod: u
             mb.prism(O, corners, y + height, y + height + 0.8, &surf(Material::Metal, [230, 230, 226], 0.4), true);
             for p in corners {
                 let q = c + (*p - c) * 0.7;
-                mb.post(O, q.extend(y), Vec3::X, 0.2, 0.2, *height, &concrete);
+                mb.post(O, q.extend(y), Vec3::X, (0.2, 0.2), *height, &concrete);
             }
         }
     }

@@ -230,12 +230,12 @@ fn road_surf(e: &RoadEdge) -> Surf {
     }
 }
 
-fn strip(mb: &mut MeshBuilder, a: &Sec, b: &Sec, o0: f32, o1: f32, y0: f32, y1: f32, s: &Surf) {
+fn strip(mb: &mut MeshBuilder, a: &Sec, b: &Sec, (o0, o1): (f32, f32), (y0, y1): (f32, f32), s: &Surf) {
     let p = |sec: &Sec, o: f32, y: f32| sec.p + sec.r * o + Vec3::Y * y;
     face(mb, Layer::Opaque, [p(a, o0, y0), p(b, o0, y0), p(b, o1, y1), p(a, o1, y1)], Vec3::Y, s);
 }
 
-fn wall(mb: &mut MeshBuilder, a: &Sec, b: &Sec, o: f32, y0: f32, y1: f32, dir: f32, s: &Surf) {
+fn wall(mb: &mut MeshBuilder, a: &Sec, b: &Sec, o: f32, (y0, y1): (f32, f32), dir: f32, s: &Surf) {
     let p = |sec: &Sec, y: f32| sec.p + sec.r * o + Vec3::Y * y;
     face(mb, Layer::Opaque, [p(a, y0), p(b, y0), p(b, y1), p(a, y1)], a.r * dir, s);
 }
@@ -251,7 +251,7 @@ fn road_edge(mb: &mut MeshBuilder, w: &World, ei: u32, org: Vec2, size: f32, lod
     let curb = surf(Material::Concrete, [176, 172, 164], 0.8);
     let walk = surf(Material::Concrete, [158, 152, 142], 0.85);
     let white = surf(Material::Concrete, [220, 220, 214], 0.6);
-    let lift = if lod >= 2 { 1.2 } else { 0.08 };
+    let lift = if lod >= 2 { 1.2 } else { 0.16 };
     let kerb = 0.15;
     let stairs = e.class == RoadClass::Stairs;
     for k in 0..secs.len().saturating_sub(1) {
@@ -275,31 +275,31 @@ fn road_edge(mb: &mut MeshBuilder, w: &World, ei: u32, org: Vec2, size: f32, lod
             }
             continue;
         }
-        strip(mb, a, b, -ch, ch, lift, lift, &rs);
+        strip(mb, a, b, (-ch, ch), (lift, lift), &rs);
         if lod >= 2 {
             continue;
         }
         if sw > 0.0 {
             if lod == 0 {
                 for sg in [-1.0f32, 1.0] {
-                    wall(mb, a, b, sg * ch, lift, lift + kerb, -sg, &curb);
-                    strip(mb, a, b, sg * ch, sg * (ch + sw), lift + kerb, lift + kerb, &walk);
-                    wall(mb, a, b, sg * (ch + sw), lift - 0.4, lift + kerb, sg, &curb);
+                    wall(mb, a, b, sg * ch, (lift, lift + kerb), -sg, &curb);
+                    strip(mb, a, b, (sg * ch, sg * (ch + sw)), (lift + kerb, lift + kerb), &walk);
+                    wall(mb, a, b, sg * (ch + sw), (lift - 0.4, lift + kerb), sg, &curb);
                 }
             } else {
-                strip(mb, a, b, -ch - sw, -ch, lift + 0.05, lift + 0.05, &walk);
-                strip(mb, a, b, ch, ch + sw, lift + 0.05, lift + 0.05, &walk);
+                strip(mb, a, b, (-ch - sw, -ch), (lift + 0.05, lift + 0.05), &walk);
+                strip(mb, a, b, (ch, ch + sw), (lift + 0.05, lift + 0.05), &walk);
             }
         }
         let gap = a.gap.min(b.gap);
         if lod == 0 && gap > 1.6 {
             let hw = ch + sw;
             let deck = surf(Material::Concrete, [168, 164, 156], 0.9);
-            strip(mb, a, b, -hw - 0.3, hw + 0.3, lift - 1.2, lift - 1.2, &deck);
+            strip(mb, a, b, (-hw - 0.3, hw + 0.3), (lift - 1.2, lift - 1.2), &deck);
             for sg in [-1.0f32, 1.0] {
-                wall(mb, a, b, sg * (hw + 0.3), lift - 1.2, lift + 1.0, sg, &deck);
-                strip(mb, a, b, sg * (hw + 0.3), sg * hw, lift + 1.0, lift + 1.0, &deck);
-                wall(mb, a, b, sg * hw, lift + kerb, lift + 1.0, -sg, &deck);
+                wall(mb, a, b, sg * (hw + 0.3), (lift - 1.2, lift + 1.0), sg, &deck);
+                strip(mb, a, b, (sg * (hw + 0.3), sg * hw), (lift + 1.0, lift + 1.0), &deck);
+                wall(mb, a, b, sg * hw, (lift + kerb, lift + 1.0), -sg, &deck);
             }
             let fa = mb_floor(a.s / 28.0);
             let fb = mb_floor(b.s / 28.0);
@@ -310,7 +310,7 @@ fn road_edge(mb: &mut MeshBuilder, w: &World, ei: u32, org: Vec2, size: f32, lod
                 let h = p.y - 1.2 - ground;
                 if h > 0.5 {
                     let tdir = (b.p - a.p).normalize_or(Vec3::X);
-                    mb.post(Layer::Opaque, vec3(p.x, ground, p.z), vec3(tdir.x, 0.0, tdir.z).normalize_or(Vec3::X), 1.0, hw * 0.6, h, &deck);
+                    mb.post(Layer::Opaque, vec3(p.x, ground, p.z), vec3(tdir.x, 0.0, tdir.z).normalize_or(Vec3::X), (1.0, hw * 0.6), h, &deck);
                 }
             }
         }
@@ -319,13 +319,13 @@ fn road_edge(mb: &mut MeshBuilder, w: &World, ei: u32, org: Vec2, size: f32, lod
                 let mh = e.median * 0.5;
                 if e.class == RoadClass::Motorway {
                     let bar = surf(Material::Concrete, [190, 188, 182], 0.8);
-                    wall(mb, a, b, -0.3, lift, lift + 0.9, -1.0, &bar);
-                    wall(mb, a, b, 0.3, lift, lift + 0.9, 1.0, &bar);
-                    strip(mb, a, b, -0.3, 0.3, lift + 0.9, lift + 0.9, &bar);
+                    wall(mb, a, b, -0.3, (lift, lift + 0.9), -1.0, &bar);
+                    wall(mb, a, b, 0.3, (lift, lift + 0.9), 1.0, &bar);
+                    strip(mb, a, b, (-0.3, 0.3), (lift + 0.9, lift + 0.9), &bar);
                 } else {
-                    wall(mb, a, b, -mh, lift, lift + kerb, -1.0, &curb);
-                    wall(mb, a, b, mh, lift, lift + kerb, 1.0, &curb);
-                    strip(mb, a, b, -mh, mh, lift + kerb, lift + kerb, &surf(Material::Grass, [96, 120, 70], 0.95));
+                    wall(mb, a, b, -mh, (lift, lift + kerb), -1.0, &curb);
+                    wall(mb, a, b, mh, (lift, lift + kerb), 1.0, &curb);
+                    strip(mb, a, b, (-mh, mh), (lift + kerb, lift + kerb), &surf(Material::Grass, [96, 120, 70], 0.95));
                 }
             }
             let ml = lift + 0.025;
@@ -416,7 +416,7 @@ fn junction(mb: &mut MeshBuilder, w: &World, ni: usize, lod: u8) {
         return;
     }
     arms.sort_by(|a, b| a.0.total_cmp(&b.0));
-    let lift = 0.08;
+    let lift = 0.16;
     let c = n.pos.extend(n.y + lift);
     let rs = arms.first().map_or(surf(Material::Asphalt, [74, 74, 76], 0.85), |a| a.5);
     let k = arms.len();
@@ -524,8 +524,8 @@ fn water(mb: &mut MeshBuilder, w: &World, org: Vec2, size: f32, n: usize) {
 
 fn fix_water_winding(parts: &mut [MeshPart]) {
     for p in parts.iter_mut().filter(|p| p.layer == Layer::Water) {
-        for t in p.indices.chunks_exact_mut(3) {
-            let (Some(&a), Some(&b), Some(&c)) = (t.first(), t.get(1), t.get(2)) else { continue };
+        for t in p.indices.as_chunks_mut::<3>().0 {
+            let [a, b, c] = *t;
             let pos = |i: u32| p.vertices.get(i as usize).map_or(Vec3::ZERO, |v| vec3(v.pos[0], v.pos[1], v.pos[2]));
             let n = (pos(b) - pos(a)).cross(pos(c) - pos(a));
             if n.y < 0.0 {
@@ -556,16 +556,16 @@ fn rails(mb: &mut MeshBuilder, w: &World, org: Vec2, size: f32, lod: u8) {
             if !inside(org, size, (a.p.xz() + b.p.xz()) * 0.5) {
                 continue;
             }
-            strip(mb, a, b, -2.2, -1.5, -0.1, 0.3, &ballast);
-            strip(mb, a, b, -1.5, 1.5, 0.3, 0.3, &ballast);
-            strip(mb, a, b, 1.5, 2.2, 0.3, -0.1, &ballast);
+            strip(mb, a, b, (-2.2, -1.5), (-0.1, 0.3), &ballast);
+            strip(mb, a, b, (-1.5, 1.5), (0.3, 0.3), &ballast);
+            strip(mb, a, b, (1.5, 2.2), (0.3, -0.1), &ballast);
             if lod > 0 {
                 continue;
             }
             for g in [-0.72f32, 0.72] {
-                strip(mb, a, b, g - 0.04, g + 0.04, 0.5, 0.5, &steel);
-                wall(mb, a, b, g - 0.04, 0.38, 0.5, -1.0, &steel);
-                wall(mb, a, b, g + 0.04, 0.38, 0.5, 1.0, &steel);
+                strip(mb, a, b, (g - 0.04, g + 0.04), (0.5, 0.5), &steel);
+                wall(mb, a, b, g - 0.04, (0.38, 0.5), -1.0, &steel);
+                wall(mb, a, b, g + 0.04, (0.38, 0.5), 1.0, &steel);
             }
             let n = ((b.s - a.s) / 0.7) as usize;
             for i in 0..n {

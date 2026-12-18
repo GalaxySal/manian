@@ -63,8 +63,8 @@ impl Img {
             return;
         }
         if let Some(p) = self.px.get_mut(y as usize * self.w + x as usize) {
-            for k in 0..3 {
-                p[k] = (f32::from(p[k]) * (1.0 - a) + f32::from(c[k]) * a) as u8;
+            for (d, s) in p.iter_mut().zip(c) {
+                *d = (f32::from(*d) * (1.0 - a) + f32::from(s) * a) as u8;
             }
         }
     }

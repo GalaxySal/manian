@@ -237,11 +237,10 @@ impl Terrain {
 
         let mut coastline = Vec::new();
         for (i, k) in kinds.iter().enumerate() {
-            if let (Some(a), Some(b)) = (coast_pts.get(i), coast_pts.get(i + 1)) {
-                if !point_in_poly((*a + *b) * 0.5, &terminal) {
+            if let (Some(a), Some(b)) = (coast_pts.get(i), coast_pts.get(i + 1))
+                && !point_in_poly((*a + *b) * 0.5, &terminal) {
                     coastline.push((*a, *b, *k));
                 }
-            }
         }
         let (ic, ir) = plan.island;
         let mut island = Vec::new();
@@ -300,8 +299,8 @@ impl Terrain {
                     }
                 }
                 xs.sort_by(f32::total_cmp);
-                for pair in xs.chunks_exact(2) {
-                    if let &[x0, x1] = pair {
+                for &[x0, x1] in xs.as_chunks::<2>().0 {
+                    {
                         let i0 = (x0 / GSTEP).ceil().max(0.0) as usize;
                         let i1 = (x1 / GSTEP).floor().min((GRID - 1) as f32);
                         if i1 < 0.0 {
@@ -387,11 +386,10 @@ impl Terrain {
                     refine(*a, *b, 0.22, seed ^ 0x51, 4, &mut pts);
                 }
             }
-            if ri == 1 {
-                if let Some(f) = pts.first_mut() {
+            if ri == 1
+                && let Some(f) = pts.first_mut() {
                     *f = dam_c + dam_dir * 40.0;
                 }
-            }
             let pts = super::geo::resample(&super::geo::chaikin(&pts, 2), 40.0);
             let n = pts.len().max(1);
             let mut bed = Vec::with_capacity(n);
@@ -767,13 +765,12 @@ fn blur_shore(s: &mut [[u8; 4]]) {
             for dj in 0..3usize {
                 for di in 0..3usize {
                     let (ii, jj) = ((i + di).wrapping_sub(1), (j + dj).wrapping_sub(1));
-                    if ii < n && jj < n {
-                        if let Some(v) = src.get(jj * n + ii) {
+                    if ii < n && jj < n
+                        && let Some(v) = src.get(jj * n + ii) {
                             acc[0] += u32::from(v[0]);
                             acc[1] += u32::from(v[1]);
                             cnt += 1;
                         }
-                    }
                 }
             }
             if let Some(v) = s.get_mut(j * n + i) {

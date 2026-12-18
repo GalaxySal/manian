@@ -96,14 +96,14 @@ fn add_part(sc: &mut Scene, part: &MeshPart, xf: Option<&[[f32; 4]; 3]>, tint: [
             let n = vec3(f32::from(v.normal[0]) / 127.5 - 1.0, f32::from(v.normal[1]) / 127.5 - 1.0, f32::from(v.normal[2]) / 127.5 - 1.0);
             let nn = vec3(r[0][0] * n.x + r[0][1] * n.y + r[0][2] * n.z, r[1][0] * n.x + r[1][1] * n.y + r[1][2] * n.z, r[2][0] * n.x + r[2][1] * n.y + r[2][2] * n.z).normalize_or(Vec3::Y);
             vv.normal = manian::gfx::pack_normal(nn, f32::from(v.normal[3]) / 255.0);
-            for k in 0..3 {
-                vv.color[k] = (f32::from(v.color[k]) * tint[k]).min(255.0) as u8;
+            for (d, t) in vv.color.iter_mut().zip(tint).take(3) {
+                *d = (f32::from(*d) * t).min(255.0) as u8;
             }
         }
         let (c, a) = shade(&vv, sun, p, eye);
         cache.push((vp.project_point(p), c, a));
     }
-    for t in part.indices.chunks_exact(3) {
+    for t in part.indices.as_chunks::<3>().0 {
         let (Some(a), Some(b), Some(c)) = (t.first().and_then(|i| cache.get(*i as usize)), t.get(1).and_then(|i| cache.get(*i as usize)), t.get(2).and_then(|i| cache.get(*i as usize))) else { continue };
         for tri in clip_near(&[(a.0, a.1), (b.0, b.1), (c.0, c.1)]) {
             let t = Tri { p: [tri[0].0, tri[1].0, tri[2].0], c: [tri[0].1, tri[1].1, tri[2].1], alpha: a.2 };
@@ -118,8 +118,7 @@ fn add_part(sc: &mut Scene, part: &MeshPart, xf: Option<&[[f32; 4]; 3]>, tint: [
 
 fn raster(tris: &[Tri], color: &mut [Vec3], depth: &mut [f32], y0: usize, y1: usize, blend: bool) {
     for t in tris {
-        let s: Vec<(f32, f32, f32)> = t.p.iter().map(|p| ((p.x / p.w * 0.5 + 0.5) * W as f32, (0.5 - p.y / p.w * 0.5) * H as f32, p.z / p.w)).collect();
-        let [a, b, c] = [s[0], s[1], s[2]];
+        let [a, b, c] = t.p.map(|p| ((p.x / p.w * 0.5 + 0.5) * W as f32, (0.5 - p.y / p.w * 0.5) * H as f32, p.z / p.w));
         let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
         if area >= 0.0 && !blend {
             continue;

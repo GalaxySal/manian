@@ -127,7 +127,8 @@ impl Building {
         }
     }
     pub fn side(&self, i: usize) -> (Vec2, Vec2) {
-        (self.corners[i % 4], self.corners[(i + 1) % 4])
+        let c = self.corners;
+        (c.get(i % 4).copied().unwrap_or(c[0]), c.get((i + 1) % 4).copied().unwrap_or(c[0]))
     }
 }
 
@@ -320,22 +321,20 @@ impl Placer<'_> {
         for z in z0..=z1 {
             for x in x0..=x1 {
                 for &bi in self.grid.get(z * CELLS + x).into_iter().flatten() {
-                    if let Some(o) = self.out.get(bi as usize) {
-                        if quad_overlap(q, &o.corners, -0.15) {
+                    if let Some(o) = self.out.get(bi as usize)
+                        && quad_overlap(q, &o.corners, -0.15) {
                             return None;
                         }
-                    }
                 }
             }
         }
         for z in z0..=z1 {
             for x in x0..=x1 {
                 for &k in self.rail_cells.get(z * CELLS + x).into_iter().flatten() {
-                    if let Some((a, b)) = self.rail_segs.get(k as usize) {
-                        if quad_seg_dist(q, *a, *b) < 9.0 {
+                    if let Some((a, b)) = self.rail_segs.get(k as usize)
+                        && quad_seg_dist(q, *a, *b) < 9.0 {
                             return None;
                         }
-                    }
                 }
                 for &(e, s) in self.net.segs_in_cell(x, z) {
                     let (Some(ed), Some((a, b))) = (self.net.edges.get(e as usize), self.net.seg(e, s)) else { continue };
@@ -498,18 +497,17 @@ pub fn generate(plan: &Plan, ter: &Terrain, net: &RoadNetwork, lay: &Layout) -> 
                     _ => {
                         if crate::noise::unit(rnd_u(h, 6)) < r.shop && matches!(e.class, RoadClass::Arterial | RoadClass::Collector | RoadClass::Lane | RoadClass::Local) {
                             let kind = SHOPS.get(rnd_u(h, 7) as usize % SHOPS.len()).copied().unwrap_or(ShopKind::Grocery);
-                            ground = if style == Style::Tower && h % 3 == 0 { GroundUse::Office } else { GroundUse::Shop(kind) };
+                            ground = if style == Style::Tower && h.is_multiple_of(3) { GroundUse::Office } else { GroundUse::Shop(kind) };
                         }
                         if matches!(style, Style::Factory | Style::Warehouse) {
-                            ground = if h % 11 == 0 { GroundUse::Civic(CivicKind::Garage) } else { GroundUse::Industrial };
+                            ground = if h.is_multiple_of(11) { GroundUse::Civic(CivicKind::Garage) } else { GroundUse::Industrial };
                         }
                     }
                 }
-                if special.is_some() {
-                    if let Some(i) = want {
+                if special.is_some()
+                    && let Some(i) = want {
                         quota.remove(i);
                     }
-                }
                 let (wall, trim, roof_rgb) = palette(style, h);
                 let shop = matches!(ground, GroundUse::Shop(_));
                 let (floor_h, ground_h) = match style {
@@ -605,13 +603,12 @@ pub fn generate(plan: &Plan, ter: &Terrain, net: &RoadNetwork, lay: &Layout) -> 
         let y = ter.height_at(v.center.x, v.center.y);
         pois.push(Poi { kind: PoiKind::Fountain, pos: v.center.extend(y), building: None, name: format!("{} Çeşmesi", v.name) });
         let tea = pl.out.iter().filter(|b| b.district == v.district && matches!(b.ground, GroundUse::Residential)).min_by(|a, b| a.center().distance(v.center).total_cmp(&b.center().distance(v.center))).map(|b| b.id);
-        if let Some(t) = tea {
-            if let Some(b) = pl.out.get_mut(t as usize) {
+        if let Some(t) = tea
+            && let Some(b) = pl.out.get_mut(t as usize) {
                 b.ground = GroundUse::Shop(ShopKind::Coffeehouse);
                 let pos = b.entrances.first().map_or(Vec3::ZERO, |e| e.pos);
                 pois.push(Poi { kind: PoiKind::Teahouse, pos, building: Some(t), name: format!("{} Kahvehanesi", v.name) });
             }
-        }
     }
 
     special_sites(plan, ter, net, lay, &mut pl, &mut structures, &mut pois);
@@ -674,7 +671,7 @@ fn special_sites(plan: &Plan, ter: &Terrain, net: &RoadNetwork, lay: &Layout, pl
         let (wall, trim, roof_rgb) = palette(style, h);
         let id = pl.out.len() as u32;
         let front_mid = (q[0] + q[1]) * 0.5;
-        let road = net.nearest(front_mid, 400.0, &|e| e.class.drivable()).map_or(0, |r| r.edge);
+        let road = net.nearest(front_mid, 70.0, &|e| e.class.drivable())?.edge;
         let (floor_h, ground_h) = match style {
             Style::Factory | Style::Warehouse => (6.0, 7.0),
             _ => (3.2, 3.6),
@@ -732,7 +729,8 @@ fn special_sites(plan: &Plan, ter: &Terrain, net: &RoadNetwork, lay: &Layout, pl
         st.push(Structure::CoolingTower { pos: p + vec2(20.0, -140.0), radius: 48.0, height: 110.0 });
         st.push(Structure::Chimney { pos: p + vec2(120.0, 40.0), radius: 4.5, height: 160.0 });
         let pp = lay.districts.iter().find(|d| d.kind == DistrictKind::PowerPlant).map_or(NO_DISTRICT, |d| d.id);
-        let _ = add_block(pl, p + vec2(60.0, 120.0), 0.0, 90.0, 40.0, 2, Style::Factory, GroundUse::Industrial, pp);
+        let hall = net.nearest(p, 700.0, &|e| e.class.drivable()).map_or(p, |h| h.point.xz() + (p - h.point.xz()).normalize_or_zero() * (e_half(net, h.edge) + 32.0));
+        let _ = add_block(pl, hall, 0.0, 90.0, 40.0, 2, Style::Factory, GroundUse::Industrial, pp);
         pois.push(Poi { kind: PoiKind::PowerPlant, pos: p.extend(y_at(p)), building: None, name: "Demirgrad Termik Santrali".to_string() });
     }
     let t = ter.terminal;
@@ -812,7 +810,7 @@ fn special_sites(plan: &Plan, ter: &Terrain, net: &RoadNetwork, lay: &Layout, pl
 
     let mut gas = 0;
     for (ei, e) in net.edges.iter().enumerate() {
-        if gas >= 12 || !matches!(e.class, RoadClass::Country | RoadClass::Arterial) || e.length < 600.0 || rnd_u(seed, ei as u32) % 6 != 0 {
+        if gas >= 12 || !matches!(e.class, RoadClass::Country | RoadClass::Arterial) || e.length < 600.0 || !rnd_u(seed, ei as u32).is_multiple_of(6) {
             continue;
         }
         let pts: Vec<Vec2> = e.pts2().collect();
@@ -842,13 +840,6 @@ fn outward_sea(ter: &Terrain, a: Vec2, b: Vec2) -> Vec2 {
     if ter.coast_d((a + b) * 0.5 + n * 30.0) < 0.0 { n } else { -n }
 }
 
-pub fn buildings_in_cells<'a>(set: &'a BuildingSet, cx: usize, cz: usize) -> &'a [u32] {
-    if cx >= CELLS || cz >= CELLS {
-        return &[];
-    }
-    let c = cz * CELLS + cx;
-    match (set.cell_off.get(c), set.cell_off.get(c + 1)) {
-        (Some(&a), Some(&b)) => set.cell_idx.get(a as usize..b as usize).unwrap_or(&[]),
-        _ => &[],
-    }
+fn e_half(net: &RoadNetwork, e: u32) -> f32 {
+    net.edges.get(e as usize).map_or(5.0, |x| x.half_width())
 }

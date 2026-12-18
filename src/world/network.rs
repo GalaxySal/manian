@@ -477,11 +477,10 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
                 }
                 pts.push(p);
             }
-            if let (Some(l), true) = (pts.last().copied(), ti == 0 && targets.len() > n_rad as usize) {
-                if l.distance(*t) > 1.0 {
+            if let (Some(l), true) = (pts.last().copied(), ti == 0 && targets.len() > n_rad as usize)
+                && l.distance(*t) > 1.0 {
                     pts.push(*t);
                 }
-            }
             if pts.len() >= 3 {
                 b.add(&pts, Spec { class: if ti == 0 && targets.len() > n_rad as usize { RoadClass::Arterial } else { class }, name: next_name() });
             }
@@ -544,16 +543,14 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
     let connect = |b: &mut Builder, from: Vec2, to: Vec2, class: RoadClass, nm: u32| -> bool {
         let Some(path) = astar(&env, from, to, if class == RoadClass::Track { 3.0 } else { 5.0 }, 1.0) else { return false };
         let mut pts = path;
-        if let Some(n) = b.nearest_node(from, 300.0).and_then(|n| b.nodes.get(n as usize)).map(|n| n.0) {
-            if let Some(f) = pts.first_mut() {
+        if let Some(n) = b.nearest_node(from, 300.0).and_then(|n| b.nodes.get(n as usize)).map(|n| n.0)
+            && let Some(f) = pts.first_mut() {
                 *f = n;
             }
-        }
-        if let Some(n) = b.nearest_node(to, 300.0).and_then(|n| b.nodes.get(n as usize)).map(|n| n.0) {
-            if let Some(l) = pts.last_mut() {
+        if let Some(n) = b.nearest_node(to, 300.0).and_then(|n| b.nodes.get(n as usize)).map(|n| n.0)
+            && let Some(l) = pts.last_mut() {
                 *l = n;
             }
-        }
         b.add(&pts, Spec { class, name: nm })
     };
     let city_edge = |c: Vec2, r: f32, toward: Vec2| land_point(&env, c, toward - c, r * 1.0);
@@ -573,6 +570,19 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
     for (a, z) in routes {
         connect(&mut b, a, z, RoadClass::Country, next_name());
     }
+    let t = ter.terminal;
+    let sea = (t[3] - t[0]).normalize_or(vec2(0.0, 1.0));
+    let (q0, q1) = (t[0] + sea * 20.0 + (t[1] - t[0]) * 0.03, t[1] + sea * 20.0 - (t[1] - t[0]) * 0.03);
+    b.add(&[q0, q1], Spec { class: RoadClass::Collector, name: next_name() });
+    for q in [q0, q1] {
+        let near = b.nodes_near(q, 450.0).into_iter().filter_map(|n| b.nodes.get(n as usize).map(|x| x.0)).filter(|p| p.distance(q) > 30.0 && !point_in_poly(*p, &t)).min_by(|a, c| a.distance(q).total_cmp(&c.distance(q)));
+        if let Some(p) = near {
+            b.add(&[p, q], Spec { class: RoadClass::Collector, name: next_name() });
+        }
+    }
+    let pr = |v: Vec2| plan.prison + v.rotate(0.2);
+    b.add(&[pr(vec2(0.0, 380.0)), pr(vec2(0.0, 150.0)), pr(vec2(0.0, 0.0))], Spec { class: RoadClass::Local, name: next_name() });
+    b.add(&[pr(vec2(-150.0, 0.0)), pr(vec2(0.0, 0.0)), pr(vec2(150.0, 0.0))], Spec { class: RoadClass::Local, name: next_name() });
     for v in &villages {
         let mut best: Option<Vec2> = None;
         let mut bd = 9000.0f32;
@@ -594,11 +604,10 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
     for (i, v) in villages.iter().enumerate() {
         let mut others: Vec<&Village> = villages.iter().filter(|o| o.center.distance(v.center) < 6500.0 && o.center.x > v.center.x).collect();
         others.sort_by(|a, c| a.center.distance(v.center).total_cmp(&c.center.distance(v.center)));
-        if let Some(o) = others.first() {
-            if rnd(seed, i as i32, 44) < 0.7 {
+        if let Some(o) = others.first()
+            && rnd(seed, i as i32, 44) < 0.7 {
                 connect(&mut b, v.center + vec2(30.0, 0.0), o.center - vec2(30.0, 0.0), RoadClass::Country, next_name());
             }
-        }
     }
 
     let mut order: Vec<&District> = districts.iter().collect();
@@ -667,7 +676,7 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
                     } else {
                         vec![p, q]
                     };
-                    let nm = if collector { (dseed ^ (j as u32 * 31 + i as u32 * (axis as u32 + 1))) % 4096 + 10_000 } else { h % 4096 + 20_000 };
+                    let nm = if collector { (dseed ^ (j as u32).wrapping_mul(31).wrapping_add((i as u32).wrapping_mul(axis as u32 + 1))) % 4096 + 10_000 } else { h % 4096 + 20_000 };
                     b.add(&pts, Spec { class: cls, name: nm });
                 }
             }
@@ -707,11 +716,10 @@ pub fn build(plan: &Plan, ter: &Terrain) -> (Builder, Layout) {
                 best = Some((score, *q));
             }
         }
-        if let Some((_, q)) = best {
-            if !env.water_near((p + q) * 0.5, 30.0) && !env.rail.crosses(p, q) {
+        if let Some((_, q)) = best
+            && !env.water_near((p + q) * 0.5, 30.0) && !env.rail.crosses(p, q) {
                 b.add(&[p, q], Spec { class: cls, name: 30_000 + n });
             }
-        }
     }
 
     let mut tracks = 0;

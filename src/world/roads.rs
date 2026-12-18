@@ -746,11 +746,10 @@ impl<'a> PinIndex<'a> {
                         continue;
                     }
                     seen.push(k);
-                    if let Some(&(c, d, yc, yd, kind)) = self.src.get(k as usize) {
-                        if let Some((t, u)) = seg_intersect(a, b, c, d) {
+                    if let Some(&(c, d, yc, yd, kind)) = self.src.get(k as usize)
+                        && let Some((t, u)) = seg_intersect(a, b, c, d) {
                             out.push((t, lerp(yc, yd, u), kind));
                         }
-                    }
                 }
             }
         }
@@ -945,11 +944,10 @@ impl RoadNetwork {
             let d = (next.unwrap_or(p).xz() - prev.unwrap_or(p).xz()).normalize_or(vec2(1.0, 0.0));
             let right = d.perp();
             let side = if lane.forward { off } else { -off };
-            if cum < ta - 0.01 || cum > e.length - tb + 0.01 {
-                if i != 0 && i + 1 != n {
+            if (cum < ta - 0.01 || cum > e.length - tb + 0.01)
+                && i != 0 && i + 1 != n {
                     continue;
                 }
-            }
             tmp.push((cum, *p + vec3(right.x, 0.0, right.y) * side));
         }
         let clip = |s: f32| -> Option<Vec3> {

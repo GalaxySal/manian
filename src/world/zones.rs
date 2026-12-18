@@ -110,8 +110,8 @@ impl World {
         if self.is_water(x, z) {
             return Surface::Water;
         }
-        if let Some(h) = self.roads.nearest(p, 30.0, &|_| true) {
-            if let Some(e) = self.roads.edges.get(h.edge as usize) {
+        if let Some(h) = self.roads.nearest(p, 30.0, &|_| true)
+            && let Some(e) = self.roads.edges.get(h.edge as usize) {
                 if h.dist <= e.carriage_half() {
                     return match e.class.surface() {
                         super::roads::RoadSurface::Asphalt => Surface::Asphalt,
@@ -124,7 +124,6 @@ impl World {
                     return Surface::Paving;
                 }
             }
-        }
         self.zone_surface(self.zone_at(x, z), p)
     }
 
