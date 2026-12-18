@@ -106,6 +106,8 @@ const TABLE: &[(&str, &str, &str)] = &[
     ("hud.busted", "Gözaltına alındın", "Detained"),
     ("hud.saved", "Oyun kaydedildi", "Game saved"),
     ("loading.world", "Bölge hazırlanıyor", "Preparing the region"),
+    ("loading.streaming", "Çevre yükleniyor", "Loading the surroundings"),
+    ("menu.paused", "Duraklatıldı", "Paused"),
 ];
 
 pub fn t(key: &str) -> &str {
