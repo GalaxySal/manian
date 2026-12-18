@@ -1,333 +1,341 @@
 const api = @import("../api.zig");
-const w = @import("../win.zig");
+const w = @import("../win32.zig");
 
-const State = struct {
-    hwnd: ?w.HWND = null,
-    inst: ?w.HINSTANCE = null,
-    quit: bool = false,
-    focused: bool = true,
-    resized: bool = false,
-    width: u32 = 0,
-    height: u32 = 0,
-    fullscreen: bool = false,
-    windowed_rect: w.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 },
-    mouse_captured: bool = false,
-    cursor_hidden: bool = false,
-    keys_down: [256]u8 = @splat(0),
-    keys_pressed: [256]u8 = @splat(0),
-    mouse_dx: f32 = 0,
-    mouse_dy: f32 = 0,
-    wheel: f32 = 0,
-    mouse_x: f32 = 0,
-    mouse_y: f32 = 0,
-    mouse_buttons: u32 = 0,
-    mouse_pressed: u32 = 0,
-    mouse_released: u32 = 0,
-    text: [32]u32 = @splat(0),
-    text_len: u32 = 0,
-    high_surrogate: u16 = 0,
-    qpc_freq: i64 = 1,
-    qpc_start: i64 = 0,
-};
+const QUEUE_CAP: u32 = 512;
 
-var s: State = .{};
+var queue: [QUEUE_CAP]api.Event = undefined;
+var q_head: u32 = 0;
+var q_len: u32 = 0;
 
-const class_name = [_:0]u16{ 'M', 'a', 'n', 'i', 'a', 'n', 'W', 'n', 'd' };
+var hwnd_g: ?w.HWND = null;
+var instance: ?w.HINSTANCE = null;
+var cursor_mode: u32 = api.CURSOR_NORMAL;
+var focused: bool = true;
+var raw_dx: i32 = 0;
+var raw_dy: i32 = 0;
+var high_surrogate: u16 = 0;
+var client_w: u32 = 0;
+var client_h: u32 = 0;
+var arrow: ?w.HCURSOR = null;
+var qpc_freq: i64 = 1;
+var windowed_rect: w.RECT = .{ .left = 0, .top = 0, .right = 0, .bottom = 0 };
+var window_mode: u32 = api.WINDOW_WINDOWED;
+
+const class_name = w.utf16("ManianWindow");
 
 pub fn hwnd() ?w.HWND {
-    return s.hwnd;
+    return hwnd_g;
 }
 
-pub fn init(cfg: *const api.WindowConfig) u32 {
-    if (s.hwnd != null) return api.OK;
-    _ = w.SetProcessDpiAwarenessContext(-4);
-    _ = w.timeBeginPeriod(1);
-    _ = w.QueryPerformanceFrequency(&s.qpc_freq);
-    if (s.qpc_freq <= 0) s.qpc_freq = 1;
-    _ = w.QueryPerformanceCounter(&s.qpc_start);
+fn push(kind: u32, a: i32, b: i32, c: i32) void {
+    if (q_len >= QUEUE_CAP) return;
+    const idx = (q_head + q_len) % QUEUE_CAP;
+    queue[idx] = .{ .kind = kind, .a = a, .b = b, .c = c };
+    q_len += 1;
+}
 
-    const inst: ?w.HINSTANCE = @ptrCast(w.GetModuleHandleW(null));
-    s.inst = inst;
-    const wc = w.WNDCLASSEXW{
-        .cbSize = @sizeOf(w.WNDCLASSEXW),
-        .style = w.CS_OWNDC | w.CS_HREDRAW | w.CS_VREDRAW,
-        .lpfnWndProc = wndProc,
-        .cbClsExtra = 0,
-        .cbWndExtra = 0,
-        .hInstance = inst,
-        .hIcon = null,
-        .hCursor = w.LoadCursorW(null, w.IDC_ARROW),
-        .hbrBackground = null,
-        .lpszMenuName = null,
-        .lpszClassName = &class_name,
-        .hIconSm = null,
-    };
-    if (w.RegisterClassExW(&wc) == 0) return api.ERR_FAIL;
+fn loword(v: isize) u16 {
+    const u: usize = @bitCast(v);
+    return @truncate(u);
+}
 
-    var title_buf: [256]u16 = undefined;
-    const fallback = [_:0]u16{ 'M', 'a', 'n', 'i', 'a', 'n' };
-    var title: [*:0]const u16 = &fallback;
-    if (cfg.title) |t| {
-        if (w.utf8ToWide(t[0..w.cstrLen(t)], &title_buf)) |wide| title = wide.ptr;
+fn hiword(v: isize) u16 {
+    const u: usize = @bitCast(v);
+    return @truncate(u >> 16);
+}
+
+fn sloword(v: isize) i32 {
+    const s: i16 = @bitCast(loword(v));
+    return s;
+}
+
+fn shiword(v: isize) i32 {
+    const s: i16 = @bitCast(hiword(v));
+    return s;
+}
+
+fn applyClip() void {
+    const h = hwnd_g orelse return;
+    if (cursor_mode != api.CURSOR_CAPTURED or !focused) {
+        _ = w.ClipCursor(null);
+        return;
     }
-
-    const cw: i32 = @intCast(@min(@max(cfg.width, 320), 16384));
-    const ch: i32 = @intCast(@min(@max(cfg.height, 240), 16384));
-    var rect = w.RECT{ .left = 0, .top = 0, .right = cw, .bottom = ch };
-    _ = w.AdjustWindowRect(&rect, w.WS_OVERLAPPEDWINDOW, 0);
-    const handle = w.CreateWindowExW(0, &class_name, title, w.WS_OVERLAPPEDWINDOW, w.CW_USEDEFAULT, w.CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, null, null, inst, null) orelse return api.ERR_FAIL;
-    s.hwnd = handle;
-
-    const rid = [_]w.RAWINPUTDEVICE{.{ .usUsagePage = 0x01, .usUsage = 0x02, .dwFlags = 0, .hwndTarget = handle }};
-    _ = w.RegisterRawInputDevices(&rid, 1, @sizeOf(w.RAWINPUTDEVICE));
-
-    _ = w.ShowWindow(handle, w.SW_SHOW);
-    updateClientSize();
-    if (cfg.fullscreen != 0) _ = setFullscreen(true);
-    return api.OK;
-}
-
-pub fn shutdown() void {
-    setMouseCapture(false);
-    if (s.hwnd) |h| _ = w.DestroyWindow(h);
-    s.hwnd = null;
-    _ = w.UnregisterClassW(&class_name, s.inst);
-    _ = w.timeEndPeriod(1);
-}
-
-fn updateClientSize() void {
-    const h = s.hwnd orelse return;
     var r: w.RECT = undefined;
     if (w.GetClientRect(h, &r) == 0) return;
-    const nw: u32 = @intCast(@max(r.right - r.left, 0));
-    const nh: u32 = @intCast(@max(r.bottom - r.top, 0));
-    if (nw != s.width or nh != s.height) {
-        s.width = nw;
-        s.height = nh;
-        s.resized = true;
-    }
-}
-
-fn clipToClient() void {
-    const h = s.hwnd orelse return;
-    var r: w.RECT = undefined;
-    if (w.GetClientRect(h, &r) == 0) return;
-    var tl = w.POINT{ .x = r.left, .y = r.top };
-    var br = w.POINT{ .x = r.right, .y = r.bottom };
+    var tl: w.POINT = .{ .x = r.left, .y = r.top };
+    var br: w.POINT = .{ .x = r.right, .y = r.bottom };
     _ = w.ClientToScreen(h, &tl);
     _ = w.ClientToScreen(h, &br);
-    const clip = w.RECT{ .left = tl.x, .top = tl.y, .right = br.x, .bottom = br.y };
+    const clip: w.RECT = .{ .left = tl.x, .top = tl.y, .right = br.x, .bottom = br.y };
     _ = w.ClipCursor(&clip);
-    _ = w.SetCursorPos(@divTrunc(tl.x + br.x, 2), @divTrunc(tl.y + br.y, 2));
 }
 
-fn applyCursorState() void {
-    const want_hidden = s.mouse_captured and s.focused;
-    if (want_hidden != s.cursor_hidden) {
-        _ = w.ShowCursor(if (want_hidden) 0 else 1);
-        s.cursor_hidden = want_hidden;
-    }
-    if (want_hidden) clipToClient() else _ = w.ClipCursor(null);
-}
-
-pub fn setMouseCapture(on: bool) void {
-    s.mouse_captured = on;
-    applyCursorState();
-}
-
-pub fn setFullscreen(on: bool) u32 {
-    const h = s.hwnd orelse return api.ERR_FAIL;
-    if (on == s.fullscreen) return api.OK;
-    if (on) {
-        _ = w.GetWindowRect(h, &s.windowed_rect);
-        const mon = w.MonitorFromWindow(h, w.MONITOR_DEFAULTTONEAREST) orelse return api.ERR_FAIL;
-        var mi = w.MONITORINFO{ .cbSize = @sizeOf(w.MONITORINFO), .rcMonitor = undefined, .rcWork = undefined, .dwFlags = 0 };
-        if (w.GetMonitorInfoW(mon, &mi) == 0) return api.ERR_FAIL;
-        _ = w.SetWindowLongPtrW(h, w.GWL_STYLE, @intCast(w.WS_POPUP | w.WS_VISIBLE));
-        const r = mi.rcMonitor;
-        _ = w.SetWindowPos(h, null, r.left, r.top, r.right - r.left, r.bottom - r.top, w.SWP_NOZORDER | w.SWP_NOOWNERZORDER | w.SWP_FRAMECHANGED);
-    } else {
-        _ = w.SetWindowLongPtrW(h, w.GWL_STYLE, @intCast(w.WS_OVERLAPPEDWINDOW | w.WS_VISIBLE));
-        const r = s.windowed_rect;
-        _ = w.SetWindowPos(h, null, r.left, r.top, r.right - r.left, r.bottom - r.top, w.SWP_NOZORDER | w.SWP_NOOWNERZORDER | w.SWP_FRAMECHANGED);
-    }
-    s.fullscreen = on;
-    updateClientSize();
-    applyCursorState();
-    return api.OK;
-}
-
-pub fn setTitle(title: [*:0]const u8) void {
-    const h = s.hwnd orelse return;
-    var buf: [256]u16 = undefined;
-    if (w.utf8ToWide(title[0..w.cstrLen(title)], &buf)) |wide| _ = w.SetWindowTextW(h, wide.ptr);
-}
-
-pub fn time() f64 {
-    var now: i64 = 0;
-    _ = w.QueryPerformanceCounter(&now);
-    const dt: f64 = @floatFromInt(now - s.qpc_start);
-    const f: f64 = @floatFromInt(s.qpc_freq);
-    return dt / f;
-}
-
-pub fn messageBox(text: [*:0]const u8) void {
-    var buf: [2048]u16 = undefined;
-    const cap = [_:0]u16{ 'M', 'a', 'n', 'i', 'a', 'n' };
-    if (w.utf8ToWide(text[0..w.cstrLen(text)], &buf)) |wide| _ = w.MessageBoxW(s.hwnd, wide.ptr, &cap, w.MB_ICONERROR);
-}
-
-pub fn poll(out: *api.Input) bool {
-    var msg: w.MSG = undefined;
-    while (w.PeekMessageW(&msg, null, 0, 0, w.PM_REMOVE) != 0) {
-        if (msg.message == w.WM_QUIT) s.quit = true;
-        _ = w.TranslateMessage(&msg);
-        _ = w.DispatchMessageW(&msg);
-    }
-    out.keys_down = s.keys_down;
-    out.keys_pressed = s.keys_pressed;
-    out.mouse_dx = s.mouse_dx;
-    out.mouse_dy = s.mouse_dy;
-    out.wheel = s.wheel;
-    out.mouse_x = s.mouse_x;
-    out.mouse_y = s.mouse_y;
-    out.mouse_buttons = s.mouse_buttons;
-    out.mouse_pressed = s.mouse_pressed;
-    out.mouse_released = s.mouse_released;
-    out.text = s.text;
-    out.text_len = s.text_len;
-    out.width = s.width;
-    out.height = s.height;
-    out.focused = @intFromBool(s.focused);
-    out.resized = @intFromBool(s.resized);
-
-    s.keys_pressed = @splat(0);
-    s.mouse_dx = 0;
-    s.mouse_dy = 0;
-    s.wheel = 0;
-    s.mouse_pressed = 0;
-    s.mouse_released = 0;
-    s.text_len = 0;
-    s.resized = false;
-    return !s.quit;
-}
-
-fn pushChar(cp: u32) void {
-    if (s.text_len < s.text.len) {
-        s.text[s.text_len] = cp;
-        s.text_len += 1;
-    }
-}
-
-fn mouseButton(bit: u32, down: bool) void {
-    if (down) {
-        s.mouse_buttons |= bit;
-        s.mouse_pressed |= bit;
-    } else {
-        s.mouse_buttons &= ~bit;
-        s.mouse_released |= bit;
-    }
-}
-
-fn releaseAll() void {
-    s.keys_down = @splat(0);
-    s.mouse_buttons = 0;
+fn readRaw(lp: w.LPARAM) void {
+    var buf: [64]u8 align(8) = undefined;
+    var len: u32 = buf.len;
+    const handle: w.HANDLE = @ptrFromInt(@as(usize, @bitCast(lp)));
+    const got = w.GetRawInputData(handle, w.RID_INPUT, &buf, &len, @sizeOf(w.RAWINPUTHEADER));
+    if (got == 0 or got == 0xFFFFFFFF) return;
+    if (got < @sizeOf(w.RAWINPUTHEADER) + @sizeOf(w.RAWMOUSE)) return;
+    const header: *const w.RAWINPUTHEADER = @ptrCast(@alignCast(&buf));
+    if (header.dwType != w.RIM_TYPEMOUSE) return;
+    const mouse: *const w.RAWMOUSE = @ptrCast(@alignCast(&buf[@sizeOf(w.RAWINPUTHEADER)]));
+    if ((mouse.usFlags & w.MOUSE_MOVE_ABSOLUTE) != 0) return;
+    raw_dx +%= mouse.lLastX;
+    raw_dy +%= mouse.lLastY;
 }
 
 fn wndProc(h: w.HWND, msg: u32, wp: w.WPARAM, lp: w.LPARAM) callconv(.winapi) w.LRESULT {
     switch (msg) {
         w.WM_CLOSE => {
-            s.quit = true;
+            push(api.EV_CLOSE, 0, 0, 0);
             return 0;
         },
-        w.WM_DESTROY => return 0,
-        w.WM_ERASEBKGND => return 1,
         w.WM_SIZE => {
-            updateClientSize();
-            if (s.mouse_captured and s.focused) clipToClient();
+            const cw: u32 = loword(lp);
+            const ch: u32 = hiword(lp);
+            if (cw > 0 and ch > 0 and (cw != client_w or ch != client_h)) {
+                client_w = cw;
+                client_h = ch;
+                push(api.EV_RESIZE, @intCast(cw), @intCast(ch), 0);
+            }
+            applyClip();
+            return 0;
+        },
+        w.WM_EXITSIZEMOVE => {
+            applyClip();
             return 0;
         },
         w.WM_SETFOCUS => {
-            s.focused = true;
-            applyCursorState();
+            focused = true;
+            push(api.EV_FOCUS, 1, 0, 0);
+            applyClip();
             return 0;
         },
         w.WM_KILLFOCUS => {
-            s.focused = false;
-            releaseAll();
-            applyCursorState();
+            focused = false;
+            push(api.EV_FOCUS, 0, 0, 0);
+            applyClip();
             return 0;
+        },
+        w.WM_ERASEBKGND => return 1,
+        w.WM_SETCURSOR => {
+            if (loword(lp) == w.HTCLIENT) {
+                if (cursor_mode == api.CURSOR_CAPTURED and focused) {
+                    _ = w.SetCursor(null);
+                } else {
+                    _ = w.SetCursor(arrow);
+                }
+                return 1;
+            }
         },
         w.WM_SYSCOMMAND => {
             if ((wp & 0xFFF0) == w.SC_KEYMENU) return 0;
         },
+        w.WM_INPUT => {
+            readRaw(lp);
+        },
         w.WM_KEYDOWN, w.WM_SYSKEYDOWN => {
-            const vk = wp & 0xFF;
-            const repeat = (lp & (1 << 30)) != 0;
-            s.keys_down[vk] = 1;
-            if (!repeat and s.keys_pressed[vk] < 255) s.keys_pressed[vk] += 1;
-            if (msg == w.WM_SYSKEYDOWN and vk != 0x73) return 0;
+            const lpu: usize = @bitCast(lp);
+            if (msg == w.WM_SYSKEYDOWN and wp == w.VK_F4) return w.DefWindowProcW(h, msg, wp, lp);
+            const repeat: i32 = if ((lpu & (1 << 30)) != 0) 1 else 0;
+            const scan: i32 = @intCast((lpu >> 16) & 0x1FF);
+            push(api.EV_KEY_DOWN, @intCast(wp & 0xFF), repeat, scan);
+            return 0;
         },
         w.WM_KEYUP, w.WM_SYSKEYUP => {
-            s.keys_down[wp & 0xFF] = 0;
-            if (msg == w.WM_SYSKEYUP) return 0;
+            const lpu: usize = @bitCast(lp);
+            const scan: i32 = @intCast((lpu >> 16) & 0x1FF);
+            push(api.EV_KEY_UP, @intCast(wp & 0xFF), 0, scan);
+            return 0;
         },
         w.WM_CHAR => {
-            const u: u16 = @truncate(wp);
-            if (u >= 0xD800 and u < 0xDC00) {
-                s.high_surrogate = u;
-            } else if (u >= 0xDC00 and u < 0xE000) {
-                if (s.high_surrogate != 0) {
-                    const hi: u32 = s.high_surrogate - 0xD800;
-                    const lo: u32 = u - 0xDC00;
-                    pushChar(0x10000 + (hi << 10) + lo);
+            const unit: u16 = @truncate(wp);
+            if (unit >= 0xD800 and unit < 0xDC00) {
+                high_surrogate = unit;
+            } else if (unit >= 0xDC00 and unit < 0xE000) {
+                if (high_surrogate != 0) {
+                    const cp: u32 = 0x10000 + ((@as(u32, high_surrogate) - 0xD800) << 10) + (@as(u32, unit) - 0xDC00);
+                    push(api.EV_CHAR, @intCast(cp), 0, 0);
                 }
-                s.high_surrogate = 0;
+                high_surrogate = 0;
             } else {
-                s.high_surrogate = 0;
-                pushChar(u);
+                high_surrogate = 0;
+                push(api.EV_CHAR, unit, 0, 0);
             }
             return 0;
         },
-        w.WM_INPUT => {
-            var raw: w.RAWINPUT_MOUSE = undefined;
-            var size: u32 = @sizeOf(w.RAWINPUT_MOUSE);
-            const got = w.GetRawInputData(lp, w.RID_INPUT, &raw, &size, @sizeOf(w.RAWINPUTHEADER));
-            if (got != 0xFFFF_FFFF and got >= @sizeOf(w.RAWINPUTHEADER) and raw.header.dwType == w.RIM_TYPEMOUSE) {
-                if ((raw.mouse.usFlags & w.MOUSE_MOVE_ABSOLUTE) == 0 and s.focused) {
-                    s.mouse_dx += @floatFromInt(raw.mouse.lLastX);
-                    s.mouse_dy += @floatFromInt(raw.mouse.lLastY);
-                }
-            }
-        },
+        w.WM_SYSCHAR => return 0,
         w.WM_MOUSEMOVE => {
-            const xu: u16 = @truncate(@as(usize, @bitCast(lp)) & 0xFFFF);
-            const yu: u16 = @truncate((@as(usize, @bitCast(lp)) >> 16) & 0xFFFF);
-            const x: i16 = @bitCast(xu);
-            const y: i16 = @bitCast(yu);
-            s.mouse_x = @floatFromInt(x);
-            s.mouse_y = @floatFromInt(y);
+            push(api.EV_CURSOR, sloword(lp), shiword(lp), 0);
             return 0;
         },
-        w.WM_LBUTTONDOWN => mouseButton(api.MOUSE_LEFT, true),
-        w.WM_LBUTTONUP => mouseButton(api.MOUSE_LEFT, false),
-        w.WM_RBUTTONDOWN => mouseButton(api.MOUSE_RIGHT, true),
-        w.WM_RBUTTONUP => mouseButton(api.MOUSE_RIGHT, false),
-        w.WM_MBUTTONDOWN => mouseButton(api.MOUSE_MIDDLE, true),
-        w.WM_MBUTTONUP => mouseButton(api.MOUSE_MIDDLE, false),
-        w.WM_XBUTTONDOWN, w.WM_XBUTTONUP => {
-            const which: u16 = @truncate((wp >> 16) & 0xFFFF);
-            mouseButton(if (which == 1) api.MOUSE_X1 else api.MOUSE_X2, msg == w.WM_XBUTTONDOWN);
-            return 1;
+        w.WM_LBUTTONDOWN, w.WM_RBUTTONDOWN, w.WM_MBUTTONDOWN, w.WM_XBUTTONDOWN => {
+            _ = w.SetCapture(h);
+            push(api.EV_MOUSE_BUTTON, buttonOf(msg, wp), 1, 0);
+            return if (msg == w.WM_XBUTTONDOWN) 1 else 0;
+        },
+        w.WM_LBUTTONUP, w.WM_RBUTTONUP, w.WM_MBUTTONUP, w.WM_XBUTTONUP => {
+            _ = w.ReleaseCapture();
+            push(api.EV_MOUSE_BUTTON, buttonOf(msg, wp), 0, 0);
+            return if (msg == w.WM_XBUTTONUP) 1 else 0;
         },
         w.WM_MOUSEWHEEL => {
-            const du: u16 = @truncate((wp >> 16) & 0xFFFF);
-            const d: i16 = @bitCast(du);
-            const df: f32 = @floatFromInt(d);
-            s.wheel += df / 120.0;
+            const wpi: isize = @bitCast(wp);
+            push(api.EV_WHEEL, shiword(wpi), 0, 0);
             return 0;
         },
         else => {},
     }
     return w.DefWindowProcW(h, msg, wp, lp);
+}
+
+fn buttonOf(msg: u32, wp: w.WPARAM) i32 {
+    return switch (msg) {
+        w.WM_LBUTTONDOWN, w.WM_LBUTTONUP => 0,
+        w.WM_RBUTTONDOWN, w.WM_RBUTTONUP => 1,
+        w.WM_MBUTTONDOWN, w.WM_MBUTTONUP => 2,
+        else => if (((wp >> 16) & 0xFFFF) == 1) 3 else 4,
+    };
+}
+
+pub fn init(desc: *const api.WindowDesc) i32 {
+    if (hwnd_g != null) return api.OK;
+    _ = w.SetProcessDpiAwarenessContext(-4);
+    _ = w.timeBeginPeriod(1);
+    _ = w.QueryPerformanceFrequency(&qpc_freq);
+    if (qpc_freq <= 0) qpc_freq = 1;
+    instance = w.GetModuleHandleW(null);
+    arrow = w.LoadCursorW(null, w.IDC_ARROW);
+
+    const wc: w.WNDCLASSEXW = .{
+        .cbSize = @sizeOf(w.WNDCLASSEXW),
+        .style = w.CS_OWNDC | w.CS_HREDRAW | w.CS_VREDRAW,
+        .lpfnWndProc = wndProc,
+        .cbClsExtra = 0,
+        .cbWndExtra = 0,
+        .hInstance = instance,
+        .hIcon = null,
+        .hCursor = null,
+        .hbrBackground = null,
+        .lpszMenuName = null,
+        .lpszClassName = class_name,
+        .hIconSm = null,
+    };
+    if (w.RegisterClassExW(&wc) == 0) return api.ERR_FAILED;
+
+    var title: [256:0]u16 = @splat(0);
+    const tl: u32 = @min(desc.title_len, 255);
+    var i: u32 = 0;
+    while (i < tl) : (i += 1) title[i] = desc.title[i];
+
+    const width: i32 = @intCast(@max(@min(desc.width, 16384), 320));
+    const height: i32 = @intCast(@max(@min(desc.height, 16384), 240));
+    var r: w.RECT = .{ .left = 0, .top = 0, .right = width, .bottom = height };
+    _ = w.AdjustWindowRectEx(&r, w.WS_OVERLAPPEDWINDOW, 0, w.WS_EX_APPWINDOW);
+
+    const created = w.CreateWindowExW(w.WS_EX_APPWINDOW, class_name, &title, w.WS_OVERLAPPEDWINDOW, w.CW_USEDEFAULT, w.CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, null, null, instance, null) orelse {
+        _ = w.UnregisterClassW(class_name, instance);
+        return api.ERR_FAILED;
+    };
+    hwnd_g = created;
+
+    const dev = [_]w.RAWINPUTDEVICE{.{ .usUsagePage = 0x01, .usUsage = 0x02, .dwFlags = 0, .hwndTarget = created }};
+    _ = w.RegisterRawInputDevices(&dev, 1, @sizeOf(w.RAWINPUTDEVICE));
+
+    if (desc.mode == api.WINDOW_BORDERLESS) setMode(api.WINDOW_BORDERLESS);
+    _ = w.ShowWindow(created, w.SW_SHOW);
+    var cr: w.RECT = undefined;
+    if (w.GetClientRect(created, &cr) != 0) {
+        client_w = @intCast(@max(cr.right - cr.left, 1));
+        client_h = @intCast(@max(cr.bottom - cr.top, 1));
+    }
+    return api.OK;
+}
+
+pub fn shutdown() void {
+    _ = w.ClipCursor(null);
+    if (hwnd_g) |h| _ = w.DestroyWindow(h);
+    hwnd_g = null;
+    _ = w.UnregisterClassW(class_name, instance);
+    _ = w.timeEndPeriod(1);
+}
+
+pub fn poll(out: [*]api.Event, cap: u32) u32 {
+    var msg: w.MSG = undefined;
+    while (w.PeekMessageW(&msg, null, 0, 0, w.PM_REMOVE) != 0) {
+        _ = w.TranslateMessage(&msg);
+        _ = w.DispatchMessageW(&msg);
+    }
+    if (raw_dx != 0 or raw_dy != 0) {
+        if (focused) push(api.EV_MOUSE_DELTA, raw_dx, raw_dy, 0);
+        raw_dx = 0;
+        raw_dy = 0;
+    }
+    var n: u32 = 0;
+    while (n < cap and q_len > 0) : (n += 1) {
+        out[n] = queue[q_head];
+        q_head = (q_head + 1) % QUEUE_CAP;
+        q_len -= 1;
+    }
+    return n;
+}
+
+pub fn size(out_w: *u32, out_h: *u32) void {
+    out_w.* = client_w;
+    out_h.* = client_h;
+}
+
+pub fn setCursorMode(mode: u32) void {
+    cursor_mode = mode;
+    if (mode == api.CURSOR_CAPTURED and focused) {
+        _ = w.SetCursor(null);
+    } else {
+        _ = w.SetCursor(arrow);
+    }
+    applyClip();
+}
+
+pub fn setMode(mode: u32) void {
+    const h = hwnd_g orelse return;
+    if (mode == window_mode) return;
+    if (mode == api.WINDOW_BORDERLESS) {
+        var cur: w.RECT = undefined;
+        if (w.GetClientRect(h, &cur) != 0) {
+            var tl: w.POINT = .{ .x = 0, .y = 0 };
+            _ = w.ClientToScreen(h, &tl);
+            windowed_rect = .{ .left = tl.x, .top = tl.y, .right = tl.x + cur.right, .bottom = tl.y + cur.bottom };
+        }
+        const mon = w.MonitorFromWindow(h, w.MONITOR_DEFAULTTONEAREST) orelse return;
+        var info: w.MONITORINFO = undefined;
+        info.cbSize = @sizeOf(w.MONITORINFO);
+        if (w.GetMonitorInfoW(mon, &info) == 0) return;
+        _ = w.SetWindowLongPtrW(h, w.GWL_STYLE, @intCast(w.WS_POPUP | w.WS_VISIBLE));
+        const m = info.rcMonitor;
+        _ = w.SetWindowPos(h, null, m.left, m.top, m.right - m.left, m.bottom - m.top, w.SWP_FRAMECHANGED | w.SWP_NOZORDER | w.SWP_NOOWNERZORDER);
+    } else {
+        _ = w.SetWindowLongPtrW(h, w.GWL_STYLE, @intCast(w.WS_OVERLAPPEDWINDOW | w.WS_VISIBLE));
+        var r = windowed_rect;
+        if (r.right - r.left < 320) r = .{ .left = 100, .top = 100, .right = 1380, .bottom = 820 };
+        _ = w.AdjustWindowRectEx(&r, w.WS_OVERLAPPEDWINDOW, 0, w.WS_EX_APPWINDOW);
+        _ = w.SetWindowPos(h, null, r.left, r.top, r.right - r.left, r.bottom - r.top, w.SWP_FRAMECHANGED | w.SWP_NOZORDER | w.SWP_NOOWNERZORDER);
+    }
+    window_mode = mode;
+    applyClip();
+}
+
+pub fn timeNs() u64 {
+    var c: i64 = 0;
+    _ = w.QueryPerformanceCounter(&c);
+    const cu: u128 = @intCast(@max(c, 0));
+    const fu: u128 = @intCast(qpc_freq);
+    return @truncate(cu * 1_000_000_000 / fu);
+}
+
+pub fn errorBox(text: [*]const u16, len: u32) void {
+    var buf: [1024:0]u16 = @splat(0);
+    const n: u32 = @min(len, 1023);
+    var i: u32 = 0;
+    while (i < n) : (i += 1) buf[i] = text[i];
+    _ = w.MessageBoxW(hwnd_g, &buf, class_name, w.MB_OK | w.MB_ICONERROR);
 }

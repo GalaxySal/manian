@@ -3,20 +3,18 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
-    let out = match env::var("OUT_DIR") {
-        Ok(v) => PathBuf::from(v),
-        Err(_) => return,
+    let Ok(out) = env::var("OUT_DIR").map(PathBuf::from) else {
+        return;
     };
-    let release = env::var("PROFILE").map(|p| p == "release").unwrap_or(false);
+    let release = env::var("PROFILE").is_ok_and(|p| p == "release");
     let mode = if release { "ReleaseFast" } else { "ReleaseSafe" };
     let zig = env::var("ZIG").unwrap_or_else(|_| "zig".to_string());
-    let bin = out.join("manian_zig.lib");
-    let cache = out.join("zig-cache");
+    let lib = out.join("manian_zig.lib");
     let status = Command::new(zig)
         .args(["build-lib", "zig/src/root.zig", "-target", "x86_64-windows-msvc", "-O", mode, "-fcompiler-rt", "--name", "manian_zig"])
-        .arg(format!("-femit-bin={}", bin.display()))
+        .arg(format!("-femit-bin={}", lib.display()))
         .arg("--cache-dir")
-        .arg(&cache)
+        .arg(out.join("zig-cache"))
         .status();
     match status {
         Ok(s) if s.success() => {}
@@ -25,7 +23,7 @@ fn main() {
             std::process::exit(1);
         }
         Err(e) => {
-            println!("cargo:warning=zig not found: {e}");
+            println!("cargo:warning=zig could not start: {e}");
             std::process::exit(1);
         }
     }
@@ -33,8 +31,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=ZIG");
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=manian_zig");
-    for lib in ["user32", "gdi32", "kernel32", "ole32", "opengl32", "winmm", "shell32"] {
-        println!("cargo:rustc-link-lib=dylib={lib}");
+    for l in ["user32", "gdi32", "kernel32", "ole32", "opengl32", "winmm"] {
+        println!("cargo:rustc-link-lib=dylib={l}");
     }
     if release {
         println!("cargo:rustc-link-arg-bins=/SUBSYSTEM:WINDOWS");
