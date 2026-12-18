@@ -35,3 +35,7 @@ Deferred work, to do when the weekly usage limit allows.
 - No rain particles or wet-road reflections.
 - Blob shadows are not placed on the ground.
 - renderdemo uses a real Istanbul place name ("Karaköy Rıhtımı"); replace it with a fictional one.
+
+## Not started yet
+- Interiors: every building enterable, generated on entry from world seed + building id, working fixtures, live TV channels. A brief existed; it was stopped before it wrote anything, to save the weekly limit.
+- Traffic and pedestrian AI, full HUD and menus, weapons, wanted level and police/jandarma, missions, save/load, own scripting language and mod loader.
