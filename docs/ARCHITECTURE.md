@@ -24,6 +24,9 @@ zig/src/gfx/          backend.zig (vtable, handle pool, error text), d3d9.zig, d
 src/ffi.rs            safe Rust wrappers over mn_*
 src/gfx/              vertex formats, shader assembly, renderer
 src/math.rs noise.rs  shared math, noise and PRNG
+src/physics/          collider cache + broadphase, casts, character controller, raycast-suspension vehicles
+src/game/             player, vehicles, cameras, clock and weather (fixed 60 Hz step)
+src/app/              game loop, loading screen, chunk uploads, pause menu, dev overlay, --autotest
 shaders/              prelude.hlsl, prelude.glsl, and one .hlsl + .glsl pair per program
 examples/gfxcheck.rs  backend conformance scene; screenshot goes to target/gfxcheck-<backend>.png
 ```

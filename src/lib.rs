@@ -1,12 +1,15 @@
 pub mod anim;
+pub mod app;
 pub mod audio;
 pub mod ffi;
+pub mod game;
 pub mod gfx;
 pub mod i18n;
 pub mod input;
 pub mod math;
 pub mod mesh;
 pub mod noise;
+pub mod physics;
 pub mod png;
 pub mod render;
 pub mod settings;
