@@ -29,7 +29,7 @@ fn split(src: &str) -> (&str, &str, &str) {
     }
 }
 
-fn assemble(lang: Lang, stage: Stage, src: &str, defines: &[&str]) -> String {
+fn assemble(lang: Lang, stage: Stage, lib: &str, src: &str, defines: &[&str]) -> String {
     let (common, vs, ps) = split(src);
     let body = if stage == Stage::Vs { vs } else { ps };
     let mut out = String::with_capacity(src.len() + 4096);
@@ -44,6 +44,8 @@ fn assemble(lang: Lang, stage: Stage, src: &str, defines: &[&str]) -> String {
     }
     out.push_str(if lang == Lang::Glsl { GLSL_PRELUDE } else { HLSL_PRELUDE });
     out.push('\n');
+    out.push_str(lib);
+    out.push('\n');
     out.push_str(common);
     out.push('\n');
     out.push_str(body);
@@ -52,12 +54,21 @@ fn assemble(lang: Lang, stage: Stage, src: &str, defines: &[&str]) -> String {
 
 /// Builds the vertex and pixel stage sources for one program from a shader file split by `//@vs` and `//@ps`.
 pub fn sources(lang: Lang, src: &str, defines: &[&str]) -> (String, String) {
-    (assemble(lang, Stage::Vs, src, defines), assemble(lang, Stage::Ps, src, defines))
+    sources_with(lang, "", src, defines)
+}
+
+/// Like `sources`, with a language-neutral library (written against the prelude macros) placed after the prelude.
+pub fn sources_with(lang: Lang, lib: &str, src: &str, defines: &[&str]) -> (String, String) {
+    (assemble(lang, Stage::Vs, lib, src, defines), assemble(lang, Stage::Ps, lib, src, defines))
 }
 
 pub fn create(gfx: &ffi::Gfx, layout: u32, hlsl: &str, glsl: &str, defines: &[&str]) -> Result<u32, String> {
+    create_with(gfx, layout, "", hlsl, glsl, defines)
+}
+
+pub fn create_with(gfx: &ffi::Gfx, layout: u32, lib: &str, hlsl: &str, glsl: &str, defines: &[&str]) -> Result<u32, String> {
     let lang = lang_for(gfx.backend);
     let src = if lang == Lang::Glsl { glsl } else { hlsl };
-    let (vs, ps) = sources(lang, src, defines);
+    let (vs, ps) = sources_with(lang, lib, src, defines);
     gfx.program_create(layout, &vs, &ps)
 }
