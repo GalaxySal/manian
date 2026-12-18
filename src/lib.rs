@@ -1,4 +1,5 @@
 pub mod anim;
+pub mod audio;
 pub mod ffi;
 pub mod gfx;
 pub mod i18n;
