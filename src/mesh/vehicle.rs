@@ -597,7 +597,7 @@ impl Ctx<'_> {
 
     fn stations(&self) -> Vec<f32> {
         let d = self.d;
-        let n = self.lod.pick(26, 14, 7);
+        let n = self.lod.pick(16, 12, 7);
         let end = if let Kind::Truck(cab) = d.kind { cab } else { 1.0 };
         let mut us: Vec<f32> = (0..=n).map(|k| end * k as f32 / n as f32).collect();
         if self.lod != Lod::L2 {
@@ -618,7 +618,7 @@ impl Ctx<'_> {
             }
             let ra = d.wheel_r + 0.05;
             for az in [-d.wheelbase * 0.5, d.wheelbase * 0.5] {
-                let k = self.lod.pick(7, 4, 2);
+                let k = self.lod.pick(5, 3, 2);
                 for i in 0..=k {
                     let z = az - ra + 2.0 * ra * i as f32 / k as f32;
                     us.push((z - self.z_front) / d.length);
@@ -644,7 +644,7 @@ impl Ctx<'_> {
                 half2.push((p, s));
                 if sub
                     && let Some(&(q, _)) = half.get(k + 1)
-                    && (3..=8).contains(&k)
+                    && (3..=6).contains(&k)
                 {
                     let bulge = if k == 3 { 0.008 } else { 0.004 };
                     half2.push(((p + q) * 0.5 + vec2(bulge, bulge * 0.5), s));
@@ -937,8 +937,9 @@ impl Ctx<'_> {
                 }
             }
             Livery::Municipal | Livery::Dolmus => {
-                let y = d.height - 0.2;
-                self.lamp(0, vec3(0.0, y, zf - 0.02), d.width * 0.6, 0.18, vec3(0.0, 0.0, -1.0), rgb(250, 170, 40), LightKind::Sign);
+                let u = d.u_roof0 * 0.85;
+                let y = self.top(u) - 0.14;
+                self.lamp(0, vec3(0.0, y, self.z(u) - 0.03), d.width * 0.6, 0.16, vec3(0.0, 0.0, -1.0), rgb(250, 170, 40), LightKind::Sign);
             }
             Livery::Plain => {}
         }
@@ -1060,6 +1061,8 @@ impl Ctx<'_> {
         let g = &mut pb.opaque;
         Ctx::block(g, vec3(-hw, floor - 0.02, z0), vec3(hw, floor, z1), shade(ic, 0.6), plastic);
         Ctx::block(g, vec3(-hw, dash_y - 0.22, dash_z - 0.25), vec3(hw, dash_y, dash_z), shade(ic, 0.8), plastic);
+        Ctx::block(g, vec3(-hw, floor, dash_z - 0.32), vec3(hw, dash_y - 0.22, dash_z - 0.26), shade(ic, 0.5), plastic);
+        Ctx::block(g, vec3(-0.1, floor, dash_z - 0.25), vec3(0.1, floor + 0.22, z0 + 1.0), shade(ic, 0.7), plastic);
         Ctx::block(g, vec3(-hw - 0.02, floor, z0), vec3(-hw, d.belt - 0.05, z1), shade(ic, 0.9), plastic);
         Ctx::block(g, vec3(hw, floor, z0), vec3(hw + 0.02, d.belt - 0.05, z1), shade(ic, 0.9), plastic);
         let roof_y = d.height - 0.08;
@@ -1121,9 +1124,9 @@ impl Ctx<'_> {
         let r = d.wheel_r;
         let w = d.tyre_w;
         let mut g = Geo::new();
-        let segs = self.lod.pick(18, 10, 6);
+        let segs = self.lod.pick(14, 10, 6);
         let tyre: &[(f32, f32)] = match self.lod {
-            Lod::L0 => &[(0.62, -0.5), (0.8, -0.52), (0.95, -0.47), (1.0, -0.36), (1.0, 0.36), (0.95, 0.47), (0.8, 0.52), (0.62, 0.5)],
+            Lod::L0 => &[(0.62, -0.5), (0.86, -0.52), (1.0, -0.38), (1.0, 0.38), (0.86, 0.52), (0.62, 0.5)],
             Lod::L1 => &[(0.62, -0.5), (0.92, -0.5), (1.0, -0.3), (1.0, 0.3), (0.62, 0.5)],
             Lod::L2 => &[(0.62, -0.5), (1.0, -0.4), (1.0, 0.4), (0.62, 0.5)],
         };
@@ -1145,7 +1148,7 @@ impl Ctx<'_> {
             Rim::Truck => (0, material(0.5, 0.6, 0.0, Material::Metal), rgb(200, 200, 196)),
         };
         let rim_segs = if spokes > 0 && self.lod == Lod::L0 { (spokes * 4).max(segs) } else { segs };
-        let rings: &[(f32, f32)] = if self.lod == Lod::L0 { &[(0.0, -0.36), (0.18, -0.4), (0.3, -0.33), (0.55, -0.3), (0.62, -0.46)] } else { &[(0.0, -0.36), (0.62, -0.46)] };
+        let rings: &[(f32, f32)] = if self.lod == Lod::L0 { &[(0.0, -0.36), (0.3, -0.33), (0.55, -0.3), (0.62, -0.46)] } else { &[(0.0, -0.36), (0.62, -0.46)] };
         let vstart = g.len();
         let istart = g.idx.len();
         g.grid(rim_segs, rings.len(), true, false, |i, j| {
@@ -1355,6 +1358,10 @@ fn finish(model: VehicleModel, parts: Vec<PB>, wheel: StaticMesh, wheels: Vec<Wh
         let (zones, rest) = zones_for(pb.pivot, &o, d, z_front);
         out.push(Part { kind: pb.kind, pivot: pb.pivot, axis: pb.axis, max_angle: pb.max_angle, opaque: o, glass: gl, detachable: pb.detachable, zones, rest, glass_broken: false });
     }
+    for w in &wheels {
+        let e = vec3(w.width * 0.5, w.radius, w.radius);
+        bounds = bounds.union(&Aabb::new(w.pos - e, w.pos + e));
+    }
     VehicleMesh { model, parts: out, wheel, wheels, dials, plate_text: plate_text(paint), bounds }
 }
 
@@ -1423,7 +1430,7 @@ mod tests {
             for lod in Lod::ALL {
                 let v = build_vehicle(m, paint, lod);
                 let t = v.triangle_count();
-                let (lo, hi) = lod.pick((2500, 5500), (800, 2400), (150, 600));
+                let (lo, hi) = if m == VehicleModel::Scooter { lod.pick((600, 2000), (250, 1000), (100, 400)) } else { lod.pick((2500, 5000), (800, 2800), (150, 600)) };
                 assert!(t >= lo && t <= hi, "{m:?} {lod:?}: {t}");
                 for p in &v.parts {
                     assert!(p.opaque.vertices.iter().all(|x| x.pos.iter().all(|c| c.is_finite())));

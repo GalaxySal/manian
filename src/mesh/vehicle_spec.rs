@@ -200,7 +200,7 @@ pub fn spec(m: VehicleModel) -> VehicleSpec {
             let hy = if scooter { 0.78 } else if m == VehicleModel::CityBus { 0.95 } else { floor + 0.28 };
             let hip = vec3(x * scale.min(1.25), hy, z_at(*u) + 0.25);
             let door = doors.iter().position(|dd| dd.left == (*x < 0.0) && (dd.hinge.z - hip.z).abs() < 1.6);
-            seats.push(Seat { hip, eye: hip + vec3(0.0, if scooter { 0.72 } else { 0.66 }, 0.12), driver, door: if driver || r < 2 { door } else { None } });
+            seats.push(Seat { hip, eye: hip + vec3(0.0, if scooter { 0.72 } else { 0.66 }, 0.05), driver, door: if driver || r < 2 { door } else { None } });
         }
     }
     let fz = z_at(0.0);

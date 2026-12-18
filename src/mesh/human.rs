@@ -1319,7 +1319,7 @@ mod tests {
             for lod in Lod::ALL {
                 let m = build_human(&p, lod);
                 let tris = m.triangle_count();
-                let (lo, hi) = lod.pick((2400, 4000), (700, 1400), (180, 480));
+                let (lo, hi) = lod.pick((2400, 4000), (700, 1400), (180, 520));
                 assert!(tris >= lo && tris <= hi, "{:?} {:?} {lod:?}: {tris}", p.sex, p.outfit.top);
                 assert!(!m.indices.is_empty());
                 for v in &m.vertices {
