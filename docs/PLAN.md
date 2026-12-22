@@ -9,16 +9,18 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | # | İş | Neden bu sırada |
 |---|---|---|
 | 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
-| 1 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
-| 2 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
-| 3 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 4 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 5 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
-| 6 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 7 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 8 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 9 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 10 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 1 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
+| 2 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
+| 3 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
+| 4 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 5 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 6 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 7 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
+| 8 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 9 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 10 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 11 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 12 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -274,6 +276,40 @@ Bugün apartmanlarda her katta tek bir ev vardır ve içinde komşu yaşamaz.
 - Kapı ve daire numarası bina kimliğine eklenir, binalar değişmez. Eski kayıtta alınmış evler Selim'in dairesi olarak kalır.
 - Yalnızca Selim'in bulunduğu kat ve daire kurulur; kapalı kapıların arkası çizilmez. Aynı anda en çok altı komşu canlandırılır, diğerlerinin yeri saatten hesaplanır.
 - Yeni dosyalar: `src/flats.rs` (kat planı, kapılar), `src/neighbours.rs` (kişiler, günlük düzen, ilişki).
+
+## Plakalar
+
+Bugün araçların önünde ve arkasında boş, beyaz bir levha vardır.
+
+- Bütün araçlarda okunabilen plaka olur: otomobil, motosiklet, otobüs, kamyonet, tır, dorse ve traktör.
+- Düzen `KD 214 ALV` gibidir: bölgenin iki harfi, üç rakam, üç harf. Kordelya `KD`, Taşhisar `TH`, Demirkent `DK`; yeni şehirler kendi kodunu alır. Düzen ve renkler kurgusaldır, gerçek bir ülkenin plakasına benzetilmez.
+- Taksi, resmî araç, jandarma ve tarım aracı plakalarının rengi ayrıdır.
+- Plaka aracın kimliğinden üretilir: aynı araç her zaman aynı plakayı taşır, iki araçta aynısı olmaz. Kaba harf üçlüleri kullanılmaz.
+- Selim kendi aracına garajda özel plaka seçebilir. Yazılan metin denetlenir.
+- Plaka işe yarar: telefonda, ilanlarda, görevlerde ve polis telsizinde geçer.
+- Gece arka plaka aydınlanır, kirli araçta plaka da kirlenir.
+
+Teknik: harfler tek bir doku yaprağından okunur, her araca ayrı doku üretilmez. Uzaktaki araçta yazı çizilmez.
+
+## Oyuncu odası
+
+### Monitör
+
+- Monitörün alt çerçevesine ve arkasına bize ait kurgusal bir marka gelir; geçici ad **Poyraz Ufuk 27**. Açılışta ekranda da marka görünür. Ad kullanılmadan önce gerçek bir marka olup olmadığına bakılır.
+- Arkasında halka biçiminde RGB ışık olur ve duvarı gerçekten boyar.
+- Işık Stüdyosu'ndan yönetilir: sabit, nefes, dalga, gökkuşağı, müzik. Ek olarak **ekranı izle** gelir: arkadaki ışık ekrandaki görüntünün rengini alır.
+- Klavye, fare ve kasa ışığıyla eşlenebilir, kapatılabilir.
+
+### Lofi müzik
+
+- Odadaki hoparlörden sakin bir lofi müzik çalar: yumuşak elektrikli piyano, hafif davul, sıcak bas, plak çıtırtısı.
+- Müzik **tamamen özgündür**, oyunun mevcut müzik koduyla üretilir; hazır parça, örnek kayıt veya bilinen bir melodi kullanılmaz.
+- En az sekiz parça olur, birbirine yumuşak geçer ve hemen tekrar etmez. Gece daha yavaş, yağmurda daha loş parçalar öne çıkar.
+- Ses hoparlörün yerinden gelir: odadan çıkınca kısılır, kapı kapanınca boğulur. Kulaklık takılınca net duyulur.
+- Bilgisayardan veya hoparlörden açılır, kapanır, parça atlanır. Yarış oyunu veya konuşma başlayınca kendiliğinden kısılır.
+- İki örnek parça önce kullanıcıya dinletilir; onaydan sonra kalanı yapılır.
+
+Teknik: `src/den.rs`, `src/rig.rs` ve `src/music.rs`. Işık için en çok bir ek lamba kullanılır.
 
 ## Bürolarda F klavye
 
