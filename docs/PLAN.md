@@ -11,17 +11,18 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
 | 1 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Oyundan bağımsız; bağımsızlık yazısı da buraya konacak |
 | 2 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
-| 3 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
-| 4 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
-| 5 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
-| 6 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 7 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 8 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
-| 9 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 10 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 11 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 12 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 13 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 3 | [Şarj aletleri ve pil ömrü](#şarj-aletleri-ve-pil-ömrü) | Oyuncu odası ve laptopla aynı yerlere dokunur |
+| 4 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
+| 5 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
+| 6 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 7 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 8 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 9 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
+| 10 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 11 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 12 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 13 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 14 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -305,6 +306,43 @@ Bugün ikisi de yerli Windows penceresidir, GDI+ ile çizilir ve animasyonsuzdur
 - Denenecekler: %100, %125, %150 ve %200 ölçek, iki ekran arasında taşıma, açık ve karanlık tema, klavyeyle kullanım, açılışta beyaz parlama olmaması.
 
 Teknik: `tools/shell/src/paint.rs` Direct2D ve DirectComposition'a geçer; ikisi de Windows ile gelir, kurucu dosyası büyümez. Çizim komutları aynı kalacağı için ekranlar yeniden yazılmaz.
+
+## Şarj aletleri ve pil ömrü
+
+Bugün telefonun pili ve prizde kablolu küçük bir şarj aleti vardır; telefon açıkken takılı kalamaz. Laptobun pili yoktur. Pilin ne kadar süreceği hiçbir yerde saat olarak yazmaz.
+
+### Gerçek şarj aletleri
+
+- **Telefon:** adaptör, USB-C kablo ve telefondaki yuva ayrı parçalardır. Kablo prizden telefona gerçekten uzanır, ucu yuvaya oturur, telefon kaldırılınca kablo da gelir.
+- **Laptop:** kendi adaptörü olur: prize giren fiş, kalın kablo, güç kutusu, ince kablo ve laptobun yanındaki yuva. Takılıyken küçük bir ışık yanar: dolarken turuncu, dolunca beyaz.
+- Selim takıp çıkarırken eli kabloyu tutar; takılma sesi duyulur.
+- Telefon şarjdayken de kullanılabilir, kablo boyu kadar uzaklaşılabilir. Fazla uzaklaşınca kablo çıkar.
+- Şarj aleti eşyadır: evde durur, çantaya alınır, kafede ve büroda prize takılır. Yanlış alet takılmaz; zayıf alet yavaş doldurur.
+- Elektrik kesikse priz çalışmaz. Araçta telefon, araç şarjı ile dolar.
+- Aletlerin markası kurgusaldır, üstünde gerçek marka veya onay işareti bulunmaz.
+
+### Net pil süreleri
+
+Süreler oyun saatidir (bir oyun saati iki dakika sürer). Tablo hedeftir, oynanarak ayarlanır.
+
+| Cihaz | Kullanırken | Beklemede | Dolum | Hızlı dolum |
+|---|---|---|---|---|
+| Başlangıç telefonu | 10 saat | 2 gün | 2 saat | 1 saat |
+| Lodos 8 Mini | 15 saat | 3 gün | 2 saat | 1 saat |
+| Lodos 9 | 20 saat | 4 gün | 1 saat 20 dk | 40 dk |
+| Lodos 9 Uzun | 30 saat | 6 gün | 1 saat | 30 dk |
+| Laptop | 8 saat | 5 gün | 2 saat | Yok |
+
+- Ekranda yüzde ile birlikte kalan süre yazar: "%64, yaklaşık 6 saat 20 dk". Şarjda "50 dk sonra dolu" yazar.
+- Süre gerçek tüketimden hesaplanır. Parlaklık, müzik, oyun, harita ve ışıklı donanım süreyi kısaltır; ayarlarda hangisinin ne kadar harcadığı görünür.
+- %20'de ve %5'te uyarı gelir. Pil bitince cihaz kapanır, laptoptaki notlar ve açık pencereler kaybolmaz.
+- Pil tasarrufu modu vardır; açılınca kazandırdığı süre yazar.
+- **Pil sağlığı:** ayarlarda yüzde olarak görünür. Çok yavaş düşer: her 100 tam dolumda yaklaşık %3, en az %80. Telefoncu ve bilgisayarcı pili yeniler. Cihaz kendiliğinden bozulmaz.
+- Mağazada her cihazın süresi satın almadan önce saat olarak yazar.
+- Uyurken geçen saatler de hesaba katılır: takılı cihaz sabah dolu olur.
+- Pil hikâyeyi kilitlemez: görev araması telefon kapalıysa sonra yeniden gelir.
+
+Teknik: telefon ve laptop aynı pil hesabını kullanır; yeni `src/power.rs`, bugünkü `run_battery` buraya taşınır. Eski kayıtta laptop %100 dolu ve şarj aletiyle başlar.
 
 ## Plakalar
 
