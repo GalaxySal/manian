@@ -300,6 +300,16 @@ Teknik: harfler tek bir doku yaprağından okunur, her araca ayrı doku üretilm
 - Işık Stüdyosu'ndan yönetilir: sabit, nefes, dalga, gökkuşağı, müzik. Ek olarak **ekranı izle** gelir: arkadaki ışık ekrandaki görüntünün rengini alır.
 - Klavye, fare ve kasa ışığıyla eşlenebilir, kapatılabilir.
 
+### Uygulamalar
+
+Kural: Selim'in laptobunda ve oyuncu bilgisayarında **Electron benzeri, içinde tarayıcı çalıştıran uygulama bulunmaz**. Hepsi yerli ve ekran kartıyla hızlandırılmıştır.
+
+- Mevcut 15 program zaten böyledir: oyunun kendi çizim koduyla ekran kartında çizilir. Eklenecek her program aynı yolu kullanır.
+- Hikâyede de böyle görünür: programlar anında açılır, akıcı kayar ve az yer kaplar. Programlar sayfasında boyutu ve "Yerli, GPU hızlandırmalı" bilgisi yazar.
+- Görev Yöneticisi her program için ekran kartı süresi ve bellek gösterir. Değerler gerçekten ölçülür; ölçülemeyen değer uydurulmaz, gösterilmez.
+- Görüntüsü değişmeyen pencere yeniden çizilmez; oyunun kare hızı korunur.
+- Kurucu ve launcher da yerli programlardır, onlarda da tarayıcı motoru kullanılmaz.
+
 ### Lofi müzik
 
 - Odadaki hoparlörden sakin bir lofi müzik çalar: yumuşak elektrikli piyano, hafif davul, sıcak bas, plak çıtırtısı.
