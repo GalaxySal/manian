@@ -23,7 +23,8 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | 12 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
 | 13 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
 | 14 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 15 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 15 | [Yazılımcılar kod yazıyor](#yazılımcılar-kod-yazıyor) | F klavyedeki parmak hareketini kullanır, onunla birlikte yapılır |
+| 16 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -466,6 +467,41 @@ Bürolarda çalışanlar Türkçe F klavye kullanır ve on parmak yazar.
 - Yazma hızı ve duraklamalar kişiden kişiye değişir. Tuş sesi parmak hareketiyle aynı anda gelir.
 - Parmak hareketi yalnızca yakındaki çalışanlarda hesaplanır, uzaktakiler basit hareket kullanır; kare hızı korunur.
 - Oyuncunun kendi klavye düzeni ve oyun tuşları değişmez.
+
+## Yazılımcılar kod yazıyor
+
+Bugün Lodos Yazılım'ın ofislerinde geliştiriciler masada çalışır ve sürüm çıkarır; ekranlarında yazdıkları kod görünmez.
+
+### Kod yazma
+
+- Ekrandaki kod, basılan tuşlarla harf harf yazılır. F klavyede parmağın bastığı harf ile ekranda çıkan harf aynıdır.
+- Yazarken gerçekten çalışır gibi davranırlar: durup düşünür, siler, düzeltir, satır arasında gezer, derler, hatayı okur, düzeltir.
+- Kod gerçekten anlamlıdır ve o günkü işle ilgilidir: pil ölçümü, modem hattı, televizyon menüsü. Rastgele harf yığını kullanılmaz.
+- Derleme sonucu ve testler kodla tutarlıdır. Sürüm günü ekranda sürüm notundaki iş görünür.
+- Yakındaki kişi ekranı okuyabilir; Selim yanlarına gidip ne yaptıklarını sorabilir.
+- Mola, kahve, tahta başında tartışma ve birbirinin ekranına bakma vardır.
+
+### Yapay zekâ destekli çalışanlar
+
+Ofiste herkes aynı biçimde çalışmaz; tarz kişiye bağlıdır ve değişmez.
+
+| Tarz | Nasıl görünür |
+|---|---|
+| Elle yazan | Her satırı kendisi yazar, yardımcı kullanmaz |
+| Yardımcıyla tamamlayan | Soluk renkte gelen öneriyi okur; kabul eder, değiştirir ya da siler |
+| Yardımcıya görev veren | Yan panele ne istediğini yazar, gelen değişikliği satır satır inceler, dener |
+
+- Yapay zekâ kusursuz değildir: bazen yanlış öneri verir, geliştirici fark edip düzeltir. Son karar hep insandadır.
+- Hangi tarzın daha iyi olduğu söylenmez; geliştiriciler kendi aralarında bunun esprisini yapar.
+
+### Hepsi kurgusal
+
+- Kod düzenleyici, programlama dili, yapay zekâ yardımcısı, şirketler ve kişiler uydurmadır. Geçici adlar: düzenleyici **Çapa**, dil **Dalga**, yardımcı **Yakamoz**. Kullanılmadan önce gerçek ürün olup olmadıklarına bakılır.
+- Gerçek bir ürünün adı, simgesi veya ekran düzeni taklit edilmez. Kod metinleri bizim için yazılır, başka projeden alınmaz.
+- Yardımcının yanıtları oyunun içinde hazır yazılıdır; oyun gerçek bir yapay zekâ servisine ya da internete bağlanmaz.
+- Programlar yerli ve GPU hızlandırmalıdır (bkz. [Uygulamalar](#uygulamalar)).
+
+Teknik: yeni `src/coders.rs`, kod metinleri ayrı bir dosyada. Yalnızca oyuncunun yakınındaki ekranlar canlı çizilir, en çok dört; diğerleri durağan görüntü kullanır.
 
 ## Bağımsızlık yazısı
 
