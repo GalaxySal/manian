@@ -9,13 +9,15 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | # | İş | Neden bu sırada |
 |---|---|---|
 | 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
-| 1 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 2 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 3 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 4 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 5 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 6 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 7 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 1 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
+| 2 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 3 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 4 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 5 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 6 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 7 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 8 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 9 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -204,6 +206,48 @@ Yanıt gelene kadar öneriler geçerlidir.
 | Hangi dövüş branşları? | Boks, güreş, judo, tekvando |
 | Araç adları? | Yıldız Çınar ve Yıldız Atlas; kullanmadan önce gerçek marka olup olmadığına bakılacak |
 | Yeni dört şehrin adı? | İş başlarken birlikte seçilecek |
+
+## İnsanlarla konuşma
+
+Bugün öğrenci, öğretmen, yazılımcı, saha ekibi ve plajdakiler tek bir cümle söyler; sokaktaki yayalarla konuşulamaz.
+
+- **Herkesle konuşulur:** yaya, esnaf, duraktaki yolcu, komşu. Yaklaşıp Kullan tuşuna basınca kişi durur, Selim'e döner ve bakar.
+- **Karşılıklı konuşma:** iki ile dört seçenek çıkar: selam ver, hâl hatır sor, yol sor, iş sor, vedalaş. Seçenek Selim'in tavrını da belirler: sıcak, resmî, kısa.
+- **Duruma uyar:** kişi mesleğine, saate, havaya, yere ve az önce olanlara göre konuşur. Yağmurda koşan biri kısa keser, maç sonrası taraftar maçı anlatır.
+- **Yol sorma işe yarar:** tarif edilen yer haritaya işaretlenir.
+- **Tanışıklık:** adını öğrendiğin kişi seni hatırlar. Kaba davranılan kişi soğur, sonra yeniden yumuşayabilir.
+- Konuşmak istemeyen kişi nazikçe geçer. Çocuklarla yalnızca bugünkü kısa selamlaşma olur.
+- Aynı cümle kısa sürede tekrar etmez. Anlamsız mırıldanma kullanılmaz: kaydı olmayan söz yalnızca altyazıyla geçer.
+
+Teknik: `src/chat.rs` tek cümleden konuşma ağacına geçer; metinler hikâyedeki gibi ayrı bir dosyada durur. Yeni sesler önce örnek olarak dinletilir, onaydan sonra kaydedilir.
+
+## Daireler ve komşular
+
+Bugün apartmanlarda her katta tek bir ev vardır ve içinde komşu yaşamaz.
+
+### Daireler
+
+- Her katta binanın genişliğine göre iki ile dört daire olur. Kapılarda numara, zil, paspas ve ayakkabılık bulunur.
+- Girişte adların yazdığı zil paneli ve posta kutuları vardır. Kapılar çalınır, dürbün ve zil çalışır.
+- Planlar farklıdır: stüdyo, 1+1, 2+1, 3+1. Her dairenin eşyası içinde yaşayana göre değişir.
+- Selim boş daireyi kiralayabilir ya da satın alabilir. Başkasının dairesine ancak davetle girilir.
+- Pencerelerin ışığı evdekilere göre yanar.
+
+### Komşular
+
+- Selim'in apartmanında adı, işi, ailesi ve günlük düzeni olan **altı ile sekiz kalıcı komşu** yaşar. İşe gider, alışverişten döner, merdivende ve asansörde karşılaşılır.
+- Diğer apartmanlarda da oturanlar vardır; bina numarasından türetildikleri için her gelişte aynı kişilerdir.
+- Komşuluk ilişkisi: çaya davet, aşure getirme, anahtar bırakma, koli teslim alma, taşınana yardım, yönetici toplantısı.
+- Gece yüksek müzik açılırsa komşu kapıyı çalar. Duvardan boğuk televizyon ve ayak sesi gelir.
+- Defne de komşuları tanır ve onlardan söz eder.
+- Hepsi isteğe bağlıdır: davete gitmemek ilişkiyi bozmaz, süreli görev yoktur.
+- Komşulara saldırılamaz; aile evindeki çocuklar bugünkü çocuk kurallarına uyar.
+
+### Teknik ve hız
+
+- Kapı ve daire numarası bina kimliğine eklenir, binalar değişmez. Eski kayıtta alınmış evler Selim'in dairesi olarak kalır.
+- Yalnızca Selim'in bulunduğu kat ve daire kurulur; kapalı kapıların arkası çizilmez. Aynı anda en çok altı komşu canlandırılır, diğerlerinin yeri saatten hesaplanır.
+- Yeni dosyalar: `src/flats.rs` (kat planı, kapılar), `src/neighbours.rs` (kişiler, günlük düzen, ilişki).
 
 ## Bürolarda F klavye
 
