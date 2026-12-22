@@ -9,20 +9,21 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | # | İş | Neden bu sırada |
 |---|---|---|
 | 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
-| 1 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Oyundan bağımsız; bağımsızlık yazısı da buraya konacak |
-| 2 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
-| 3 | [Şarj aletleri ve pil ömrü](#şarj-aletleri-ve-pil-ömrü) | Oyuncu odası ve laptopla aynı yerlere dokunur |
-| 4 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
-| 5 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
-| 6 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
-| 7 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 8 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 9 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
-| 10 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 11 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 12 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 13 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 14 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 1 | [Perdeler](#perdeler) | Öncelikli eksik; daireler ve oyuncu odası da bunu kullanır |
+| 2 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Oyundan bağımsız; bağımsızlık yazısı da buraya konacak |
+| 3 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
+| 4 | [Şarj aletleri ve pil ömrü](#şarj-aletleri-ve-pil-ömrü) | Oyuncu odası ve laptopla aynı yerlere dokunur |
+| 5 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
+| 6 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
+| 7 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 8 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 9 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 10 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
+| 11 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 12 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 13 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 14 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 15 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -364,6 +365,52 @@ Süreler oyun saatidir (bir oyun saati iki dakika sürer). Tablo hedeftir, oynan
 - Pil hikâyeyi kilitlemez: görev araması telefon kapalıysa sonra yeniden gelir.
 
 Teknik: telefon ve laptop aynı pil hesabını kullanır; yeni `src/power.rs`, bugünkü `run_battery` buraya taşınır. Eski kayıtta laptop %100 dolu ve şarj aletiyle başlar.
+
+## Perdeler
+
+Öncelikli eksik. Bugün evlerin penceresinde iki yanda duran ince birer perde vardır; kapanmaz, kıpırdamaz ve ışığı değiştirmez. Diğer binalarda hiç perde yoktur.
+
+### Türler
+
+| Tür | Nerede |
+|---|---|
+| Tül | Salon ve oturma odası; gündüz içeriyi gizler, ışığı yumuşatır |
+| Fon perde | Salon; tülün önünde, kalın kumaş |
+| Karartma perdesi | Yatak odası ve oyuncu odası |
+| Stor ve zebra | Mutfak, oyuncu odası, küçük evler |
+| Jaluzi | Büro, okul, karakol |
+| Kepenk | Dükkânlar; kapanınca iner |
+
+Tül ile fon perde aynı pencerede birlikte bulunur, ayrı ayrı açılır.
+
+### Kullanım
+
+- Pencereye yaklaşıp Kullan tuşuna basınca açılır ya da kapanır; basılı tutunca istenen yerde durur. Selim'in eli kumaşı gerçekten tutup çeker, storda zinciri kullanır.
+- Kumaş kornişte halkalarla kayar, açılınca pililer toplanır, kapanınca düzleşir. Bırakınca hafifçe sallanıp durur.
+- Pencere açıkken rüzgârla dalgalanır; Selim yanından geçince kıpırdar.
+- Korniş, kumaş ve stor sesleri ayrıdır.
+- Akıllı ev istenirse: motorlu perde bilgisayarcıdan alınır, telefondan ve saate göre açılır.
+
+### Işık
+
+- Oda ışığı perdeye göre değişir: açıkken güneş yere düşer, tülde yumuşar, karartmada oda gündüz bile loş olur.
+- Karartma açıkken uyumak daha iyi dinlendirir; oyuncu odasında ekran ve RGB daha belirgin görünür.
+- Gece içeride lamba yanıyorsa dışarıdan perdenin rengiyle ışıldar, kapalı perdede yalnızca siluet görünür.
+- Dışarıdan bakınca pencere, içerideki perdenin gerçek hâlini gösterir.
+
+### Dünya
+
+- Defne sabah perdeleri açar, akşam kapatır; Selim'in yaptığını hemen bozmaz.
+- Komşuların perdeleri günlük düzenlerine uyar: kimi geç kalkar, kimi hep tül kapalı oturur.
+- Ev perdesi mağazadan seçilir: renk, desen, kumaş. Kumaş renkleri odaya uyumlu gelir.
+- Her pencerenin perde durumu kayda yazılır.
+
+### Teknik ve hız
+
+- `src/interior.rs` içindeki sabit perde, hareketli ayrı bir parçaya dönüşür; yeni `src/drapes.rs`.
+- Kumaş tam benzetimle değil, pililere uyan hafif bir dalga hesabıyla oynar ve yalnızca hareket ederken hesaplanır.
+- Uzaktaki pencerelerde bugünkü gibi dokuya çizilir; perdenin açık ya da kapalı olduğu renkten anlaşılır.
+- Üç sürücüde de aynı görünmesi ve 100 FPS'nin korunması ölçülür.
 
 ## Plakalar
 

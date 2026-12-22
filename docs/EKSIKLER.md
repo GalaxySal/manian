@@ -44,3 +44,4 @@
 - Bu turda ölçülen en düşük değerler (Direct3D 10 / OpenGL / Direct3D 9): kalabalık meydandaki durakta 104 / 109 / 103, otobüsün içinde (Direct3D 9) 112, gişede 104 / 106 / 106, televizyonda maç 203 / 247 / 195 FPS.
 - Online mod yok; planı [PLAN.md](PLAN.md) içinde.
 - Selim'in güneş gözlüğü yalnızca gündüz dışarıda görünür.
+- Ev perdeleri kapanmaz ve ışığı değiştirmez; diğer binalarda perde yoktur. Planı [PLAN.md](PLAN.md) içinde.
