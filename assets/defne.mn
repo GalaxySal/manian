@@ -1,0 +1,63 @@
+# Talks between Selim and his wife. Which one comes next is decided in src/spouse.rs.
+
+fn first() {
+  say("Defne", "Kapıdaki ayak sesini tanıdım. Altı yıldır her akşam onu dinledim.", "I knew those footsteps. I've listened for them every evening for six years.")
+  say("Selim", "Haber verecektim. Yolda aklıma tek bir cümle gelmedi.", "I meant to call. I couldn't think of a single sentence on the way.")
+  say("Defne", "Boş ver cümleyi. Açsındır. Otur, bir şeyler ısıtayım.", "Never mind sentences. You must be hungry. Sit, I'll warm something up.")
+}
+fn ring() {
+  say("Selim", "Yüzüğü takıyorsun.", "You're wearing the ring.")
+  say("Defne", "Görüş odasında takmıştın, gardiyan şahitti. Çıkarmam için bir sebep olmadı.", "You put it on me in the visiting room with a guard as our witness. I never had a reason to take it off.")
+  say("Selim", "Sana doğru düzgün bir düğün borcum var.", "I owe you a proper wedding.")
+  say("Defne", "Bana sabah kahvaltısı borcun var. Üç yıllık.", "You owe me breakfast. Three years of it.")
+}
+fn ozan() {
+  say("Defne", "Ozan en son geçen ay geldi. Çayını bitirmeden kalktı, sürekli camdan baktı.", "Ozan last came by a month ago. He left before finishing his tea and kept looking out of the window.")
+  say("Selim", "Bir şey söyledi mi?", "Did he say anything?")
+  say("Defne", "Kirayı yatırdığını, sana söylemememi. Bir de özür diledi. Neden, demedi.", "That he'd paid the rent, and not to tell you. And he said he was sorry. He didn't say why.")
+}
+fn worry() {
+  say("Defne", "Eline ne oldu diye sormayacağım. Uzat, bakayım.", "I won't ask what happened to your hand. Give it here.")
+  say("Selim", "Bir şey yok.", "It's nothing.")
+  say("Defne", "Hemşireye bir şey yok denmez Selim.", "You don't tell a nurse it's nothing, Selim.")
+}
+fn paper() {
+  say("Defne", "Leyla Hanım'ın yazısını dispanserde elden ele okuduk.", "We passed Leyla's article round the clinic.")
+  say("Selim", "Ne dediler?", "What did they say?")
+  say("Defne", "Altı yıldır yüzüme bakmayanlar kahve ısmarladı.", "People who hadn't looked at me in six years bought me coffee.")
+}
+fn free() {
+  say("Defne", "Beraat kâğıdını buzdolabına astım. Mıknatısla, düzgünce.", "I put your acquittal on the fridge. With a magnet, nice and straight.")
+  say("Selim", "Çerçeveletseydin.", "You could have framed it.")
+  say("Defne", "Çerçeveye düğün fotoğrafımız var. İkisini yan yana istemem.", "Our wedding photo is framed. I don't want the two side by side.")
+}
+fn morning() {
+  say("Defne", "Çay hazır olunca kokusundan anlarsın. Hâlâ öyle mi?", "You always knew the tea was ready by the smell. Still true?")
+  say("Selim", "İçeride burnum körelmedi. Çay kötüydü, o kadar.", "Prison didn't dull my nose. The tea was bad, that's all.")
+}
+fn noon() {
+  say("Defne", "Bugün nöbet yok. Şehre insem mi, camları mı silsem karar veremedim.", "No shift today. I can't decide between going into town and cleaning the windows.")
+  say("Selim", "Camlar bekler.", "The windows can wait.")
+}
+fn evening() {
+  say("Defne", "Bu saatte liman turuncu oluyor. Sen yokken fotoğrafını çekip mektuba koyardım.", "The harbour turns orange around now. I used to put a photo of it in your letters.")
+  say("Selim", "Hepsini duvara asmıştım. Sırasıyla.", "I had them all on the wall. In order.")
+}
+fn night() {
+  say("Defne", "Uyku tutmadı mı?", "Can't sleep?")
+  say("Selim", "Sessizlik fazla geldi.", "It's too quiet.")
+  say("Defne", "Alışırsın. Ben ışığın açık kalmasına alıştım.", "You'll get used to it. I got used to leaving the light on.")
+}
+fn out() {
+  say("Defne", "Yürürken elini cebinden çıkar. Kaçacak yerin yok artık.", "Take your hand out of your pocket when we walk. There's nothing to run from now.")
+  say("Selim", "Alışkanlık.", "Habit.")
+}
+fn sea() {
+  say("Defne", "Ayağımı denize sokmayalı üç yaz oldu.", "Three summers since I last put my feet in the sea.")
+  say("Selim", "Benimki altı.", "Six, for me.")
+  say("Defne", "Yarışmıyoruz. Gel.", "It isn't a contest. Come on.")
+}
+fn rain() {
+  say("Defne", "Çamaşırı balkona asmadığım ilk gün yağmur yağıyor. Şaşırdım.", "The first day I don't hang the washing out, it rains. Would you believe it.")
+  say("Selim", "Kurutma makinesini boşuna almamışsın.", "So the dryer was worth buying.")
+}
