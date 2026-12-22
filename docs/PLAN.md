@@ -2,6 +2,224 @@
 
 Bu belge ileride yapılacak büyük işleri anlatır. Bilinen küçük eksikler [EKSIKLER.md](EKSIKLER.md) içindedir.
 
+## Sıra
+
+Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir öncekinin üstüne kurulsun diye böyle seçildi.
+
+| # | İş | Neden bu sırada |
+|---|---|---|
+| 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
+| 1 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 2 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 3 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 4 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 5 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 6 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 7 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+
+Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
+
+## Beceriler
+
+Selim yaptığı işte zamanla ustalaşır. Puan dağıtma ekranı yoktur; beceri kullanarak ya da ders alarak gelişir.
+
+| Beceri | Nasıl gelişir | Ne kazandırır |
+|---|---|---|
+| Kondisyon | Koşmak, yüzmek, bisiklet | Nefes daha uzun yeter |
+| Güç | Spor salonu, koli taşımak | Yumruk etkisi artar, yükle yürüyüş hızlanır |
+| Sürüş | Temiz kullanılan kilometre | Kaymada toparlamak kolaylaşır |
+| Ağır vasıta | Sürüş kursu, kamyonet ve tır işleri | Tır ehliyeti, geri manevrada yardım çizgileri |
+| Atıcılık | Poligon | Nişan daha az sallanır |
+| Tamircilik | Kendi aracını onarmak | Onarım ucuzlar, yolda küçük tamir yapılır |
+| Yakın dövüş | Kulüp dersleri | Yeni teknikler (aşağıda) |
+
+Kurallar:
+
+- Her becerinin beş kademesi vardır: Acemi, Alışkın, İyi, Usta, Uzman.
+- **Beceri körelmez, günlük görev yoktur.** Selim her yere yetişmek zorunda kalmaz.
+- Hikâye hiçbir beceriyi şart koşmaz.
+- Etki küçük ve hissedilir olur: en üst kademede yaklaşık %25. Acemi Selim de oyunu bitirebilir.
+- Kademeler telefondaki yeni **Beceriler** uygulamasında görünür. Kademe atlayınca kısa bir bildirim çıkar.
+
+Teknik: yeni `src/skill.rs`; kademeler kayda eklenir, eski kayıtlarda sıfırdan başlar. Bugünkü `breath`, `punch` ve yol tutuş değerleri bu dosyadan çarpan alır.
+
+## Yakın dövüş sanatları
+
+Bugün tek bir yumruk vardır ve her isabet aynı hasarı verir. Bunun yerine kulüplerde öğrenilen gerçek bir sistem gelir.
+
+### Branşlar
+
+| Branş | Karakteri | Örnek teknikler |
+|---|---|---|
+| Boks | Hızlı el, iyi savunma | Direkt, kroşe, aparkat, eskiv |
+| Güreş | Yakın mesafe | Dalış, kapma, yere indirme |
+| Judo | Rakibin hızını kullanır | Kalça atışı, süpürme, tutuş |
+| Tekvando | Uzun mesafe | Ön tekme, yan tekme, dönerek tekme |
+
+### Öğrenme
+
+- Şehirlere spor kulübü binaları gelir: minder, ring, kum torbası, soyunma odası, resepsiyon.
+- Üyelikle ders alınır. Ders kısa ve oynanarak öğretilir: antrenör gösterir, Selim tekrarlar.
+- Kum torbası ve gölge çalışması tek başına da yapılır.
+- Kademe sınavı ve dostça müsabaka vardır. Müsabakada hakem, eldiven ve kask bulunur; pes etmek her an mümkündür.
+- Dersin saati Selim'e göre ayarlanır; kaçırılan ders ceza getirmez.
+
+### Dövüş
+
+- Hafif vuruş, ağır vuruş, blok, kaçınma, tutuş. Klavye ve gamepad için ayrı düzen; tuşlar değiştirilebilir.
+- Denge çubuğu: dengesi biten rakip sendeler, yere düşer ya da pes eder. **Silahsız dövüş öldürmez**, rakip bayılır veya teslim olur.
+- Vuruş, savurma ve düşme animasyonları iki kişiyi birlikte hareket ettirir; el ve ayak rakibe gerçekten değer.
+
+### Yasal ve düzgün kalması için
+
+- Eğitim yalnızca ruhsatlı kulüplerde, antrenör ve kurallarla verilir. Antrenörler ilk derste şunu söyler: teknik sporda ve kendini savunmada kullanılır.
+- Kavgayı Selim başlatırsa polis aranır; saldırıya karşılık verirse meşru müdafaa sayılır. Pes eden veya yerdeki birine vurmak her zaman suçtur.
+- Çocuklara, Defne'ye ve hayvanlara zarar verilemez; bu bugünkü gibi kalır.
+- Kan ve yaralanma gösterimi artmaz, sakat bırakan teknik yoktur.
+- Kulüp, antrenör, turnuva ve kuşak adları kurgusaldır. Gerçek federasyon adı veya amblemi kullanılmaz, kimseye benzeyen karakter yapılmaz.
+
+Teknik: yeni `src/fight.rs` (durumlar, teknikler, denge) ve `src/club.rs` (bina içi, ders, müsabaka); `city::Use` içine `Club`. Kulüpler mevcut binaların kullanımını değiştirir, ev ve dükkân yerleri kaymaz.
+
+## Kamyonetler
+
+Kısa burunlu, kabini motorun üstünde, dayanıklı iş araçları. Çizgileri ve adları bize ait olur; gerçek bir markanın adı, amblemi veya ızgarası kullanılmaz.
+
+| Araç (geçici ad) | Boy | Kasa seçenekleri |
+|---|---|---|
+| Yıldız Çınar 35 | 5,9 m | Açık kasa, kapalı kasa |
+| Yıldız Çınar 75 | 7,6 m | Tenteli, soğutuculu, damperli |
+
+- Yük kasada görünür: çuval, kasa, süt güğümü, inşaat malzemesi. Bağlanmayan yük sert sürüşte kayar.
+- Yük ağırlaştıkça kalkış ve fren uzar, arka makas çöker.
+- Kapı, kapak, damper ve tente gerçekten açılır.
+- Pazarda, sanayide, köyde ve trafikte görülür; satın alınabilir.
+- Yeni işler: köyden hale sebze, sanayiye malzeme, evden eve taşıma. Mevcut kargo sistemine (`src/cargo.rs`) firma olarak eklenir.
+
+Teknik: `src/cars.rs` bugün 15 araç tanımlar. Kabin ile kasa ayrı parça olur; böylece altı kombinasyon altı ayrı model istemez.
+
+## Tırlar
+
+| Parça (geçici ad) | Boy | Not |
+|---|---|---|
+| Yıldız Atlas 480, çekici | 6,0 m | Yataklı kabin, hava freni sesi |
+| Tenteli dorse | 13,6 m | Genel yük |
+| Soğutuculu dorse | 13,6 m | Gıda; soğutucu sesi |
+| Tanker | 12,0 m | Süt ve su |
+| Alçak dorse | 13,0 m | Traktör ve iş makinesi |
+
+- Dorse gerçekten ayrılır ve takılır: geri yanaş, kilitle, hortumları bağla, ayakları kaldır.
+- Virajda dorse içeriden döner, geri giderken ters yöne kaçar, çok keskin açıda kabine dayanır.
+- İlk iki kademede yardımlar açıktır: geri çizgileri ve yavaşlatılmış direksiyon. Ayarlardan kapatılabilir.
+- Ağır vasıta kursu bitmeden tır işi verilmez.
+- Mola yerlerine tır parkı gelir. Uzun yolda kabinde uyunur, mevcut uyku sistemi kullanılır. Teslim süreleri geniş tutulur.
+- Trafikte de tır görülür. Yapay sürücüler dar sokaklara girmez, dönüşte geniş açar.
+
+Teknik: bugün römork desteği yok. `src/phys.rs` içine iki gövdeyi bağlayan bir mafsal gelir ve ilk iş olarak tek başına denenir. Trafikteki dorse çekicinin izini hesapla takip eder, tam fizik çalıştırmaz. Trafikte aynı anda en çok dört tır bulunur.
+
+## Büyük harita
+
+### Hedef
+
+| | Bugün | Hedef |
+|---|---|---|
+| Hücre | 512 × 512 | 1024 × 1024 |
+| Boyut | 30 × 30 km | 60 × 60 km |
+| Alan | 900 km² | 3.600 km² (4 kat) |
+| Şehir | 3 | 7 |
+| Kasaba | 14 | 40 |
+| Köy | 26 | 75 |
+
+Karar (23 Aralık 2026): harita dört kat büyüyecek. Yollar boş kalmasın diye yerleşim sayısı da artar ve yeni topraklar tek seferde değil, dört bölge hâlinde açılır. Alanın bir kısmı deniz ve dağ olarak kalır; yerleşimler yolların çevresinde toplanır.
+
+### Yeni bölgeler
+
+Bugünkü ülke olduğu gibi ortada kalır. Çevresindeki deniz ve boş kıyılar yeni karalara dönüşür:
+
+| Bölge | Arazi | Şehir | Kendine özgü işi |
+|---|---|---|---|
+| Doğu | Geniş ova, tahıl siloları | Lojistik ve sanayi kenti | Tır taşımacılığı |
+| Kuzey | Yaylalar, virajlı geçitler, çam ormanı | Dağ kenti | Kereste, yayla ürünleri |
+| Güney | Adalar, koylar | Küçük liman kenti | Balıkçılık, feribot |
+| Batı | Bağlar, zeytinlikler, tarihî yerler | Eski taş kent | Bağ bozumu, turizm |
+
+Bölgeler otoyol, uzun köprü ve tünelle bağlanır. Otoyol kavşakları tırın dönüş yarıçapına göre çizilir.
+
+Şehirler birbirine benzemez: her birinin yapı tipi, renkleri, ağaçları, dükkân dağılımı ve iki üç kendine özgü yeri olur.
+
+### Eski kayıtların korunması
+
+En büyük risk budur. Binaların kimliği ve görünüşü hücre numarasından türetilir (`src/city.rs`), yani numaralar kayarsa Selim'in evi dahil her şey değişir. Bu yüzden:
+
+1. Harita her yönde 256 hücre büyür ve bugünkü hücreler **numaralarını korur**: yeni aralık −256 ile 767 arasıdır. 256, en büyük harita parçası olan 32'nin katıdır; parçalar da yerinde kalır.
+2. Eski arazi formülü eski sınırlar içinde aynen çalışır, yeni kara ondan sonra eklenir. Rastgele sayı sırası bozulmaz.
+3. Yeni köy, kasaba ve şehirler listelerin sonuna eklenir ve boştaki sahip numaralarını alır.
+4. İşe başlamadan bugünkü haritanın özeti çıkarılır: yükseklik, yol, bina kimlikleri. Bir test, büyümeden sonra eski bölgenin aynı kaldığını denetler. Yalnızca yeni yolların bağlandığı kıyı hücreleri istisnadır ve listelenir.
+
+### Kare hızının korunması
+
+Uzaktaki yerler zaten yüklenmediği için haritanın büyümesi tek başına kareyi yavaşlatmaz. Asıl risk bellek, açılış süresi ve daha yoğun şehirlerdir.
+
+| Ölçü | Sınır |
+|---|---|
+| Kare hızı | Bu bilgisayarda en az 100 FPS, üç sürücüde de |
+| Takılma | Yeni bölgeye girerken tek kare en çok 25 ms (bugün 25-45) |
+| Harita verisi | Yaklaşık 23 MB (bugün 6 MB) |
+| Açılış | Bugünkü sürenin en çok 1,5 katı; ilk açılış daha uzun olabilir |
+
+Bunun için:
+
+- Büyümeden **önce** altı noktada kare hızı, açılış süresi ve bellek ölçülür; her adım bununla karşılaştırılır.
+- Yeni arazi çok çekirdekte üretilir. Sonuç diske yazılır ve sonraki açılışlarda okunur; sürüm değişince yeniden üretilir.
+- Yol bulma bölge bölge çalışır. Bugün bütün haritayı tarar; dört kat alanda bu açılışı uzatır.
+- Uzaktaki şehir tek bir basit siluet olarak çizilir.
+- Trafik ve yaya sayısı harita ile büyümez; yalnızca oyuncunun çevresinde yaşar.
+- Harita ekranı bölgelere bölünür, yalnızca görünen kısım çizilir.
+- Bir adım 100 FPS'nin altına düşürürse, düzeltilmeden sıradakine geçilmez.
+
+### Adımlar
+
+1. Bugünkü haritanın özeti ve ölçümler.
+2. Numaralama ve boyut değişikliği, çevre henüz yalnızca deniz. Oyun birebir aynı kalmalı.
+3. Bütün yeni kara, dağ ve kıyılar; kıtanın dış çizgisi bir daha değişmez.
+4. Köprü ve tünel: birer örnekle ayrı denenir, sonra otoyollar.
+5. Doğu bölgesi: şehir, kasabalar, köyler, tır işleri.
+6. Kuzey, güney ve batı; her biri kendi başına bitirilir ve ölçülür.
+7. Harita ekranı, yol tarifi, otobüs hatları ve radyo haberlerinin yeni yerleri tanıması.
+8. Hızlı ulaşım: mesafeler artacağı için şehirler arası otobüs ve feribot.
+
+### Riskler
+
+- **Boş görünmek.** Yeni bir bölge, kendine ait en az bir iş, bir görülecek yer ve bir yerleşim olmadan açılmaz.
+- **Dört kat iş.** Bu, plandaki en büyük kalemdir. Bölge bölge ilerlendiği için arada durulursa oyun yine eksiksiz oynanır.
+- **Uzak noktalarda titreme.** Merkezden 30 km ötede sayıların hassasiyeti yaklaşık 2 mm'ye iner. El ve direksiyon gibi yakın ayrıntılar orada ayrıca kontrol edilir.
+- **Uzun yolculuk.** Hikâye görevleri bugünkü bölgede kalır; yeni yerler isteğe bağlıdır.
+- **Köprü ve tünel.** İkisi de yenidir; bugünkü yollar hep arazinin üstünden gider. Ayrı ayrı denenecek.
+
+## Karar bekleyenler
+
+Yanıt gelene kadar öneriler geçerlidir.
+
+| Soru | Öneri |
+|---|---|
+| Hangi dövüş branşları? | Boks, güreş, judo, tekvando |
+| Araç adları? | Yıldız Çınar ve Yıldız Atlas; kullanmadan önce gerçek marka olup olmadığına bakılacak |
+| Yeni dört şehrin adı? | İş başlarken birlikte seçilecek |
+
+## Bürolarda F klavye
+
+Bürolarda çalışanlar Türkçe F klavye kullanır ve on parmak yazar.
+
+- Büro klavyelerinin tuşlarında F dizilimi yazar: üst sıra `F G Ğ I O D R N H P Q W`, orta sıra `U İ E A Ü T K M L Y Ş X`, alt sıra `J Ö V C Ç Z S B . ,`.
+- Eller temel sırada durur: sol el `U İ E A`, sağ el `K M L Y`, başparmaklar boşlukta.
+- Her harfe doğru parmak basar; basılan tuş iner, parmak sonra temel sıraya döner. Yazan kişi klavyeye değil ekrana bakar.
+- Yazma hızı ve duraklamalar kişiden kişiye değişir. Tuş sesi parmak hareketiyle aynı anda gelir.
+- Parmak hareketi yalnızca yakındaki çalışanlarda hesaplanır, uzaktakiler basit hareket kullanır; kare hızı korunur.
+- Oyuncunun kendi klavye düzeni ve oyun tuşları değişmez.
+
+## Bağımsızlık yazısı
+
+Manian'ın bağımsız ve özgün bir oyun olduğu, Rockstar Games, Take-Two veya başka bir şirketle bağlantısı ya da onların onayı bulunmadığı Türkçe ve İngilizce yazılacak. Yerleri: README, kurucu ve oyunun ana menüsü.
+
 ## Online mod
 
 Karar (Aralık 2026): Manian'a ileride çevrimiçi bir mod eklenecek ve **hikâye modundan tamamen ayrı olacak**. Şu an kodu yazılmadı; aşağıdakiler başlangıç planıdır.
