@@ -7,28 +7,37 @@ publish = false
 
 [dependencies]
 
-[profile.dev]
-opt-level = 1
-
-[profile.dev.package."*"]
-opt-level = 3
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 4
-panic = "abort"
-debug = false
+[features]
+# Scripted input and screenshots for automated checks.
+probe = []
 
 [lints.rust]
-unsafe_op_in_unsafe_fn = "deny"
-unused_must_use = "deny"
+unused = "deny"
 
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
+unreachable = "deny"
 todo = "deny"
 unimplemented = "deny"
-unreachable = "deny"
 indexing_slicing = "deny"
+too_many_arguments = "allow"
+
+[profile.dev]
+opt-level = 2
+overflow-checks = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+overflow-checks = false
+strip = true
+
+[profile.fast]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+strip = false

@@ -1,7 +1,8 @@
 /target
-.zig-cache/
-zig-out/
-/saves/
-/screenshots/
-*.pdb
-/.claude/
+/save
+/shots
+/tools/bake/target
+/tools/shell/target
+/tools/voices/model
+/tools/voices/env
+__pycache__

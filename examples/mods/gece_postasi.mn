@@ -1,0 +1,24 @@
+# Copy into mods/ to add this job to the map. Turkish text first, English second.
+mission("night_post", "Gece Postası", "Night Post", "night_post", 28, 330, 400)
+
+fn stop(n) {
+  let x = 30 + random(12)
+  let z = 318 + random(12)
+  goal("Paketi bırak", "Drop the parcel")
+  goto(x, z, 12)
+  note("Teslim edildi.", "Delivered.")
+  return n + 1
+}
+
+fn night_post() {
+  hour(22)
+  say("Halil", "Üç paket, üç kapı. Zile basma.", "Three parcels, three doors. Don't ring.")
+  car("van", 28, 332, 7)
+  goal("Minibüse bin", "Get in the van")
+  enter()
+  let n = 0
+  while n < 3 {
+    n = stop(n)
+  }
+  pay(150)
+}

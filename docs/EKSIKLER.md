@@ -1,0 +1,46 @@
+# Bilinen eksikler
+
+- Oyun müziği ve radyo şarkıları ölçümle denetlendi (akort, taşma, frekans dağılımı); kulakla ayarlanmadı.
+- Radyoda sözlü şarkı yok. Sunucu, haber ve hikâye konuşmaları yapay ses modeliyle üretildi; tonlaması yer yer düz kalabilir.
+- Trafik ölçümü: üç noktada toplam bir saatlik araç zamanında iki sollama, sıfır çarpma. Sürücüler yalnızca kır yolunda ve otoyolda, önleri açıksa sollar; şehir içinde şerit değiştirmez.
+- Hikâyenin on iki görevi otomatik ilerletmeyle bitirildi. Zorluk ve süre elle oynanarak dengelenmedi.
+- Gamepad ve tuş değiştirme gerçek donanımla denenmedi.
+- 349 replik seslidir; sesi olmayan satırlar yalnızca altyazıyla geçer. Ağız hareketi altyazının harflerini izler.
+- 100 FPS ölçümü i7-2600 + Radeon R7 200 üzerinde, 1440x900 ekranda yapıldı. Sahne 950x594'e kadar iner. Son ölçümde ayçiçeği tarlası, daire, kale ve plajda üç sürücü de 101 FPS'nin altına inmedi; OpenGL ve Direct3D 9 daha yoğun noktalarda 86-100 arasına düşebilir. Direct3D 9 ilk açılışta gölgelendiricileri derler (yaklaşık 14 sn, sonra 3 sn).
+- Yeni bir bölgeye ışınlanınca veya binaya girince tek kareler 25-45 ms sürebilir.
+- Kurulum dosyası dijital olarak imzalı değil; Windows ilk açılışta uyarı gösterebilir.
+- Kargo vardiyası ışınlanarak denendi; süreler elle sürülerek dengelenmedi. Ağır yük firması (Bozkır Nakliyat) da aynı yolla baştan sona denendi.
+- Telefonda tarayıcı, çok oyunculu mesaj veya gerçek kişilerle konuşma yok; aramalar taksi, yol yardım, sağlık ve kargo hatlarına gider.
+- Uzun saç başın arkasında tek parça sallanır; omuza değince kıvrılmaz. Kısa saç sallanmaz.
+- Makas, tıraş makinesi, güvercin, kedi, bisiklet ve motosiklet sesleri kulakla ayarlanmadı.
+- Prologda oyuncular replik sırasında yerlerinde durur; Selim taksiye binerken gösterilmez, sahne kesilir.
+- Çiftliklerde buğday ve ayçiçeği yetişir. Hasat ücreti ve ekinin büyüme süresi elle oynanarak dengelenmedi. Traktörle hasat işi yalnızca kısa denendi.
+- Çay, kahve, orak ve yangın sesleri kulakla ayarlanmadı.
+- İnternet siteleri oyunun içindedir; gerçek internete bağlanmaz.
+- Yaban hayvanı olarak yalnızca geyik ve tilki vardır; avlanmazlar. Geyik böğürmesi ve tilki havlaması kodla üretildi, kulakla ayarlanmadı.
+- Çiftlik hayvanları vurulamaz, araçla ezilmez ve ağıldan çıkmaz. Sesleri kodla üretilir, kulakla ayarlanmadı.
+- Laptoptaki buzlu cam, pencerenin arkasındaki masaüstünü bulanıklaştırır; üst üste binen pencereler birbirinin içinden görünmez.
+- Oyun odası yalnızca aile evindedir. Kıyı Ligi'nin iki pisti vardır; zorluğu ve sesi elle oynanarak ayarlanmadı.
+- Uyku ve pil süreleri elle oynanarak dengelenmedi.
+- Vizör videolarında anlatım altyazıyladır, konuşma yoktur. Canlı TV'de haber yazıyla geçer.
+- Asansörü yalnızca Selim ve yanındaysa Defne kullanır; komşular asansöre binmez. Motor sesi kodla üretildi, kulakla ayarlanmadı.
+- Türbinlere tırmanılmaz. Kalelerde kapı ve yıkık bölüm dışındaki her sura merdiven vardır; biri çıkılarak denendi. Kulelerin tepesine çıkılmaz.
+- Muhtarların dört tür işi vardır; dördü de otomatik ilerletmeyle bitirildi. Ücretler elle dengelenmedi.
+- Telefoncu ve bilgisayarcıdaki satıcılar yalnızca altyazıyla konuşur; oradaki fiyatlar elle dengelenmedi.
+- Duvar saatleri tıkırtıyı yalnızca dakika başında verir; sesi kulakla ayarlanmadı.
+- Yeni sesler onay almadan üretilmeyecek.
+- Sokakta konuşulan öğrenci, öğretmen, yazılımcı, teknisyen ve plajdakiler yalnızca altyazıyla konuşur.
+- Bütün evlerin faturası tek hesaptadır ve tutarlar elle dengelenmedi. Satın alınan evde sayaç ve kurutma makinesi yoktur: fatura telefondan ödenir, çamaşır makinesi kurutmayı da yapar.
+- 43 yerleşimin 34'ünde okul vardır; kalanlarda uygun arsa yok. Yalnızca görünen okulun öğrencileri canlandırılır; okulda öğrenciye zarar verilemez.
+- Yazılım sürümleri her ürün için üçtür. Saha ekipleri dolabın başında çalışır, dolaplar arasında yürümez.
+- Okul ve yazılım ofisinde ölçülen en düşük değerler: Direct3D 10'da 104, OpenGL'de 91, Direct3D 9'da 96 FPS.
+- Vantilatör ve makine sesleri kulakla ayarlanmadı.
+- Maç canlı oynanır ama goller fikstürün belirlediği dakikada gelir; goller nadiren kafayla atılır. Kartlar ve oyuncu değişiklikleri de fikstürden gelir, faul ve ofsayt sahada oluşur. Penaltı yoktur: ceza sahası içinde faul çalınmaz. Avantaj kuralı uygulanmaz.
+- Yalnızca yakındaki veya televizyonda izlenen maç canlandırılır; bir maça ortasından girilince baştan o ana kadarki kısmı hızla oynatılır, istatistik oradan gelir. Bir maç üç dakika sürdüğü için pas ve şut sayıları gerçek bir maçtan düşüktür. Seyirciler oturduğu yerde zıplar, kalkıp yürümez; tribüne araçla girilmez.
+- Maç anlatımı yalnızca televizyonda ve altyazıyladır; spiker seslendirilmedi; biletçinin sesi seçildi, kayıtları yarım (20 / 32).
+- Otobüste yalnızca ön kapı vardır, binen de inen de onu kullanır. Hatlar şehir içinde ve stadyuma kadardır, şehirler arasında otobüs yoktur. Yan hakemler ofsaytta bayrak kaldırır, taç ve kornerde kaldırmaz.
+- Postanedeki görevli ve mektuplar yalnızca altyazıyla konuşur. Sokakta dolaşan postacı yoktur; mektup günde bir kez, saat 10'dan sonra kapıya bırakılır. Posta ücretleri elle dengelenmedi.
+- Stadyumda ölçülen en düşük değerler: Direct3D 10'da 105, OpenGL'de 105, Direct3D 9'da 104 FPS. Bunun için iç çözünürlük yoğun sahnede %66'ya kadar inebilir (önceki sınır %72).
+- Bu turda ölçülen en düşük değerler (Direct3D 10 / OpenGL / Direct3D 9): kalabalık meydandaki durakta 104 / 109 / 103, otobüsün içinde (Direct3D 9) 112, gişede 104 / 106 / 106, televizyonda maç 203 / 247 / 195 FPS.
+- Online mod yok; planı [PLAN.md](PLAN.md) içinde.
+- Selim'in güneş gözlüğü yalnızca gündüz dışarıda görünür.
