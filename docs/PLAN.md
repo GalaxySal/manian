@@ -13,11 +13,12 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | 2 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
 | 3 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
 | 4 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 5 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 6 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 7 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 8 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 9 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 5 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Durdurmada konuşma sistemi kullanılır; kamyon ve tır denetimi buna bağlanır |
+| 6 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 7 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 8 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 9 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 10 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -117,6 +118,31 @@ Teknik: `src/cars.rs` bugün 15 araç tanımlar. Kabin ile kasa ayrı parça olu
 - Trafikte de tır görülür. Yapay sürücüler dar sokaklara girmez, dönüşte geniş açar.
 
 Teknik: bugün römork desteği yok. `src/phys.rs` içine iki gövdeyi bağlayan bir mafsal gelir ve ilk iş olarak tek başına denenir. Trafikteki dorse çekicinin izini hesapla takip eder, tam fizik çalıştırmaz. Trafikte aynı anda en çok dört tır bulunur.
+
+## Trafik polisi ve trafik jandarması
+
+Bugün polis şehirde, jandarma kırda devriye gezer ve suç işlenince peşe düşer; trafik kurallarını denetleyen birim yoktur.
+
+| | Trafik polisi | Trafik jandarması |
+|---|---|---|
+| Bölge | Şehir içi | Kasaba, köy ve kır yolları |
+| Kıyafet | Lacivert üniforma, beyaz şapka, reflektörlü yelek | Haki üniforma, reflektörlü yelek |
+| Araç | Doruk Ege trafik aracı, motosiklet | Alazan Yayla trafik aracı, motosiklet |
+| Görevi | Kavşak yönetimi, park ve ışık denetimi, maç günü yönlendirme | Hız kontrolü, yol kontrol noktası, tır ve traktör denetimi |
+
+### Denetim
+
+- **Kurallar:** hız sınırı, kırmızı ışık, ters yön, kask, hatalı park, gece farsız sürüş; tırda yük ve ehliyet.
+- **Radar ve uygulama noktası:** dubalar, uyarı levhası ve tepe lambasıyla uzaktan görünür. Oyuncu habersiz yakalanmaz.
+- **Durdurma:** ekip selektör yapar ya da el kaldırır. Sağa çekince memur cama gelir, ehliyet ve ruhsat ister, konuşma sistemiyle konuşulur. Uyarı, ceza ya da "iyi yolculuklar" ile biter.
+- **Ceza:** telefona ve posta kutusuna gelir, bankadan ödenir. Erken ödemede indirim vardır; ödenmeyen ceza yalnızca büyür, görev kilitlemez.
+- **Kaçmak:** durmadan gidilirse bugünkü aranma sistemi başlar. Küçük bir kural hatası tek başına silahlı kovalamaya dönüşmez.
+- **Herkese eşit:** yapay sürücüler de durdurulur ve ceza alır.
+- **Yardım:** kazada çevreyi dubalarla kapatır, trafiği yönlendirir, ambulans ve çekici çağırır. Yolda kalana yardım eder.
+- Rüşvet seçeneği yoktur. Üniforma, arma ve araç giydirmesi kurgusaldır; gerçek kurum amblemi kullanılmaz.
+- Denetim sıklığı ayarlardan azaltılabilir: Selim her köşede durdurulmaz.
+
+Teknik: yeni `src/patrol.rs`. Araçlar mevcut modellerin giydirmesidir. Oyuncunun çevresinde aynı anda en çok bir uygulama noktası ve iki trafik ekibi bulunur; kare hızı buna göre ölçülür.
 
 ## Büyük harita
 
