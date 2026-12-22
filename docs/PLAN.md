@@ -13,7 +13,7 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | 2 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
 | 3 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
 | 4 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 5 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Durdurmada konuşma sistemi kullanılır; kamyon ve tır denetimi buna bağlanır |
+| 5 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
 | 6 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
 | 7 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
 | 8 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
@@ -130,17 +130,17 @@ Bugün polis şehirde, jandarma kırda devriye gezer ve suç işlenince peşe d�
 | Araç | Doruk Ege trafik aracı, motosiklet | Alazan Yayla trafik aracı, motosiklet |
 | Görevi | Kavşak yönetimi, park ve ışık denetimi, maç günü yönlendirme | Hız kontrolü, yol kontrol noktası, tır ve traktör denetimi |
 
-### Denetim
+### Nasıl çalışır
 
-- **Kurallar:** hız sınırı, kırmızı ışık, ters yön, kask, hatalı park, gece farsız sürüş; tırda yük ve ehliyet.
-- **Radar ve uygulama noktası:** dubalar, uyarı levhası ve tepe lambasıyla uzaktan görünür. Oyuncu habersiz yakalanmaz.
-- **Durdurma:** ekip selektör yapar ya da el kaldırır. Sağa çekince memur cama gelir, ehliyet ve ruhsat ister, konuşma sistemiyle konuşulur. Uyarı, ceza ya da "iyi yolculuklar" ile biter.
-- **Ceza:** telefona ve posta kutusuna gelir, bankadan ödenir. Erken ödemede indirim vardır; ödenmeyen ceza yalnızca büyür, görev kilitlemez.
-- **Kaçmak:** durmadan gidilirse bugünkü aranma sistemi başlar. Küçük bir kural hatası tek başına silahlı kovalamaya dönüşmez.
-- **Herkese eşit:** yapay sürücüler de durdurulur ve ceza alır.
-- **Yardım:** kazada çevreyi dubalarla kapatır, trafiği yönlendirir, ambulans ve çekici çağırır. Yolda kalana yardım eder.
-- Rüşvet seçeneği yoktur. Üniforma, arma ve araç giydirmesi kurgusaldır; gerçek kurum amblemi kullanılmaz.
-- Denetim sıklığı ayarlardan azaltılabilir: Selim her köşede durdurulmaz.
+Karar (23 Aralık 2026): **trafik kuralları Selim'i bağlamaz.** Hız, kırmızı ışık, ters yön, park veya kask yüzünden durdurulmaz, ceza almaz, aranmaz. Trafik ekipleri dünyayı canlı gösterir.
+
+- **Denetim yapay sürücüleredir:** hız yapan ya da kırmızıda geçen araç kenara çekilir, memur cama gider, ceza yazar ve araç yoluna devam eder.
+- **Uygulama noktası:** dubalar, uyarı levhası ve tepe lambası vardır. Memur Selim'e geç işareti yapar.
+- **Kavşak ve maç günü:** trafik polisi düdük ve el işaretiyle akışı yönetir, stadyum çevresini düzenler.
+- **Kaza:** çevreyi dubalarla kapatır, trafiği yönlendirir, ambulans ve çekici çağırır. Yolda kalana yardım eder; Selim'e de.
+- **Konuşma:** Selim yanlarına gidip yol durumunu sorabilir.
+- **Suç başka:** birine çarpmak, araç çalmak veya silah kullanmak bugünkü aranma sistemini başlatmaya devam eder. Yakındaki trafik ekibi de buna katılır.
+- Üniforma, arma ve araç giydirmesi kurgusaldır; gerçek kurum amblemi kullanılmaz.
 
 Teknik: yeni `src/patrol.rs`. Araçlar mevcut modellerin giydirmesidir. Oyuncunun çevresinde aynı anda en çok bir uygulama noktası ve iki trafik ekibi bulunur; kare hızı buna göre ölçülür.
 
