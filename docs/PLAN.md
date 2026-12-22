@@ -446,6 +446,28 @@ Kural: Selim'in laptobunda ve oyuncu bilgisayarında **Electron benzeri, içinde
 - Görüntüsü değişmeyen pencere yeniden çizilmez; oyunun kare hızı korunur.
 - Kurucu ve launcher da yerli programlardır, onlarda da tarayıcı motoru kullanılmaz.
 
+### Bilgisayarların açılışı
+
+Bugün bilgisayar kapalıyken açılınca kısa bir açılış ekranı görünür, ardından kilit ekranı gelir. Güç düğmesi, donanım denetimi ve gerçek bir kapanış yoktur; laptop ile oyuncu bilgisayarı aynı biçimde açılır.
+
+| | Laptop | Oyuncu bilgisayarı |
+|---|---|---|
+| Açma | Kapak kaldırılır, güç tuşuna basılır | Kasadaki güç düğmesine basılır |
+| Donanım | Tuş ışığı yanar, fan hafifçe döner | Tek bip, fanlar hızlanıp yavaşlar, RGB sırayla yanar |
+| Ekran | Marka, dolum halkası | Monitör uyanır, monitör markası, anakart ekranı: işlemci, bellek, diskler |
+| Sonra | Liman yükleme ekranı, kilit ekranı, masaüstü | Aynısı; ardından başlangıç programları |
+| Süre | Yaklaşık 6 saniye | Yaklaşık 9 saniye |
+
+- Hızlı disk takılıysa açılış gerçekten kısalır. Bilgisayarcıda satılan bellek ve disk açılış ekranında doğru değerleriyle görünür.
+- **Uykudan dönüş anidir:** kapağı açınca ya da fareyi oynatınca bir saniyede kilit ekranı gelir. Günlük kullanımda beklenmez.
+- Açılış herhangi bir tuşla hızlandırılabilir.
+- Kilit ekranında PIN girilir; Selim kendi girer, oyuncudan gerçek parola istenmez.
+- Anakart ayarları ekranı açılışta `Del` ile açılır: saat, fan hızı, ışık, açılış sırası.
+- Güncelleme varsa kapanışta kurulur ve ilerlemesi gerçek sürüme bağlıdır.
+- Kapanırken açık programlar kapanır, kaydedilmemiş not varsa sorar. Kapağı kapatmak uyku, güç tuşunu uzun basmak zorla kapatmadır; ertesi açılışta bunu söyler.
+- Laptobun pili bittiyse açılmaz, boş pil simgesi gösterir. Elektrik kesilince oyuncu bilgisayarı kapanır.
+- İşletim sistemi, anakart ve logolar kurgusaldır; gerçek bir sistemin açılış ekranı ya da sesi taklit edilmez.
+
 ### Lofi müzik
 
 - Odadaki hoparlörden sakin bir lofi müzik çalar: yumuşak elektrikli piyano, hafif davul, sıcak bas, plak çıtırtısı.
