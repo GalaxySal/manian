@@ -9,18 +9,19 @@ Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir önc
 | # | İş | Neden bu sırada |
 |---|---|---|
 | 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
-| 1 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
-| 2 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
-| 3 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
-| 4 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
-| 5 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 6 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 7 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
-| 8 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 9 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
-| 10 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 11 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 12 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 1 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Oyundan bağımsız; bağımsızlık yazısı da buraya konacak |
+| 2 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
+| 3 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
+| 4 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
+| 5 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 6 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 7 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
+| 8 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
+| 9 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
+| 10 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 11 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 12 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
+| 13 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -276,6 +277,34 @@ Bugün apartmanlarda her katta tek bir ev vardır ve içinde komşu yaşamaz.
 - Kapı ve daire numarası bina kimliğine eklenir, binalar değişmez. Eski kayıtta alınmış evler Selim'in dairesi olarak kalır.
 - Yalnızca Selim'in bulunduğu kat ve daire kurulur; kapalı kapıların arkası çizilmez. Aynı anda en çok altı komşu canlandırılır, diğerlerinin yeri saatten hesaplanır.
 - Yeni dosyalar: `src/flats.rs` (kat planı, kapılar), `src/neighbours.rs` (kişiler, günlük düzen, ilişki).
+
+## Kurucu ve launcher görünümü
+
+Bugün ikisi de yerli Windows penceresidir, GDI+ ile çizilir ve animasyonsuzdur. Windows'un pencere yöneticisi (DWM) ile uyumlu, akıcı ve akrilik yüzeyli hâle gelirler.
+
+### Görünüm
+
+- **Akrilik yalnızca sağ paneldedir:** arkasındaki masaüstü bulanık görünür, üstünde yazının her zaman okunmasını sağlayan koyu ya da açık bir ton durur. Soldaki sokak görüntüsü net kalır.
+- Köşe yuvarlaklığı, gölge ve kenarlık Windows'un kendisinden gelir; taklit çizilmez.
+- **Yapay zekâ arayüzü gibi durmaz:** mor-mavi geçiş, parlayan kenar, her yerde yuvarlak kart, emoji, süslü slogan yoktur. Mevcut kimlik korunur: kiremit rengi, kâğıt tonu, Bahnschrift başlık, düz çizgiler ve oyundan gerçek görüntü.
+
+### Animasyon
+
+- Pencere açılma, küçülme ve kapanmada Windows'un kendi animasyonunu kullanır.
+- Ayar değişince değer kısa bir kaymayla yer değiştirir; düğmeler basınca hafifçe çöker; tema geçişi yumuşaktır. Süreler 120-200 ms arasındadır.
+- Kurulum çubuğu gerçek ilerlemeyi gösterir, sahte dolmaz.
+- Oyna'ya basınca sokak görüntüsü hafifçe yaklaşır ve oyuna geçilir. Animasyon hiçbir tıklamayı bekletmez.
+- Hareket ekranın yenileme hızına uyar. Hiçbir şey değişmiyorsa pencere yeniden çizilmez.
+
+### Hatasız çalışması için
+
+- Akrilik, Windows 11 22H2 ve sonrasının resmî DWM özelliğiyle yapılır. Belgelenmemiş yöntem kullanılmaz.
+- Eski Windows'ta, saydamlık kapalıyken, pil tasarrufunda veya yüksek karşıtlıkta düz renge döner; pencere yine eksiksiz görünür.
+- Windows'ta animasyonlar kapalıysa bizimkiler de kapanır.
+- Ekran kartı çizimi başlatılamazsa bugünkü GDI+ çizimi devreye girer: kurucu her bilgisayarda açılmalıdır.
+- Denenecekler: %100, %125, %150 ve %200 ölçek, iki ekran arasında taşıma, açık ve karanlık tema, klavyeyle kullanım, açılışta beyaz parlama olmaması.
+
+Teknik: `tools/shell/src/paint.rs` Direct2D ve DirectComposition'a geçer; ikisi de Windows ile gelir, kurucu dosyası büyümez. Çizim komutları aynı kalacağı için ekranlar yeniden yazılmaz.
 
 ## Plakalar
 
