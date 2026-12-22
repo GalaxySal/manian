@@ -321,17 +321,38 @@ Bugün telefonun pili ve prizde kablolu küçük bir şarj aleti vardır; telefo
 - Elektrik kesikse priz çalışmaz. Araçta telefon, araç şarjı ile dolar.
 - Aletlerin markası kurgusaldır, üstünde gerçek marka veya onay işareti bulunmaz.
 
+### Hızlı şarj
+
+- Yalnızca destekleyen cihazlarda çalışır: Lodos 9, Lodos 9 Uzun, Lodos 10 Zirve ve laptop. Bugün hızlı şarj aleti bütün telefonları hızlandırır; bu değişir.
+- Hem cihaz hem adaptör desteklemelidir. Biri desteklemiyorsa normal hızda dolar ve ekranda nedeni yazar.
+- Gerçekteki gibi %80'e kadar hızlı, sonrasında yavaş dolar. Tablodaki süre tam dolum içindir.
+- Takılınca ekranda "Hızlı şarj" ve kalan süre görünür. Mağazada desteklenen cihazlar yazar.
+- Eski kayıtta hızlı şarj aleti alınmış ama telefon desteklemiyorsa aletin parası iade edilir.
+
+### Amiral gemisi: Lodos 10 Zirve
+
+Geçici addır; gerçek bir ürün adı olup olmadığına bakılır. Tasarımı özgündür, mevcut bir telefona benzetilmez.
+
+- Lodos ailesinin en pahalı ve en iyi telefonu: ince çerçeve, metal gövde, en iyi kamera, gece çekimi, daha parlak ve akıcı ekran.
+- **Mıknatıslı kablosuz şarj:** arkasındaki halka, şarj diskini kendine çeker ve hizalar. Disk küçük bir tık sesiyle oturur, ekranda dolum halkası açılır.
+- Mıknatıslı aksesuarlar: masa standı, araç tutacağı, taşınabilir pil, cüzdan. Standda yatay durunca saat ve hava gösterir.
+- Taşınabilir pil telefonun arkasına yapışır ve elde gerçekten görünür. Araç tutacağında telefon yol tarifini gösterir.
+- Kılıfların mıknatıslı olanları vardır; olmayan kılıfla disk tutunmaz ve bu satın almadan önce yazar.
+- Kablosuz şarj kablodan yavaştır. Telefon ısınınca hız düşer ve ekranda yazar.
+- Bu teknolojinin adı ve simgesi bize aittir; başka bir şirketin adı veya işareti kullanılmaz.
+
 ### Net pil süreleri
 
 Süreler oyun saatidir (bir oyun saati iki dakika sürer). Tablo hedeftir, oynanarak ayarlanır.
 
 | Cihaz | Kullanırken | Beklemede | Dolum | Hızlı dolum |
 |---|---|---|---|---|
-| Başlangıç telefonu | 10 saat | 2 gün | 2 saat | 1 saat |
-| Lodos 8 Mini | 15 saat | 3 gün | 2 saat | 1 saat |
+| Başlangıç telefonu | 10 saat | 2 gün | 2 saat | Desteklemez |
+| Lodos 8 Mini | 15 saat | 3 gün | 2 saat | Desteklemez |
 | Lodos 9 | 20 saat | 4 gün | 1 saat 20 dk | 40 dk |
 | Lodos 9 Uzun | 30 saat | 6 gün | 1 saat | 30 dk |
-| Laptop | 8 saat | 5 gün | 2 saat | Yok |
+| **Lodos 10 Zirve** (amiral gemisi) | 26 saat | 5 gün | 1 saat | 25 dk; mıknatıslı 45 dk |
+| Laptop | 8 saat | 5 gün | 2 saat | 1 saat |
 
 - Ekranda yüzde ile birlikte kalan süre yazar: "%64, yaklaşık 6 saat 20 dk". Şarjda "50 dk sonra dolu" yazar.
 - Süre gerçek tüketimden hesaplanır. Parlaklık, müzik, oyun, harita ve ışıklı donanım süreyi kısaltır; ayarlarda hangisinin ne kadar harcadığı görünür.
