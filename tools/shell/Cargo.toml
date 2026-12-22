@@ -1,0 +1,31 @@
+[package]
+name = "shell"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+publish = false
+
+[workspace]
+
+[features]
+# Renders pages to picture files for automated checks.
+probe = []
+
+[lints.rust]
+unused = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+too_many_arguments = "allow"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = true
