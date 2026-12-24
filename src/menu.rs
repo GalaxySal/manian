@@ -164,7 +164,10 @@ impl Menu {
                 for (i, l) in lines.iter().enumerate() {
                     u.text(Font::Tiny, x, u.h - 28.0 - (lines.len() - i) as f32 * 18.0, l, [ink[0], ink[1], ink[2], 170]);
                 }
-                u.text(Font::Text, x, u.h - 64.0 - lines.len() as f32 * 18.0, tr("Kordelya · Taşhisar · Demirkent", "Kordelya · Taşhisar · Demirkent"), ink);
+                let foot = u.h - 64.0 - lines.len() as f32 * 18.0;
+                for (i, l) in ["Harmankent · Çamdoruk · Mirasol · Valdara", "Kordelya · Taşhisar · Demirkent"].into_iter().enumerate() {
+                    u.text(Font::Text, x, foot - i as f32 * 26.0, l, ink);
+                }
             }
         } else {
             let t = match self.page {

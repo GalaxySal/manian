@@ -13,6 +13,7 @@ use crate::people::Dress;
 use crate::render::{Object, Puff, Scene};
 use crate::skill::Skill;
 use crate::ui::tr;
+use crate::world::{COUNTRY, HI, LO, World, Zone, ci};
 
 /// Where goods are fetched and where they go.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,6 +22,11 @@ pub enum Place {
     Farm,
     Home,
     Door,
+    /// The warehouses of a harbour, and a clearing by a road through the woods.
+    Quay,
+    Wood,
+    /// A grocer or a kitchen.
+    Shop,
 }
 /// What sets a lorry firm apart from the parcel firms.
 pub struct Haul {
@@ -29,10 +35,16 @@ pub struct Haul {
     pub forms: &'static [Form],
     pub from: Place,
     pub to: Place,
+    /// Whether the farms it serves grow grapes.
+    pub vines: bool,
 }
 impl Haul {
     fn goods(&self, form: Form) -> Goods {
         match (self.from, form) {
+            (Place::Farm, Form::Tip) => Goods::Grain,
+            (Place::Farm, _) if self.vines => Goods::Grapes,
+            (Place::Quay, _) => Goods::Fish,
+            (Place::Wood, _) => Goods::Logs,
             (Place::Farm, Form::Cold) => Goods::Churns,
             (Place::Farm, _) => Goods::Crates,
             (Place::Home, _) => Goods::Boxes,
@@ -108,12 +120,35 @@ impl Game {
     /// The nearest place of a kind to start from, at the kerb.
     pub fn haul_from(&self, h: &Haul, firm: usize) -> Option<V2> {
         let me = self.me.pos.xz();
+        let land = self.world.land_at(me);
+        let near = |a: &V2, b: &V2| (*a - me).len2().total_cmp(&(*b - me).len2());
         let at = match h.from {
-            Place::Farm => self.world.farms.iter().map(|f| f.gate).min_by(|a, b| (*a - me).len2().total_cmp(&(*b - me).len2()))?,
+            Place::Farm => self.world.farms.iter().map(|f| f.gate).filter(|p| self.world.land_at(*p) == land).min_by(near)?,
             Place::Depot => self.nearest_by(&|b| b.usage == Use::Hall && b.id as usize % 3 == firm % 3)?.door_pos().xz(),
-            Place::Home | Place::Door => self.nearest_by(&|b| b.usage == Use::Home && !self.homes.contains(&b.id) && (b.door_pos().xz() - me).len() > 45.0)?.door_pos().xz(),
+            Place::Quay => self.nearest_by(&|b| b.usage == Use::Hall && b.zone == Zone::Port && self.world.land_at(b.door_pos().xz()) == land)?.door_pos().xz(),
+            Place::Wood => self.clearing(land)?,
+            Place::Home | Place::Door | Place::Shop => self.nearest_by(&|b| b.usage == Use::Home && !self.homes.contains(&b.id) && (b.door_pos().xz() - me).len() > 45.0)?.door_pos().xz(),
         };
         Some(self.kerb(at).0)
+    }
+    /// The nearest straight piece of country road with trees on either side.
+    fn clearing(&self, land: u8) -> Option<V2> {
+        let me = self.me.pos.xz();
+        let (i, j) = World::cell_of(me);
+        for r in 1..60 {
+            let ring = (-r..=r).flat_map(|b| (-r..=r).map(move |a| (a, b))).filter(|c: &(i32, i32)| c.0.abs().max(c.1.abs()) == r).map(|c| (i + c.0, j + c.1));
+            let found = ring
+                .filter(|c| (LO + 2..HI - 2).contains(&c.0) && (LO + 2..HI - 2).contains(&c.1) && self.world.land_of(*c) == land && self.world.zone.at(ci(c.0, c.1)) == Zone::Wild)
+                .flat_map(|c| self.world.edges_in(c.0, c.1, c.0, c.1))
+                .filter(|e| e.class == COUNTRY)
+                .filter_map(|e| Some(e.pts.first()?.lerp(*e.pts.last()?, 0.5)))
+                .filter(|p| crate::chunk::forest(&self.world, *p) > 0.5 && self.world.deck(*p).is_none())
+                .min_by(|a, b| (*a - me).len2().total_cmp(&(*b - me).len2()));
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
     }
     /// Drops whatever is going on at a yard.
     pub fn close_yard(&mut self) {
@@ -128,7 +163,7 @@ impl Game {
         let mut y =
             Yard { kerb, yaw, pile: kerb - d * 4.4 + right * 2.7, goods, stock: if loading { LOT } else { 0 }, loading, hands: Vec::new(), truck: 0, heap: 0.0, spill: kerb, pour: 0.0, done: false };
         let mut seed = self.rng.u32();
-        for k in 0..if goods == Goods::Gravel { 1 } else { 2 } {
+        for k in 0..if goods.loose() { 1 } else { 2 } {
             seed = hash(seed);
             let q = y.pile + d * (k as f32 * 1.1 - 0.4) + right * 0.9;
             let id = self.next_id();
@@ -183,7 +218,7 @@ impl Game {
             if self.work_yard(dt)
                 && let Some((id, health)) = there
             {
-                let loose = h.goods(form) != Goods::Gravel;
+                let loose = !h.goods(form).loose();
                 if let Some(b) = self.bed(id) {
                     b.tied = !loose;
                 }
@@ -212,9 +247,15 @@ impl Game {
             return;
         };
         let working = self.yard.as_ref().is_some_and(|y| !y.loading && y.truck == load);
+        let (kind, open, bumps) = self.lorry(load).map_or((Goods::None, false, 0.0), |u| {
+            let off = self.world.ground(at).1 != 1;
+            (u.car.bed.goods, u.car.bed.gate > 0.5, if off { u.car.vel.len() } else { (u.car.vel.len() - 21.0).max(0.0) })
+        });
         let Some(j) = &mut self.job else { return };
         if !working {
             j.timer -= dt;
+            // Fish warms up, five times as fast with the doors open; grapes are crushed on rough ground and at speed.
+            j.load.goods = (j.load.goods - dt / kind.keeps() * if open { 5.0 } else { 1.0 } - bumps * kind.tender() * dt).max(0.05);
         }
         j.load.goods = (j.load.goods - (j.load.health - health).max(0.0) * 0.01 * f.frail).clamp(0.05, 1.0);
         j.load.health = health;
@@ -252,7 +293,7 @@ impl Game {
     }
     fn work_at(&mut self, y: &mut Yard, dt: f32) -> bool {
         let truck = y.truck;
-        let gravel = y.goods == Goods::Gravel;
+        let gravel = y.goods.loose();
         let laden = y.hands.iter().any(|h| h.laden);
         let Some(bed) = self.lorry(truck).map(|u| u.car.bed) else {
             self.pace_hands(y, None, dt);
@@ -275,7 +316,7 @@ impl Game {
                 }
                 y.stock = y.stock.saturating_sub(u8::from(y.loading));
                 if let Some(b) = self.bed(truck) {
-                    b.goods = Goods::Gravel;
+                    b.goods = y.goods;
                     b.count = if y.loading { (b.count + 1).min(LOT) } else { b.count - 1 };
                 }
             }
@@ -533,7 +574,7 @@ impl Game {
             return;
         }
         let Some(id) = self.riding.filter(|id| self.lorry(*id).is_some_and(|u| u.car.vel.len() < 1.5)) else { return };
-        let busy = self.yard.as_ref().is_some_and(|y| y.truck == id && !y.done && y.goods != Goods::Gravel);
+        let busy = self.yard.as_ref().is_some_and(|y| y.truck == id && !y.done && !y.goods.loose());
         let Some(b) = self.bed(id).filter(|_| !busy) else { return };
         if b.form == Form::Tip {
             b.up = !b.up;
@@ -567,7 +608,7 @@ impl Game {
         if self.yard.as_ref().is_some_and(|y| y.truck == id && !y.done) {
             return false;
         }
-        let tie = bed.count > 0 && !bed.tied && bed.goods != Goods::Gravel;
+        let tie = bed.count > 0 && !bed.tied && !bed.goods.loose();
         if !tie && (!rear || bed.form == Form::Tip) {
             return false;
         }
@@ -607,8 +648,10 @@ impl Game {
         } else {
             let place = match h.from {
                 Place::Farm => tr("Çiftliğin yol kapısına git", "Go to the farm's road gate"),
-                Place::Home | Place::Door => tr("Taşınacak eve git", "Go to the home being moved"),
+                Place::Home | Place::Door | Place::Shop => tr("Taşınacak eve git", "Go to the home being moved"),
                 Place::Depot => tr("Malzeme deposuna git", "Go to the materials depot"),
+                Place::Quay => tr("Balık haline git", "Go to the fish market"),
+                Place::Wood => tr("Kesim yerine git", "Go to the felling site"),
             };
             format!("{place} · {address}")
         })
@@ -660,16 +703,18 @@ impl Game {
                 add(m, Xf::yaw(p.yaw, p.pos).then(Xf::at(v3(0.0, low, -0.44))));
             }
         }
-        if y.goods == Goods::Gravel {
+        if y.goods.loose() {
+            let [gravel, corn] = &self.rack.heap;
+            let heap = if y.goods == Goods::Grain { corn } else { gravel };
             let k = y.heap.powf(0.34);
             if k > 0.0 {
-                add(&self.rack.heap, Xf::yaw(y.yaw, floor(y.spill)).scaled(v3(1.7 * k, 1.5 * k, 1.7 * k)));
+                add(heap, Xf::yaw(y.yaw, floor(y.spill)).scaled(v3(1.7 * k, 1.5 * k, 1.7 * k)));
             }
             if y.loading {
                 let foot = y.kerb - d * 1.0 + right * 2.75;
                 let left = 0.4 + 0.6 * f32::from(y.stock) / f32::from(LOT);
                 add(&self.rack.belt, Xf::yaw(y.yaw + PI, floor(foot)));
-                add(&self.rack.heap, Xf::yaw(y.yaw, floor(foot + right * 2.3)).scaled(v3(1.7, 1.5 * left, 1.7)));
+                add(heap, Xf::yaw(y.yaw, floor(foot + right * 2.3)).scaled(v3(1.7, 1.5 * left, 1.7)));
             }
             let from = if y.pour <= 0.0 || y.truck == 0 {
                 None
@@ -678,11 +723,19 @@ impl Game {
             } else {
                 Some((floor(y.spill) + UP * 1.0, 0.9))
             };
+            let grain = y.goods == Goods::Grain;
             if let Some((p, fall)) = from {
                 for i in 0..9 {
                     let k = (self.age * 1.9 + i as f32 / 9.0).fract();
                     let side = v3((i as f32 * 2.4).sin() * 0.16, 0.0, (i as f32 * 1.7).cos() * 0.16);
-                    s.puffs.push(Puff { pos: p + side - UP * (fall * k * k), size: 0.1, color: [0.5, 0.47, 0.42, 0.85], stretch: V3::default(), soft: false, add: false });
+                    s.puffs.push(Puff {
+                        pos: p + side - UP * (fall * k * k),
+                        size: 0.1,
+                        color: if grain { [0.86, 0.66, 0.3, 0.85] } else { [0.5, 0.47, 0.42, 0.85] },
+                        stretch: V3::default(),
+                        soft: false,
+                        add: false,
+                    });
                     s.puffs.push(Puff {
                         pos: p + side * 3.0 - UP * (fall * (0.6 + k * 0.4)),
                         size: 0.3 + k * 0.5,
@@ -699,6 +752,8 @@ impl Game {
             Goods::Churns => (v3(0.5, 0.0, 0.5), 1),
             Goods::Boxes => (v3(0.95, 0.0, 0.85), 1),
             Goods::Sacks => (v3(0.95, 0.2, 0.55), 3),
+            Goods::Logs => (v3(1.0, 0.23, 0.28), 4),
+            Goods::Fish => (v3(0.66, 0.24, 0.48), 4),
             _ => (v3(0.66, 0.29, 0.5), 3),
         };
         for k in 0..usize::from(y.stock) {
@@ -730,6 +785,8 @@ impl Game {
                 for r in self.cell.firms.iter_mut().take(4) {
                     r.done += 2;
                 }
+                self.job = None;
+                self.close_yard();
                 println!("  {}", self.sign_on(k).at(0));
                 self.people.retain(|p| p.mind != Mind::Loader);
             }
@@ -773,6 +830,7 @@ impl Game {
                 }
             }
             "see" => {
+                self.riding = None;
                 let id = self.last_car;
                 let Some(xf) = self.lorry(id).map(|u| u.car.xf()) else { return };
                 let q = xf.point([v3(5.2, 0.0, 5.6), v3(4.6, 0.0, -5.6), v3(0.4, 0.0, 7.2), v3(-6.5, 0.0, 0.5), v3(0.3, 0.0, 4.2)].at(k % 5));

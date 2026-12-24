@@ -137,7 +137,7 @@ pub fn cast(s: &Streamer, o: V3, d: V3, max: f32, thin: bool) -> Option<(f32, V3
     let limit = best.map_or(max, |b| b.0);
     while t < limit {
         let p = o + d * t;
-        let gap = p.y - s.world.height(p.xz());
+        let gap = p.y - s.world.height_by(p);
         if gap < 0.0 {
             best = Some((t, s.world.normal(p.xz())));
             break;
@@ -240,7 +240,7 @@ impl Car {
         let h = dt / n as f32;
         let (f, r) = (self.forward(), self.right());
         let half = spec.base * 0.5;
-        let at = |p: V3| w.height(p.xz());
+        let at = |p: V3| w.height_by(p);
         let (ground, gp, gr) = if exact {
             let t = if spec.two() { 0.1 } else { spec.track() };
             let y = [at(self.pos + f * half - r * t), at(self.pos + f * half + r * t), at(self.pos - f * half - r * t), at(self.pos - f * half + r * t)];
@@ -249,7 +249,7 @@ impl Car {
             let (a, b) = (at(self.pos + f * half), at(self.pos - f * half));
             ((a + b) * 0.5, ((a - b) / spec.base).atan(), 0.0)
         };
-        let kind = if exact { w.ground(self.pos.xz()).1 } else { 1 };
+        let kind = if exact { w.ground_by(self.pos).1 } else { 1 };
         let s = surface(kind, wet);
         for _ in 0..n {
             if spec.two() { self.balance(spec, h, ground, gp, &s) } else { self.sub(spec, h, ground, (gp, gr), &s) }

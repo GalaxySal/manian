@@ -81,6 +81,7 @@ pub struct Building {
     pub color: [u8; 4],
     pub trim: [u8; 4],
     pub roof: Roof,
+    pub tile: [u8; 4],
     pub usage: Use,
     pub zone: Zone,
 }
@@ -126,6 +127,36 @@ impl Building {
     }
 }
 
+/// The colours the newer cities are painted in.
+fn palette(city: u8) -> Option<&'static [[f32; 3]]> {
+    const GRAIN: [[f32; 3]; 5] = [[0.9, 0.79, 0.58], [0.84, 0.68, 0.52], [0.72, 0.5, 0.41], [0.92, 0.87, 0.75], [0.68, 0.56, 0.46]];
+    const TIMBER: [[f32; 3]; 5] = [[0.62, 0.45, 0.31], [0.8, 0.78, 0.7], [0.48, 0.36, 0.27], [0.55, 0.58, 0.5], [0.7, 0.55, 0.4]];
+    const CHALK: [[f32; 3]; 5] = [[0.97, 0.97, 0.95], [0.95, 0.94, 0.9], [0.98, 0.96, 0.92], [0.8, 0.88, 0.93], [0.96, 0.9, 0.8]];
+    const SIENNA: [[f32; 3]; 5] = [[0.86, 0.66, 0.48], [0.79, 0.55, 0.45], [0.93, 0.81, 0.62], [0.88, 0.72, 0.64], [0.7, 0.46, 0.38]];
+    match city {
+        4 => Some(&GRAIN),
+        5 => Some(&TIMBER),
+        6 => Some(&CHALK),
+        7 => Some(&SIENNA),
+        _ => None,
+    }
+}
+/// The tint of a roof up close: slate in the mountains, red clay elsewhere.
+fn tile(city: u8) -> [u8; 4] {
+    match city {
+        5 => rgb(0.42, 0.6, 0.86, 0.12),
+        7 => rgb(0.8, 0.66, 0.6, 0.1),
+        _ => rgb(0.95, 0.9, 0.86, 0.1),
+    }
+}
+pub fn far_roof(city: u8) -> [u8; 4] {
+    match city {
+        5 => rgb(0.27, 0.25, 0.27, 0.1),
+        7 => rgb(0.52, 0.27, 0.18, 0.1),
+        _ => rgb(0.62, 0.36, 0.25, 0.1),
+    }
+}
+
 const PASTEL: [[f32; 3]; 12] = [
     [0.93, 0.85, 0.68],
     [0.9, 0.76, 0.6],
@@ -155,6 +186,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
         return vec![s.building(w)];
     }
     let city = w.owner.at(ci(c.0, c.1));
+    let style = crate::world::style(city);
     let seed = hash2(c.0, c.1, SEED + 500);
     let mut rng = Rng::new(seed);
     let sides = w.sides(c);
@@ -175,6 +207,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
                 color: rgb(0.96, 0.92, 0.84, 0.1),
                 trim: rgb(0.5, 0.55, 0.56, 0.4),
                 roof: Roof::Flat,
+                tile: tile(city),
                 usage: Use::Mosque,
                 zone,
             });
@@ -204,6 +237,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
                 color: rgb(color[0], color[1], color[2], 0.12),
                 trim: rgb(0.93, 0.91, 0.86, 0.2),
                 roof: Roof::Flat,
+                tile: tile(city),
                 usage,
                 zone,
             });
@@ -213,7 +247,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
     let (set, depth, lot, fill): (f32, f32, f32, f32) = match zone {
         Zone::Center => (0.0, 14.0, 15.0, 1.0),
         Zone::Old => (0.0, 10.5, 9.0, 0.97),
-        Zone::Housing => (if city == 3 { 3.0 } else { 0.4 }, 13.0, if city == 3 { 21.0 } else { 15.5 }, 0.94),
+        Zone::Housing => (if style == 3 { 3.0 } else { 0.4 }, 13.0, if style == 3 { 21.0 } else { 15.5 }, 0.94),
         Zone::Suburb => (4.0, 11.0, 19.0, 0.9),
         Zone::Village => (2.5, 10.0, 18.0, 0.66),
         Zone::Port => (3.0, 17.0, 34.0, 0.7),
@@ -224,7 +258,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
     let short = (0..4).map(|k| (outer.at((k + 1) % 4) - outer.at(k)).len()).fold(f32::MAX, f32::min);
     let depth = depth.min(short * 0.42);
     let inner = inset(outer, [depth; 4]);
-    let detached = matches!(zone, Zone::Suburb | Zone::Village) || (zone == Zone::Housing && city == 3);
+    let detached = matches!(zone, Zone::Suburb | Zone::Village) || (zone == Zone::Housing && style == 3);
     for k in 0..4usize {
         if sides.at(k) == 0 {
             continue;
@@ -254,14 +288,20 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
             if (q[1] - q[0]).len() < 4.0 {
                 continue;
             }
-            let color = if city == 2 || (zone == Zone::Old && r.chance(0.25)) { [0.93, 0.88, 0.78] } else { r.pick(&PASTEL) };
+            let color = if let Some(own) = palette(city) {
+                r.pick(own)
+            } else if style == 2 || (zone == Zone::Old && r.chance(0.25)) {
+                [0.93, 0.88, 0.78]
+            } else {
+                r.pick(&PASTEL)
+            };
             let v = r.range(0.88, 1.04);
             let color = rgb(color[0] * v, color[1] * v, color[2] * v, 0.12);
             let y = q.iter().map(|p| w.height(*p)).fold(f32::MAX, f32::min).max(w.height(q[0].lerp(q[1], 0.5)) - 0.6) + 0.16;
             let floors = match zone {
                 Zone::Center => 5 + r.below(5),
                 Zone::Old => 2 + r.below(3),
-                Zone::Housing => 4 + r.below(if city == 3 { 6 } else { 4 }),
+                Zone::Housing => 4 + r.below(if style == 3 { 6 } else { 4 }),
                 Zone::Suburb => 1 + r.below(3),
                 Zone::Village => 1 + r.below(2),
                 _ => 1,
@@ -285,7 +325,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
                 Use::Home
             };
             let usage = crate::town::refit(w, id, usage);
-            let stone = city == 2 && zone == Zone::Old;
+            let stone = city == 2 && zone == Zone::Old || city == 5 && r.chance(0.5);
             let (wall, sheet) = if hall {
                 (if r.chance(0.5) { tex::BRICK } else { tex::METAL }, tex::METAL)
             } else if office {
@@ -300,7 +340,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
             let (wall, color) = if id == HOUSE { (tex::GOLD, rgb(0.98 * v, 0.95 * v, 0.88 * v, 0.12)) } else { (wall, color) };
             let roof = if hall || (zone == Zone::Housing && r.chance(0.35)) {
                 Roof::Gable
-            } else if matches!(zone, Zone::Old | Zone::Suburb | Zone::Village) {
+            } else if matches!(zone, Zone::Old | Zone::Suburb | Zone::Village) && !(city == 6 && r.chance(0.6)) {
                 if detached { Roof::Hip } else { Roof::Gable }
             } else {
                 Roof::Flat
@@ -318,7 +358,7 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
                     3.9
                 },
                 floor: 3.05,
-                over: if zone == Zone::Housing && city == 1 && r.chance(0.6) {
+                over: if zone == Zone::Housing && style == 1 && r.chance(0.6) {
                     1.0
                 } else if zone == Zone::Old && !stone && r.chance(0.5) {
                     0.55
@@ -328,7 +368,14 @@ pub fn buildings(w: &World, c: (i32, i32)) -> Vec<Building> {
                 wall,
                 sheet,
                 color: if hall { rgb(0.72 * v, 0.74 * v, 0.74 * v, 0.2) } else { color },
-                trim: if r.chance(0.5) { rgb(0.93, 0.91, 0.86, 0.2) } else { shade(color, 0.72) },
+                trim: match city {
+                    5 => rgb(0.42, 0.29, 0.2, 0.15),
+                    6 => rgb(0.2, 0.42, 0.66, 0.2),
+                    7 => rgb(0.36, 0.46, 0.33, 0.15),
+                    _ if r.chance(0.5) => rgb(0.93, 0.91, 0.86, 0.2),
+                    _ => shade(color, 0.72),
+                },
+                tile: tile(city),
                 roof,
                 usage,
                 zone,
@@ -664,7 +711,7 @@ pub fn emit(m: &mut Mesh, b: &Building, detail: u32) {
     }
     let over = f.z * b.over;
     let r = [q[0] + over, q[1] + over, q[2], q[3]].map(|p| p + UP * t);
-    let tile = rgb(0.95, 0.9, 0.86, 0.1);
+    let tile = b.tile;
     let mid = |a: V3, c: V3| (a + c) * 0.5;
     let rise = (b.depth() * 0.24).clamp(1.2, 3.4);
     match b.roof {

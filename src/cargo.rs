@@ -7,6 +7,7 @@ use crate::config::{self, Act, Input, Settings};
 use crate::ffi;
 use crate::game::{Game, Job, JobKind};
 use crate::haul::{Haul, Place};
+use crate::lands;
 use crate::longhaul::{LICENCE, LONG};
 use crate::lorry::Form;
 use crate::math::*;
@@ -37,8 +38,10 @@ pub struct Firm {
     pub after: u32,
     /// Work for a light lorry, loaded and unloaded by hand or with the tub.
     pub haul: Option<Haul>,
+    /// The only land it works in, if there is one.
+    pub land: u8,
 }
-pub const FIRMS: [Firm; 8] = [
+pub const FIRMS: [Firm; 12] = [
     Firm {
         name: "Karayel Ekspres",
         line: ["Tek paket, dar zaman", "One parcel, little time"],
@@ -54,6 +57,7 @@ pub const FIRMS: [Firm; 8] = [
         frail: 0.6,
         after: 0,
         haul: None,
+        land: 0,
     },
     Firm {
         name: "Üç Kıyı Kargo",
@@ -70,6 +74,7 @@ pub const FIRMS: [Firm; 8] = [
         frail: 0.8,
         after: 0,
         haul: None,
+        land: 0,
     },
     Firm {
         name: "Kehribar Özel",
@@ -86,6 +91,7 @@ pub const FIRMS: [Firm; 8] = [
         frail: 3.0,
         after: 3,
         haul: None,
+        land: 0,
     },
     Firm {
         name: "Bozkır Nakliyat",
@@ -102,6 +108,7 @@ pub const FIRMS: [Firm; 8] = [
         frail: 0.7,
         after: 6,
         haul: None,
+        land: 0,
     },
     Firm {
         name: "Bağlar Hal",
@@ -117,7 +124,8 @@ pub const FIRMS: [Firm; 8] = [
         heavy: true,
         frail: 1.4,
         after: 0,
-        haul: Some(Haul { lends: [Form::Open, Form::Cold], forms: &[Form::Open, Form::Cold, Form::Tent], from: Place::Farm, to: Place::Depot }),
+        haul: Some(Haul { lends: [Form::Open, Form::Cold], forms: &[Form::Open, Form::Cold, Form::Tent], from: Place::Farm, to: Place::Depot, vines: false }),
+        land: 0,
     },
     Firm {
         name: "Taşkıran Malzeme",
@@ -133,7 +141,8 @@ pub const FIRMS: [Firm; 8] = [
         heavy: true,
         frail: 0.5,
         after: 2,
-        haul: Some(Haul { lends: [Form::Tip; 2], forms: &[Form::Tip], from: Place::Depot, to: Place::Depot }),
+        haul: Some(Haul { lends: [Form::Tip; 2], forms: &[Form::Tip], from: Place::Depot, to: Place::Depot, vines: false }),
+        land: 0,
     },
     Firm {
         name: "Eşik Taşımacılık",
@@ -149,7 +158,8 @@ pub const FIRMS: [Firm; 8] = [
         heavy: false,
         frail: 2.2,
         after: 4,
-        haul: Some(Haul { lends: [Form::Box, Form::Tent], forms: &[Form::Box, Form::Tent], from: Place::Home, to: Place::Home }),
+        haul: Some(Haul { lends: [Form::Box, Form::Tent], forms: &[Form::Box, Form::Tent], from: Place::Home, to: Place::Home, vines: false }),
+        land: 0,
     },
     Firm {
         name: "Uzunyol Lojistik",
@@ -166,6 +176,75 @@ pub const FIRMS: [Firm; 8] = [
         frail: 0.8,
         after: 0,
         haul: None,
+        land: 0,
+    },
+    Firm {
+        name: "Başak Tahıl",
+        line: ["Harman Ovası, tarladan değirmene", "The eastern plain, from field to mill"],
+        color: [206, 158, 44, 255],
+        ink: [52, 36, 18, 255],
+        fleet: &[cars::HEAVY],
+        drops: 1,
+        reach: [900.0, 6000.0],
+        base: 300,
+        rate: 0.2,
+        haste: 9.0,
+        heavy: true,
+        frail: 0.4,
+        after: 0,
+        haul: Some(Haul { lends: [Form::Tip; 2], forms: &[Form::Tip], from: Place::Farm, to: Place::Depot, vines: false }),
+        land: lands::EAST,
+    },
+    Firm {
+        name: "Doruk Orman",
+        line: ["Kuzey dağları, ormandan hızara", "The northern hills, from wood to sawmill"],
+        color: [52, 70, 50, 255],
+        ink: [236, 214, 170, 255],
+        fleet: &[cars::LIGHT, cars::HEAVY],
+        drops: 1,
+        reach: [900.0, 6000.0],
+        base: 380,
+        rate: 0.24,
+        haste: 7.5,
+        heavy: true,
+        frail: 0.5,
+        after: 0,
+        haul: Some(Haul { lends: [Form::Open; 2], forms: &[Form::Open], from: Place::Wood, to: Place::Depot, vines: false }),
+        land: lands::NORTH,
+    },
+    Firm {
+        name: "Mirasol Balık",
+        line: ["Güney adaları, buz erimeden", "The southern isles, before the ice melts"],
+        color: [34, 118, 148, 255],
+        ink: [244, 248, 250, 255],
+        fleet: &[cars::LIGHT, cars::HEAVY],
+        drops: 1,
+        reach: [700.0, 5000.0],
+        base: 340,
+        rate: 0.24,
+        haste: 10.0,
+        heavy: true,
+        frail: 0.8,
+        after: 0,
+        haul: Some(Haul { lends: [Form::Cold; 2], forms: &[Form::Cold], from: Place::Quay, to: Place::Shop, vines: false }),
+        land: lands::SOUTH,
+    },
+    Firm {
+        name: "Asma Bağcılık",
+        line: ["Batı bağları, üzüm ezilmeden", "The western vineyards, without a crushed grape"],
+        color: [104, 38, 72, 255],
+        ink: [244, 226, 206, 255],
+        fleet: &[cars::LIGHT, cars::HEAVY],
+        drops: 1,
+        reach: [900.0, 6000.0],
+        base: 360,
+        rate: 0.22,
+        haste: 7.0,
+        heavy: true,
+        frail: 2.0,
+        after: 0,
+        haul: Some(Haul { lends: [Form::Open; 2], forms: &[Form::Open, Form::Tent], from: Place::Farm, to: Place::Depot, vines: true }),
+        land: lands::WEST,
     },
 ];
 
@@ -223,8 +302,8 @@ pub fn marked(kind: usize, seed: u32) -> Option<(u8, [f32; 4])> {
     (h >> 8 & 15 < 9).then(|| (k as u8 + 1, body_paint(k)))
 }
 /// The same for light lorries, whose body says what they carry.
-pub fn marked_lorry(form: Form, seed: u32) -> Option<(u8, [f32; 4])> {
-    let list: Vec<usize> = (0..FIRMS.len()).filter(|k| at(*k).haul.as_ref().is_some_and(|h| h.forms.contains(&form))).collect();
+pub fn marked_lorry(form: Form, seed: u32, land: u8) -> Option<(u8, [f32; 4])> {
+    let list: Vec<usize> = (0..FIRMS.len()).filter(|k| at(*k).land == 0 || at(*k).land == land).filter(|k| at(*k).haul.as_ref().is_some_and(|h| h.forms.contains(&form))).collect();
     let h = hash(seed ^ 0x77e2);
     let k = list.get(h as usize % list.len().max(1)).copied()?;
     (h >> 8 & 15 < 7).then(|| (k as u8 + 1, body_paint(k)))
@@ -305,6 +384,9 @@ impl Game {
         if self.job.is_some() {
             return ["Elindeki işi bitir, sonra konuşalım.", "Finish the job you have, then we'll talk."];
         }
+        if f.land > 0 && self.world.land_at(self.me.pos.xz()) != f.land {
+            return ["Biz yalnız kendi bölgemizde çalışıyoruz. Buraya gelince ara.", "We only work in our own region. Call us when you're here."];
+        }
         if firm == LONG && !self.done.contains(LICENCE) {
             return ["Ağır vasıta belgen yok. Önce Kılavuz Sürüş Kursu'nu bitir.", "You have no heavy goods licence. Take the Kılavuz driving course first."];
         }
@@ -337,9 +419,12 @@ impl Game {
         ["Tamam, seni depoda bekliyoruz.", "Good, we'll be waiting at the depot."]
     }
     /// Firm that would hire for the vehicle being driven.
-    pub fn firm_for(kind: usize, form: Form) -> Option<usize> {
+    pub fn firm_for(kind: usize, form: Form, land: u8) -> Option<usize> {
         match kind {
-            cars::LIGHT | cars::HEAVY => FIRMS.iter().position(|f| f.haul.as_ref().is_some_and(|h| h.lends.contains(&form))),
+            cars::LIGHT | cars::HEAVY => {
+                let hires = |own: u8| FIRMS.iter().position(|f| f.land == own && f.haul.as_ref().is_some_and(|h| h.lends.contains(&form)));
+                hires(land).or_else(|| hires(0))
+            }
             cars::VAN | cars::PICKUP => Some(1),
             cars::TRUCK => Some(3),
             cars::RIG => Some(LONG),
@@ -356,11 +441,13 @@ impl Game {
     fn address(&mut self, near: f32, far: f32, to: Place) -> Option<(V2, String)> {
         let here = self.me.pos.xz();
         let depot = to == Place::Depot;
+        let land = self.world.land_at(here);
         for _ in 0..400 {
             let a = self.rng.range(0.0, TAU);
             let (i, j) = World::cell_of(here + v2(a.cos(), a.sin()) * self.rng.range(near, far));
             let zone = self.world.zone.at(ci(i, j));
-            if !zone.paved() || depot && !matches!(zone, Zone::Industry | Zone::Port) {
+            // Nobody is sent across the water for a single round.
+            if self.world.land_of((i, j)) != land || !zone.paved() || depot && !matches!(zone, Zone::Industry | Zone::Port) {
                 continue;
             }
             let list: Vec<Building> = city::buildings(&self.world, (i, j))
@@ -368,6 +455,7 @@ impl Game {
                 .filter(|b| match to {
                     Place::Depot => b.usage == Use::Hall,
                     Place::Home => b.usage == Use::Home,
+                    Place::Shop => matches!(b.usage, Use::Market | Use::Cafe | Use::Grill),
                     _ => matches!(b.usage, Use::Home | Use::Office) || b.usage.is_shop(),
                 })
                 .collect();
@@ -604,8 +692,7 @@ mod tests {
     fn every_firm_has_a_depot_near_a_city() {
         let w = World::generate();
         for k in 0..4 {
-            let n = (0..crate::world::N as i32)
-                .flat_map(|j| (0..crate::world::N as i32).map(move |i| (i, j)))
+            let n = crate::world::cells()
                 .filter(|c| matches!(w.zone.at(ci(c.0, c.1)), Zone::Industry | Zone::Port))
                 .flat_map(|c| city::buildings(&w, c))
                 .filter(|b| b.usage == Use::Hall && owner(b.id) == k)

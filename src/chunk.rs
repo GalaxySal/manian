@@ -2,6 +2,7 @@
 use crate::city::{self, Building, Use};
 use crate::farm::Farm;
 use crate::ffi::Instance;
+use crate::lands;
 use crate::math::*;
 use crate::mesh::*;
 use crate::props;
@@ -53,7 +54,7 @@ struct Maker<'a> {
 
 pub fn origin(k: Key) -> V3 {
     let s = SPAN.at(k.0 as usize) as f32 * CELL;
-    v3(k.1 as f32 * s - HALF, 0.0, k.2 as f32 * s - HALF)
+    v3(k.1 as f32 * s - ORIGIN, 0.0, k.2 as f32 * s - ORIGIN)
 }
 
 pub fn build(w: &World, key: Key) -> Data {
@@ -63,7 +64,7 @@ pub fn build(w: &World, key: Key) -> Data {
     let span = SPAN.at(level as usize);
     let (i0, j0) = (key.1 * span, key.2 * span);
     m.terrain(i0, j0, span, GRID.at(level as usize));
-    if i0 < -1 || j0 < -1 || i0 >= N as i32 || j0 >= N as i32 {
+    if i0 < LO || j0 < LO || i0 >= HI || j0 >= HI {
         return m.d;
     }
     for j in j0..j0 + span {
@@ -128,13 +129,15 @@ impl Maker<'_> {
         for y in -1..=n + 1 {
             for x in -1..=n + 1 {
                 let p = v2(self.o.x + x as f32 * step, self.o.z + y as f32 * step);
-                grid.push(w.height(p));
+                grid.push(w.bed(p));
             }
         }
         let g = |x: i32, y: i32| grid.at(((y + 1) * (n + 3) + x + 1) as usize);
         let any_built = (-1..=span).any(|b| (-1..=span).any(|a| w.zone.at(ci(i0 + a, j0 + b)) != Zone::Wild));
         let all_paved = level < 2 && (-1..=span).all(|b| (-1..=span).all(|a| w.zone.at(ci(i0 + a, j0 + b)).paved()));
         let sea = grid.iter().any(|h| *h < 0.4);
+        // Bridges and tunnels: where the ground gives way to the road, and where it goes on above it.
+        let mut dug = vec![0u8; ((n + 1) * (n + 1)) as usize];
         if !all_paved {
             for y in 0..=n {
                 for x in 0..=n {
@@ -143,17 +146,37 @@ impl Maker<'_> {
                     let nrm = v3(g(x - 1, y) - g(x + 1, y), 2.0 * step, g(x, y - 1) - g(x, y + 1)).norm();
                     let steep = 1.0 - nrm.y;
                     let rock = (smooth(0.12, 0.34, steep) + smooth(480.0, 700.0, h) * 0.6).min(1.0);
-                    let sand = smooth(3.4, 2.2, h);
+                    let [dry, snow] = w.climate(p, h);
+                    let snow = snow * (1.0 - rock * 0.8);
+                    // Sand with the first number full is snow.
+                    let sand = smooth(3.4, 2.2, h).max(snow);
                     let farm = farmland(w, p);
                     let field = if rock < 0.2 && h > 6.0 { farm } else { 0.0 };
                     if any_built && w.block_at(p).is_some() {
                         h -= [0.7, 0.7, 6.0, 9.0].at(level as usize);
+                    } else if let Some((road, s)) = w
+                        .spans
+                        .near(World::cell_of(p))
+                        .filter(|_| level < 3)
+                        .map(|s| (s.at(p), s))
+                        .filter(|((far, ..), s)| *far < s.half + 2.6)
+                        .min_by(|a, b| a.0.0.total_cmp(&b.0.0))
+                        .map(|((_, y, _), s)| (y, s))
+                    {
+                        let here = (y * (n + 1) + x) as usize;
+                        if s.deep() || s.bore && h > road + crate::bridge::COVER {
+                            put(&mut dug, here, 2);
+                            h = h.max(road + crate::bridge::COVER);
+                        } else {
+                            put(&mut dug, here, 1);
+                            h = h.min(road - 0.7);
+                        }
                     } else if let Some(e) = edges.iter().find(|e| e.nearest(p).0 < HALF_W.at(e.class as usize) + 1.6) {
                         h -= if level < 2 { 0.5 } else { 1.2 } * f32::from(e.class.min(1));
                     } else if w.zone.at(ci(World::cell_of(p).0, World::cell_of(p).1)) == Zone::Airfield {
                         h -= 0.05;
                     }
-                    let col = rgb(0.0, rock, sand, field);
+                    let col = rgb(if snow > 0.0 { snow } else { dry * (1.0 - sand) }, rock, sand, field);
                     self.d.terrain.vert(v3(x as f32 * step, h, y as f32 * step), nrm, [p.x * 0.5, p.y * 0.5], col, 1.0);
                 }
             }
@@ -161,12 +184,12 @@ impl Maker<'_> {
             for y in 0..n {
                 for x in 0..n {
                     let (a, b, c, d) = (id(x, y), id(x + 1, y), id(x + 1, y + 1), id(x, y + 1));
-                    if (x + y) % 2 == 0 {
-                        self.d.terrain.tri(0, [a, d, c]);
-                        self.d.terrain.tri(0, [a, c, b]);
-                    } else {
-                        self.d.terrain.tri(0, [a, d, b]);
-                        self.d.terrain.tri(0, [b, d, c]);
+                    for t in if (x + y) % 2 == 0 { [[a, d, c], [a, c, b]] } else { [[a, d, b], [b, d, c]] } {
+                        // The mouth of a tunnel stays open.
+                        let kinds = t.map(|v| dug.at(v as usize));
+                        if !(kinds.contains(&1) && kinds.contains(&2)) {
+                            self.d.terrain.tri(0, t);
+                        }
                     }
                 }
             }
@@ -260,7 +283,7 @@ impl Maker<'_> {
                 let q = inset(corners, [12.0; 4]);
                 let y = w.height(q[0].lerp(q[2], 0.5));
                 let col = list.first().map_or(WHITE, |b| b.color);
-                let roof = if list.first().is_some_and(|b| b.roof != city::Roof::Flat) { rgb(0.62, 0.36, 0.25, 0.1) } else { rgb(0.62, 0.6, 0.57, 0.1) };
+                let roof = if list.first().is_some_and(|b| b.roof != city::Roof::Flat) { city::far_roof(w.owner.at(ci(c.0, c.1))) } else { rgb(0.62, 0.6, 0.57, 0.1) };
                 let p = [q[1], q[0], q[3], q[2]].map(|a| a.at(y) - self.o);
                 for (a, b) in [(p[0], p[1]), (p[1], p[2]), (p[2], p[3]), (p[3], p[0])] {
                     let l = (b - a).len() / 6.2;
@@ -447,12 +470,26 @@ impl Maker<'_> {
                     _ if halt.is_some_and(|s| s.0 == n) => {
                         self.prop(props::STOP, p.at(h), yaw + PI * 0.5, 1.0, UP);
                         self.d.stops.push((p.at(h), yaw));
+                        if self.w.coaches.iter().any(|c| (*c - p).len() < 1.0) {
+                            let q = p + t * crate::ferry::ASIDE;
+                            crate::ferry::machine(&mut self.d.fixed, Xf::yaw(yaw - PI * 0.5, q.at(h) - self.o));
+                            self.d.posts.push((q.at(h), 0.36));
+                        }
                     }
                     0 => {
                         self.prop(props::LAMP, p.at(h), yaw + PI * 0.5, 1.0, UP);
                         self.d.lamps.push((p - t.perp() * 1.6).at(h + 6.8));
                     }
-                    2 if green => self.tree(if class == AVENUE && self.w.owner.at(ci(c.0, c.1)) == 1 && self.w.height(p) < 6.0 { props::PALM } else { props::PLANE }, p, rng),
+                    2 if green => {
+                        let kind = match self.w.owner.at(ci(c.0, c.1)) {
+                            1 if class == AVENUE && self.w.height(p) < 6.0 => props::PALM,
+                            5 => props::FIR,
+                            6 => props::PALM,
+                            7 if n % 8 == 2 => props::CYPRESS,
+                            _ => props::PLANE,
+                        };
+                        self.tree(kind, p, rng);
+                    }
                     1 if rng.chance(0.25) => self.prop(props::BIN, p.at(h), yaw - PI * 0.5, 1.0, UP),
                     3 if rng.chance(0.2) => self.prop(props::BENCH, p.at(h), yaw - PI * 0.5, 1.0, UP),
                     _ => {}
@@ -516,6 +553,19 @@ impl Maker<'_> {
         let w = self.w;
         let level = self.level();
         let Some(e) = w.edge(ni(i, j), d) else { return };
+        if let Some(s) = w.spans.of((i, j), ni(i, j), d) {
+            if level < 3 || e.class == HIGHWAY {
+                let work = crate::bridge::emit(w, s, ni(i, j), self.o, level, self.lift);
+                self.d.fixed.append(&work.mesh, Xf::ID, None);
+                self.d.caster.append(&work.mesh, Xf::ID, None);
+                self.d.caster.append(&work.shade, Xf::ID, None);
+                if level < 2 {
+                    self.d.solids.extend(work.solids);
+                    self.d.lamps.extend(work.lamps);
+                }
+            }
+            return;
+        }
         let other = [(i, j - 1), (i - 1, j)].get(d).copied();
         let both = other.is_some_and(|o| w.zone.at(ci(i, j)).paved() && w.zone.at(ci(o.0, o.1)).paved());
         if both || (level == 3 && e.class != HIGHWAY) {
@@ -671,18 +721,21 @@ impl Maker<'_> {
         let w = self.w;
         let level = self.level();
         let mut rng = Rng::new(hash2(i, j, SEED + 1000));
-        let c = v2((i as f32 + 0.5) * CELL - HALF, (j as f32 + 0.5) * CELL - HALF);
+        let c = v2((i as f32 + 0.5) * CELL - ORIGIN, (j as f32 + 0.5) * CELL - ORIGIN);
         let h = w.height(c);
         if h < -8.0 {
             return;
         }
-        let (wood, field) = if kept { (0.0, 0.0) } else { (forest(c), farmland(w, c)) };
+        let (wood, field) = if kept { (0.0, 0.0) } else { (forest(w, c), farmland(w, c)) };
         let site = if kept { w.places.iter().map(|p| ni(p.node.0, p.node.1)).map(|n| w.node(n) + w.away(n) * 34.0).find(|q| (*q - c).len() < 5.0 * CELL) } else { None };
         let edges = w.edges_near(c);
         let count = if field > 0.5 || kept { 0 } else { (wood * 15.0 + rng.f() * 2.0) as usize };
         let place = |rng: &mut Rng| c + v2(rng.f() - 0.5, rng.f() - 0.5) * CELL;
         let farms: Vec<_> = w.farms.iter().filter(|f| (f.mid - c).len() < 200.0).collect();
-        let clear = |p: V2, r: f32| !farms.iter().any(|f| f.owns(p, r)) && !edges.iter().any(|e| e.nearest(p).0 < HALF_W.at(e.class as usize) + r) && w.block_at(p).is_none();
+        let quay = w.piers.iter().find(|q| q.near(c, CELL));
+        let clear = |p: V2, r: f32| {
+            !quay.is_some_and(|q| q.near(p, r)) && !farms.iter().any(|f| f.owns(p, r)) && !edges.iter().any(|e| e.nearest(p).0 < HALF_W.at(e.class as usize) + r) && w.block_at(p).is_none()
+        };
         for k in 0..count {
             let p = place(&mut rng);
             let y = w.height(p);
@@ -691,8 +744,13 @@ impl Maker<'_> {
             if (level == 2 && k % 3 != 0) || y < 3.2 || up < 0.78 || y > 640.0 || !clear(p, 2.6) {
                 continue;
             }
-            let kind = if y > 300.0 {
+            let land = w.land_of((i, j));
+            let kind = if y > 300.0 || land == lands::NORTH && roll < 0.75 {
                 props::FIR
+            } else if land == lands::SOUTH && y < 60.0 && roll < 0.3 {
+                props::PALM
+            } else if land == lands::WEST && roll < 0.6 {
+                if roll < 0.35 { props::CYPRESS } else { props::OLIVE }
             } else if y < 45.0 {
                 if roll < 0.55 {
                     props::PINE
@@ -714,7 +772,15 @@ impl Maker<'_> {
         }
         if field > 0.5 && h > 5.0 {
             let s = hash2(i / 3, j / 3, 77);
-            if s.is_multiple_of(3) {
+            if s.is_multiple_of(3) && w.land_of((i, j)) == lands::WEST {
+                // Rows of vines.
+                for k in 0..if level < 2 { 112 } else { 0 } {
+                    let p = c + v2((k % 7) as f32 / 7.0 - 0.45, (k / 7) as f32 / 16.0 - 0.47) * CELL;
+                    if clear(p, 3.0) && farmland(w, p) > 0.5 {
+                        self.prop(props::BUSH, p.at(w.height(p) - 0.2), rng.f() * TAU, rng.range(0.55, 0.75), v3(0.9, 1.0, 0.7));
+                    }
+                }
+            } else if s.is_multiple_of(3) && w.land_of((i, j)) != lands::EAST {
                 let n = if level < 2 { 7 } else { 4 };
                 for a in 0..n {
                     for b in 0..n {
@@ -884,18 +950,25 @@ impl Maker<'_> {
     }
 }
 
-pub fn forest(p: V2) -> f32 {
-    smooth(0.46, 0.66, fbm(p.x * 0.0016, p.y * 0.0016, SEED + 20, 3, 0))
+pub fn forest(w: &World, p: V2) -> f32 {
+    let more = match w.land_at(p) {
+        lands::EAST => -0.12,
+        lands::NORTH => 0.13,
+        lands::WEST => -0.03,
+        _ => 0.0,
+    };
+    smooth(0.46, 0.66, more + fbm(p.x * 0.0016, p.y * 0.0016, SEED + 20, 3, 0))
 }
 pub fn farmland(w: &World, p: V2) -> f32 {
     if w.farms.iter().any(|f| (f.mid - p).len2() < 14400.0 && f.tilled(p)) {
         return 1.0;
     }
     let (i, j) = World::cell_of(p);
-    let near = (-3..=3).step_by(3).any(|b| (-3..=3).step_by(3).any(|a| w.owner.at(ci(i + a * 3, j + b * 3)) >= 10));
+    let plain = w.land_at(p) == lands::EAST;
+    let near = plain || (-3..=3).step_by(3).any(|b| (-3..=3).step_by(3).any(|a| w.owner.at(ci(i + a * 3, j + b * 3)) >= 10));
     let plot = v2((p.x / 88.0 + noise(p.y * 0.004, 3.0, 9, 0) * 2.0).floor(), (p.y / 66.0 + noise(p.x * 0.004, 7.0, 9, 0) * 2.0).floor());
     let on = unit(hash2(plot.x as i32, plot.y as i32, SEED + 30));
-    f32::from(near && on < 0.55 && forest(p) < 0.35 && w.wild.at(ni(i, j)) < 0.75)
+    f32::from(near && on < if plain { 0.72 } else { 0.55 } && forest(w, p) < 0.35 && w.wild.at(ni(i, j)) < 0.75)
 }
 
 /// Whether `p` lies in a convex footprint grown by `r`.
@@ -1032,7 +1105,7 @@ impl Streamer {
         let mut wanted: Vec<(f32, Key)> = Vec::new();
         let mut draw: Vec<(f32, Key)> = Vec::new();
         let s = SPAN[3] as f32 * CELL;
-        let (cx, cz) = (((eye.x + HALF) / s).floor() as i32, ((eye.z + HALF) / s).floor() as i32);
+        let (cx, cz) = (((eye.x + ORIGIN) / s).floor() as i32, ((eye.z + ORIGIN) / s).floor() as i32);
         let reach = (6.0 * self.draw_scale).ceil() as i32;
         for z in cz - reach..=cz + reach {
             for x in cx - reach..=cx + reach {

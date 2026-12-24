@@ -118,6 +118,8 @@ float4 mode=pc[8]; float3 glow=float3(0.0,0.0,0.0);
   float macro=TEX(tex5,v_uv*0.0023).r*0.7+TEX(tex5,v_uv*0.019).r*0.3;
   float4 w=v_col; w.g=saturate((w.g-0.5+(r.a-g.a)*0.5)*3.0+0.5); w.b=saturate((w.b-0.5)*2.5+0.5);
   float3 grass=lerp(g.rgb,g2.rgb,0.45)*lerp(float3(1.15,1.0,0.62),float3(0.72,0.98,0.7),macro)*1.15;
+  grass*=lerp(float3(1.0,1.0,1.0),float3(1.55,1.02,0.62),w.r);
+  s.rgb=lerp(s.rgb,float3(0.9,0.93,0.98),saturate(w.r*2.0-0.9)*w.b);
   float4 base=float4(lerp(grass,f.rgb,w.a),g.a);
   base=lerp(base,r,w.g); base=lerp(base,s,w.b);
   float3 alb=base.rgb*(0.75+0.5*macro); float h=base.a; float gloss=0.12;

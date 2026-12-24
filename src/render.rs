@@ -311,7 +311,7 @@ impl Renderer {
         };
         let textures = tex::generate_all()
             .into_iter()
-            .chain([0, 1].map(|k| tex::finish(crate::cargo::boards(k), false)))
+            .chain([0, 1, 2].map(|k| tex::finish(crate::cargo::boards(k), false)))
             .map(|(d, mips)| ffi::texture(tex::SIZE as u32, tex::SIZE as u32, 4, mips, Some(&d)))
             .collect();
         let v = |x: f32, y: f32| Vertex { pos: [x, y, 0.0], uv: [x * 0.5 + 0.5, 0.5 - y * 0.5], ..Default::default() };

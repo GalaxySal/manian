@@ -29,8 +29,12 @@ pub enum Goods {
     Bricks,
     Boxes,
     Gravel,
+    Grain,
+    Logs,
+    Fish,
+    Grapes,
 }
-const GOODS: [Goods; 6] = [Goods::Crates, Goods::Churns, Goods::Sacks, Goods::Bricks, Goods::Boxes, Goods::Gravel];
+const GOODS: [Goods; 10] = [Goods::Crates, Goods::Churns, Goods::Sacks, Goods::Bricks, Goods::Boxes, Goods::Gravel, Goods::Grain, Goods::Logs, Goods::Fish, Goods::Grapes];
 /// How far a tipper leans, in radians.
 pub const TILT: f32 = 0.86;
 /// Sideways and lengthways pull, in m/s², that loose goods withstand.
@@ -75,6 +79,21 @@ pub fn title(kind: usize, form: Form) -> String {
     if form == Form::None { name.into() } else { format!("{name} · {}", crate::ui::tr(t, e)) }
 }
 impl Goods {
+    /// The colour of a heap of it.
+    fn dust(self) -> [u8; 4] {
+        if self == Self::Grain { [255, 206, 104, 12] } else { [178, 170, 156, 16] }
+    }
+    /// Poured by a belt and tipped out, not carried.
+    pub fn loose(self) -> bool {
+        matches!(self, Self::Gravel | Self::Grain)
+    }
+    /// How far it takes a load on ice to spoil, in seconds, and how badly other goods take a rough road.
+    pub fn keeps(self) -> f32 {
+        if self == Self::Fish { 1500.0 } else { f32::MAX }
+    }
+    pub fn tender(self) -> f32 {
+        if self == Self::Grapes { 0.0022 } else { 0.0 }
+    }
     /// Kilograms of one piece; gravel is counted in twelfths of a full tub.
     pub fn weight(self) -> f32 {
         match self {
@@ -85,6 +104,10 @@ impl Goods {
             Self::Bricks => 420.0,
             Self::Boxes => 45.0,
             Self::Gravel => 330.0,
+            Self::Grain => 240.0,
+            Self::Logs => 58.0,
+            Self::Fish => 28.0,
+            Self::Grapes => 24.0,
         }
     }
     /// Width, height and length one piece takes, and how many lie on top of each other.
@@ -95,7 +118,10 @@ impl Goods {
             Self::Sacks => (v3(0.88, 0.2, 0.52), 4),
             Self::Bricks => (v3(1.0, 0.8, 0.86), 1),
             Self::Boxes => (v3(0.86, 0.78, 0.8), 2),
-            Self::None | Self::Gravel => (v3(1.0, 1.0, 1.0), 1),
+            Self::Logs => (v3(0.92, 0.23, 0.26), 3),
+            Self::Fish => (v3(0.62, 0.24, 0.44), 5),
+            Self::Grapes => (v3(0.6, 0.29, 0.42), 3),
+            Self::None | Self::Gravel | Self::Grain => (v3(1.0, 1.0, 1.0), 1),
         }
     }
     /// What fits a body, for whoever drives past.
@@ -170,7 +196,7 @@ fn slots(form: Form, goods: Goods) -> Vec<V3> {
         .collect()
 }
 pub fn capacity(form: Form, goods: Goods) -> u8 {
-    if goods == Goods::Gravel { 12 } else { slots(form, goods).len().min(48) as u8 }
+    if goods.loose() { 12 } else { slots(form, goods).len().min(48) as u8 }
 }
 
 impl Bed {
@@ -226,7 +252,7 @@ impl Bed {
     }
     /// Moves goods nobody has tied down; `along` and `side` are the pull on the body in m/s².
     pub fn sway(&mut self, along: f32, side: f32, speed: f32, h: f32) {
-        if self.tied || self.count == 0 || self.goods == Goods::Gravel {
+        if self.tied || self.count == 0 || self.goods.loose() {
             return;
         }
         // They stay behind when the body speeds up, and run on when it brakes.
@@ -705,7 +731,11 @@ fn crate_of(m: &mut Mesh, at: V3, seed: u32, top: bool) {
         }
     }
     slab(m, tex::WOOD, at + v3(-x, 0.0, -z), at + v3(x, 0.014, z), wood);
-    let (col, r, tall) = [([178, 38, 26, 150], 0.042, 0.9f32), ([64, 116, 40, 120], 0.04, 1.25), ([70, 34, 66, 190], 0.04, 1.4), ([214, 128, 34, 90], 0.045, 1.0)].at(hash(seed) as usize % 4);
+    let (col, r, tall) = [([178, 38, 26, 150], 0.042, 0.9f32), ([64, 116, 40, 120], 0.04, 1.25), ([70, 34, 66, 190], 0.04, 1.4), ([214, 128, 34, 90], 0.045, 1.0)].at(if seed == GRAPES {
+        2
+    } else {
+        hash(seed) as usize % 4
+    });
     if !top {
         slab(m, tex::FLAT, at + v3(-x + 0.01, 0.014, -z + 0.01), at + v3(x - 0.01, y - 0.07, z - 0.01), crate::mesh::shade(col, 0.7));
         return;
@@ -820,7 +850,7 @@ fn belonging(m: &mut Mesh, at: V3, k: u32) {
     }
 }
 /// A heap filling a tub, or a cone on the ground with `tub` unset; `k` runs from nought to one.
-fn gravel(m: &mut Mesh, half: V2, tall: f32, k: f32, tub: bool) {
+fn gravel(m: &mut Mesh, half: V2, tall: f32, k: f32, tub: bool, col: [u8; 4]) {
     let n = 14;
     let p = |i: i32, j: i32| {
         let (a, b) = (i as f32 / n as f32 * 2.0 - 1.0, j as f32 / n as f32 * 2.0 - 1.0);
@@ -831,10 +861,44 @@ fn gravel(m: &mut Mesh, half: V2, tall: f32, k: f32, tub: bool) {
     for i in 0..n {
         for j in 0..n {
             let q = [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)];
-            m.quad(tex::ROCK, q, q.map(|v| [v.x * 1.4, v.z * 1.4]), [178, 170, 156, 16]);
+            m.quad(tex::ROCK, q, q.map(|v| [v.x * 1.4, v.z * 1.4]), col);
         }
     }
 }
+/// A length of trunk across the bed, bark around and fresh wood at the ends.
+fn log(m: &mut Mesh, at: V3, k: u32) {
+    let r = 0.1 + unit(hash(k ^ 0x106)) * 0.016;
+    let c = at + UP * (r + 0.002);
+    let bark = crate::mesh::shade([112, 84, 62, 10], 0.8 + unit(hash(k)) * 0.35);
+    m.tube(tex::BARK, &[(c - v3(0.44, 0.0, 0.0), r), (c, r * 0.97), (c + v3(0.44, 0.0, 0.0), r * 0.94)], 12, bark, false);
+    for x in [-1.0f32, 1.0] {
+        let e = c + v3(0.44 * x, 0.0, 0.0);
+        m.tube(tex::WOOD, &[(e, r * 0.95), (e + v3(0.004 * x, 0.0, 0.0), r * 0.9)], 12, [214, 172, 116, 20], true);
+        m.tube(tex::WOOD, &[(e + v3(0.004 * x, 0.0, 0.0), r * 0.4), (e + v3(0.006 * x, 0.0, 0.0), r * 0.36)], 12, [168, 120, 74, 20], true);
+    }
+}
+/// A foam box of fish on ice.
+fn icebox(m: &mut Mesh, at: V3, seed: u32, top: bool) {
+    let (x, z, foam) = (0.29, 0.2, [236, 238, 238, 30]);
+    slab(m, tex::FLAT, at + v3(-x, 0.0, -z), at + v3(x, 0.02, z), foam);
+    for s in [-1.0f32, 1.0] {
+        slab(m, tex::FLAT, at + v3(s * x - 0.014, 0.0, -z), at + v3(s * x + 0.014, 0.22, z), foam);
+        slab(m, tex::FLAT, at + v3(-x, 0.0, s * z - 0.014), at + v3(x, 0.22, s * z + 0.014), foam);
+    }
+    slab(m, tex::PLASTER, at + v3(-x + 0.01, 0.02, -z + 0.01), at + v3(x - 0.01, 0.16, z - 0.01), [222, 234, 240, 190]);
+    if !top {
+        return;
+    }
+    for k in 0..5 {
+        let h = hash(seed ^ (k * 53 + 11));
+        let col = [[128, 146, 160, 220], [172, 180, 184, 220], [190, 112, 96, 200]].at(h as usize % 3);
+        let c = at + v3((unit(h) - 0.5) * 0.04, 0.175, (k as f32 - 2.0) * 0.07);
+        let p = [(-0.2, 0.004), (-0.16, 0.02), (-0.06, 0.034), (0.06, 0.03), (0.15, 0.01), (0.17, 0.008), (0.22, 0.03), (0.225, 0.002)];
+        m.tube(tex::FLAT, &p.map(|(a, r)| (c + v3(a, 0.0, 0.0), r)), 8, col, false);
+    }
+}
+/// The seed that fills a crate with grapes.
+const GRAPES: u32 = 0x6EA9E;
 /// One piece of goods standing at `at`.
 fn piece(m: &mut Mesh, goods: Goods, at: V3, k: u32, top: bool) {
     match goods {
@@ -843,15 +907,18 @@ fn piece(m: &mut Mesh, goods: Goods, at: V3, k: u32, top: bool) {
         Goods::Sacks => sack(m, at, k),
         Goods::Bricks => bricks(m, at),
         Goods::Boxes => belonging(m, at, k),
-        Goods::Gravel | Goods::None => {}
+        Goods::Logs => log(m, at, k),
+        Goods::Fish => icebox(m, at, k, top),
+        Goods::Grapes => crate_of(m, at, GRAPES, top),
+        Goods::Gravel | Goods::Grain | Goods::None => {}
     }
 }
 fn load(form: Form, goods: Goods, count: u8, tied: bool) -> Mesh {
     let mut m = Mesh::default();
     let r = room(form);
-    if goods == Goods::Gravel {
+    if goods.loose() {
         let mut g = Mesh::default();
-        gravel(&mut g, v2(r.half - 0.1, (r.b - r.a) * 0.5 - 0.02), r.tall, f32::from(count) / 12.0, true);
+        gravel(&mut g, v2(r.half - 0.1, (r.b - r.a) * 0.5 - 0.02), r.tall, f32::from(count) / 12.0, true, goods.dust());
         m.append(&g, Xf::at(v3(0.0, r.floor, (r.a + r.b) * 0.5)), None);
         return m;
     }
@@ -952,7 +1019,8 @@ pub struct Rack {
     far: Vec<Shared>,
     items: Vec<Vec<Shared>>,
     letters: Vec<Vec<Shared>>,
-    pub heap: Shared,
+    /// Heaps on the ground, of gravel and of grain.
+    pub heap: [Shared; 2],
     pub belt: Shared,
     loads: RefCell<Loads>,
 }
@@ -974,10 +1042,13 @@ impl Rack {
             up(&m)
         });
         let list = |l: &Vec<Piece>| l.iter().map(|p| (up(&p.mesh), p.moves, p.cloth)).collect::<Vec<_>>();
-        let mut heap = Mesh::default();
-        gravel(&mut heap, v2(1.0, 1.0), 0.62, 1.0, false);
+        let heap = [Goods::Gravel, Goods::Grain].map(|g| {
+            let mut heap = Mesh::default();
+            gravel(&mut heap, v2(1.0, 1.0), 0.62, 1.0, false, g.dust());
+            up(&heap)
+        });
         let items = GOODS.map(|g| {
-            (0..if g == Goods::Gravel { 0 } else { 6 })
+            (0..if g.loose() { 0 } else { 6 })
                 .map(|k| {
                     let mut m = Mesh::default();
                     piece(&mut m, g, V3::default(), if g == Goods::Crates { k * 3 } else { k }, true);
@@ -990,7 +1061,7 @@ impl Rack {
             bodies: near.iter().zip(&far).map(|(a, b)| [list(a), list(b)]).collect(),
             items: items.to_vec(),
             letters: FORMS.map(|f| (0..crate::cargo::FIRMS.len()).map(|k| up(&lettering(f, k))).collect()).to_vec(),
-            heap: up(&heap),
+            heap,
             belt: up(&conveyor()),
             loads: RefCell::default(),
         }
@@ -1058,7 +1129,7 @@ mod tests {
         for f in FORMS {
             let r = room(f);
             assert!(r.b - r.a > 3.0 && r.floor > spec(f).wheel * 2.0, "{f:?}");
-            for g in GOODS.into_iter().filter(|g| *g != Goods::Gravel) {
+            for g in GOODS.into_iter().filter(|g| !g.loose()) {
                 let (size, _) = g.size();
                 let all = slots(f, g);
                 assert!(all.len() >= 4, "{f:?} {g:?} {}", all.len());

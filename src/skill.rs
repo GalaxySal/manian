@@ -473,9 +473,9 @@ impl Game {
             "park" => {
                 let me = self.me.pos.xz();
                 let w = &self.world;
-                let all = (0..crate::world::N as i32 - 1).flat_map(|j| (0..crate::world::N as i32 - 1).map(move |i| (i, j)));
-                let best =
-                    all.filter(|c| w.zone.at(crate::world::ci(c.0, c.1)) == crate::world::Zone::Park).min_by(|a, b| (self.spot(a.0, a.1) - me).len().total_cmp(&(self.spot(b.0, b.1) - me).len()));
+                let best = crate::world::cells()
+                    .filter(|c| w.zone.at(crate::world::ci(c.0, c.1)) == crate::world::Zone::Park)
+                    .min_by(|a, b| (self.spot(a.0, a.1) - me).len().total_cmp(&(self.spot(b.0, b.1) - me).len()));
                 if let Some((i, j)) = best {
                     let p = self.spot(i, j) + v2(4.0, 4.0);
                     (self.me.pos, self.riding, self.room) = (p.at(self.world.ground(p).0), None, None);

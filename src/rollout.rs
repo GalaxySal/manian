@@ -400,8 +400,7 @@ mod tests {
     #[test]
     fn the_crew_never_parks_on_a_crossing() {
         let w = World::generate();
-        let n = crate::world::N as i32;
-        let all: Vec<_> = (0..n * n).filter_map(|i| cabinet(&w, (i % n, i / n))).collect();
+        let all: Vec<_> = crate::world::cells().filter_map(|c| cabinet(&w, c)).collect();
         let vans: Vec<V2> = all.iter().filter_map(|(p, yaw)| van_place(&w, *p, *yaw)).collect();
         assert!(vans.len() * 10 > all.len() * 8, "{} of {}", vans.len(), all.len());
         assert!(vans.iter().all(|p| (*p - w.node(crate::agents::road_node(&w, *p))).len() > 15.0));

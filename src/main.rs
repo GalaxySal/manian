@@ -6,6 +6,7 @@ mod audio;
 mod bikes;
 mod boot;
 mod brew;
+mod bridge;
 mod bus;
 mod cargo;
 mod cars;
@@ -26,6 +27,7 @@ mod drapes;
 mod face;
 mod farm;
 mod fauna;
+mod ferry;
 mod ffi;
 mod fight;
 mod film;
@@ -41,6 +43,7 @@ mod haul;
 mod hud;
 mod icons;
 mod interior;
+mod lands;
 mod league;
 mod lofi;
 mod longhaul;
@@ -78,6 +81,7 @@ mod radio;
 mod reel;
 mod render;
 mod rig;
+mod roadbook;
 mod rollout;
 mod said;
 mod school;
@@ -205,9 +209,12 @@ fn run() -> Result<(), String> {
     input.focus = true;
 
     let loader = std::thread::spawn(|| {
-        let w = Arc::new(world::World::generate());
-        let map = hud::paint_base(&w);
-        (w, map)
+        #[cfg(feature = "probe")]
+        let clock = Instant::now();
+        let w = Arc::new(world::World::opened());
+        #[cfg(feature = "probe")]
+        println!("  country in {:?}", clock.elapsed());
+        w
     });
     let sound = std::thread::spawn(audio::start);
     let begun = Instant::now();
@@ -221,9 +228,17 @@ fn run() -> Result<(), String> {
         ffi::present(true);
     }
     let _ = sound.join();
-    let (world, map) = loader.join().map_err(|_| tr("Dünya kurulamadı.", "World generation failed."))?;
-    let atlas = hud::Atlas::new(&world, &map);
+    #[cfg(feature = "probe")]
+    println!("  loaded in {:?}", begun.elapsed());
+    let world = loader.join().map_err(|_| tr("Dünya kurulamadı.", "World generation failed."))?;
+    // The map is painted on the other cores while this one sets the game up.
+    let country = world.clone();
+    let painter = std::thread::spawn(move || hud::paint_base(&country));
     let game = Game::new(world);
+    let map = painter.join().map_err(|_| tr("Harita çizilemedi.", "The map could not be drawn."))?;
+    let atlas = hud::Atlas::new(&game.world, &map);
+    #[cfg(feature = "probe")]
+    println!("  ready in {:?}", begun.elapsed());
     let plugins = plugin::Plugins::load();
     let app = App {
         r,

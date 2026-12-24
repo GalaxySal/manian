@@ -401,7 +401,7 @@ pub fn route_by(w: &World, from: usize, to: usize, rig: bool) -> Vec<usize> {
             return out;
         }
         steps += 1;
-        if steps > 60000 {
+        if steps > 400_000 {
             break;
         }
         let here = best.get(&n).map_or(f32::MAX, |b| b.0);
@@ -479,7 +479,7 @@ impl Game {
         if matches!(kind, cars::LIGHT | cars::HEAVY) {
             let seen = matches!(role, Role::Traffic | Role::Parked);
             car.bed = if seen { Bed::seen(kind, seed) } else { Bed::new(Form::of(kind, seed)) };
-            if let Some((livery, tint)) = crate::cargo::marked_lorry(car.bed.form, seed).filter(|_| seen) {
+            if let Some((livery, tint)) = crate::cargo::marked_lorry(car.bed.form, seed, self.world.land_at(pos.xz())).filter(|_| seen) {
                 (car.livery, car.tint) = (livery, tint);
             }
         }
@@ -525,8 +525,8 @@ impl Game {
         let (i, j) = World::cell_of(here);
         let own = self.world.owner.at(ci(i, j));
         let (walkers, traffic) = match own {
-            1..=3 => (26, 15),
-            crate::world::TOWN.. => (15, 8),
+            _ if crate::world::is_city(own) => (26, 15),
+            _ if crate::world::is_town(own) => (15, 8),
             10.. => (9, 5),
             _ => (3, 6),
         };
@@ -585,9 +585,9 @@ impl Game {
                 cars::TRACTOR
             } else if class >= COUNTRY && roll < 0.34 {
                 if seed.is_multiple_of(5) { cars::LIGHT } else { cars::HEAVY }
-            } else if (1..=3).contains(&own) && roll < 0.07 {
+            } else if crate::world::is_city(own) && roll < 0.07 {
                 cars::BUS
-            } else if (1..=3).contains(&own) && roll < 0.2 {
+            } else if crate::world::is_city(own) && roll < 0.2 {
                 cars::TAXI
             } else if (0.2..0.255).contains(&roll) {
                 if class >= AVENUE && seed.is_multiple_of(4) { cars::HEAVY } else { cars::LIGHT }
@@ -1218,7 +1218,7 @@ impl Game {
                 let ahead = (self.world.node(b) - self.world.node(a)).dot(me.xz() - p) > 0.0;
                 let (a, b) = if ahead { (a, b) } else { (b, a) };
                 let (i, j) = World::cell_of(p);
-                let city = (1..=3).contains(&self.world.owner.at(ci(i, j)));
+                let city = crate::world::is_city(self.world.owner.at(ci(i, j)));
                 let kind = if city { cars::POLICE } else { cars::GENDARME };
                 let yaw = yaw_of((self.world.node(b) - self.world.node(a)).at(0.0));
                 let seed = self.rng.u32();
@@ -1308,7 +1308,7 @@ impl Game {
                     p.anim.fall = approach(p.anim.fall, 1.0, dt * 2.1);
                     p.vel = p.vel * (1.0 - (dt * 2.4).min(1.0));
                     p.pos += p.vel * dt;
-                    let g = self.world.ground(p.pos.xz()).0;
+                    let g = self.world.ground_by(p.pos).0;
                     p.vel.y = if p.pos.y > g { p.vel.y - 9.8 * dt } else { 0.0 };
                     p.pos.y = p.pos.y.max(g);
                     p.anim.step(V2::default(), dt);
@@ -1470,7 +1470,7 @@ impl Game {
             let mut q = p.pos + p.vel * dt;
             if refresh || speed > 3.0 {
                 q = slide(&self.streamer, q, 0.28, 1.7);
-                p.ground = tread(&self.streamer, q).unwrap_or(f32::MIN).max(self.world.ground(q.xz()).0);
+                p.ground = tread(&self.streamer, q).unwrap_or(f32::MIN).max(self.world.ground_by(q).0);
             }
             q.y = damp(p.pos.y, p.ground, 14.0, dt);
             p.pos = q;

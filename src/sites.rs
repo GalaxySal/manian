@@ -8,6 +8,8 @@ use crate::render::{Object, Scene};
 use crate::tex;
 use crate::world::{CELL, Kind, Place, World, ni};
 
+/// How far beside the road the hut at a quay stands.
+const HUT: f32 = 8.6;
 const TOWER: f32 = 58.0;
 const BLADE: f32 = 26.0;
 const AHEAD: V3 = v3(0.0, 0.0, 1.0);
@@ -93,6 +95,7 @@ pub fn emit(w: &World, p: &Place, o: V3, level: u8) -> Site {
         Kind::Ruins if level < 3 => b.theatre(&mut r),
         Kind::Camp if level < 3 => b.camp(&mut r),
         Kind::Glasshouse if level < 3 => b.glasshouses(&mut r),
+        Kind::Quay => b.quay(ni(p.node.0, p.node.1)),
         Kind::Stadium if level < 3 => {
             for s in [-1.0, 1.0] {
                 for k in 0..4 {
@@ -163,6 +166,32 @@ impl Build<'_> {
         }
         let a = self.flat(-9.0, 14.0);
         self.hut(a, 3.0, 2.2);
+    }
+    /// The pier with its ship alongside, and the hut where the tickets are sold.
+    fn quay(&mut self, n: usize) {
+        let c = self.w.node(n);
+        let Some(p) = self.w.piers.iter().find(|p| p.at(c).is_some()).copied() else { return };
+        let (far, fall, deck) = (p.len, p.fall, p.deck);
+        let base = Xf { t: self.f.t.xz().at(deck) - self.o, ..self.f };
+        let (w, f) = (self.w, self.f);
+        self.s.mesh.append(&crate::ferry::pier(&p, self.far, &|x, z| w.bed(f.point(v3(x, 0.0, z)).xz()) - deck), base, None);
+        self.s.mesh.append(&crate::ferry::ship(self.far), Xf { t: (self.f.t + self.f.z * (far + 3.2)).xz().at(0.0) - self.o, ..self.f }, None);
+        let plan = move |x0: f32, x1: f32, a: f32, b: f32| [v2(x0, a), v2(x1, a), v2(x1, b), v2(x0, b)].map(|p| f.point(v3(p.x, 0.0, p.y)).xz());
+        let hull = plan(-7.0, 7.0, far + 3.4, far + 65.0);
+        for x in [-4.4f32, 4.12] {
+            self.solid(plan(x, x + 0.28, 9.0, far), deck - fall - 0.6, deck + 1.1);
+        }
+        self.solid(hull, -3.0, 9.0);
+        // The ramp down from the bow.
+        let ramp = |x: f32, y: f32, z: f32| base.point(v3(x, y, z));
+        let steel = rgb(0.36, 0.37, 0.38, 0.4);
+        let (lift, end) = (1.6 - deck, 0.04 - fall);
+        face(&mut self.s.mesh, tex::METAL, [ramp(-2.9, end, far - 1.0), ramp(2.9, end, far - 1.0), ramp(2.9, lift, far + 3.5), ramp(-2.9, lift, far + 3.5)], UP, 2.0, steel);
+        for x in [-HUT, HUT] {
+            let p = self.flat(x, 6.0).at(deck + 6.6);
+            self.s.lamps.push(p);
+        }
+        self.hut(self.flat(HUT, 7.0), 2.2, 1.6);
     }
     fn hut(&mut self, c: V2, long: f32, wide: f32) {
         let y = self.w.height(c);

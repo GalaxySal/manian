@@ -1,13 +1,22 @@
-//! Deterministic 512 x 512 cell island: heights, cities, villages, landmarks and the road graph.
+//! The country: heights, cities, villages, landmarks and the road graph, the same every time it is made.
 use crate::farm::{self, Farm};
+use crate::lands::{Spans, Survey, pack, unpack};
 use crate::math::*;
+use crate::roadbook::Roadbook;
 use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
-pub const N: usize = 512;
-pub const M: usize = N + 1;
+/// The first country fills cells 0 to 512. Its numbers never change, for homes and saved games hang on them; later lands lie around it.
+pub const OLD: i32 = 512;
+pub const LO: i32 = -256;
+pub const HI: i32 = 768;
+const WIDE: usize = (HI - LO) as usize;
+/// Nodes along one side.
+pub const M: usize = WIDE + 1;
 pub const CELL: f32 = 58.593_75;
-pub const HALF: f32 = N as f32 * CELL * 0.5;
+/// How far the first node of the first country lies from the middle, and how far the edge of the map does.
+pub const ORIGIN: f32 = OLD as f32 * CELL * 0.5;
+pub const EDGE: f32 = WIDE as f32 * CELL * 0.5;
 pub const SEED: u32 = 0x4d41_4e49;
 
 pub const ALLEY: u8 = 1;
@@ -70,6 +79,8 @@ pub enum Kind {
     Camp,
     Glasshouse,
     Stadium,
+    /// Where the ferry lies.
+    Quay,
 }
 #[derive(Clone, Debug)]
 pub struct Place {
@@ -108,6 +119,15 @@ pub struct World {
     pub road: Vec<[u8; 4]>,
     pub zone: Vec<Zone>,
     pub owner: Vec<u8>,
+    /// Which of the new lands a cell belongs to, none for the first country and the open sea.
+    pub land: Vec<u8>,
+    /// Height of the road at nodes where it leaves the ground.
+    pub decks: HashMap<usize, f32>,
+    pub spans: Spans,
+    /// Stops the coaches between the cities leave from, by city.
+    pub coaches: Vec<V2>,
+    /// The piers the ferries lie at, in the order of the quays.
+    pub piers: Vec<crate::ferry::Pier>,
     pub places: Vec<Place>,
     pub farms: Vec<Farm>,
     /// The headman's office of each settlement, and the feet of the tall flagpoles.
@@ -167,44 +187,91 @@ const TOWNS: [(&str, (i32, i32)); 14] = [
 ];
 /// First owner number of the towns; villages count from ten.
 pub const TOWN: u8 = 40;
+pub const HAMLETS: u8 = 100;
+pub const CITIES: usize = 7;
+/// Whether an owner number stands for a city, and whether it does for a town.
+pub fn is_city(own: u8) -> bool {
+    (1..=CITIES as u8).contains(&own)
+}
+pub fn is_town(own: u8) -> bool {
+    (TOWN..HAMLETS).contains(&own)
+}
+/// Which of the three ways of building it follows: on a harbour, up a hill, round its works.
+pub fn style(own: u8) -> u8 {
+    match own {
+        4 => 3,
+        5 | 7 => 2,
+        6 => 1,
+        _ => own,
+    }
+}
 const STOPS: [&str; 9] =
     ["Çamlık Tesisleri", "Üç Yol Molası", "Köprübaşı Dinlenme", "Yeşil Vadi Tesisleri", "Ayazma Molası", "Son Çay", "Kuzey Yolu Tesisleri", "Gelincik Molası", "Taş Fırın Tesisleri"];
 /// Things to find in the country, by kind.
-const SIGHTS: [(Kind, [&str; 5]); 6] = [
-    (Kind::Wind, ["Rüzgârlı Sırt Santrali", "Kartal Boğazı Santrali", "Akyel Santrali", "Uçurtma Tepesi Santrali", "Yelbiçen Santrali"]),
-    (Kind::Mast, ["Karlık Vericisi", "Bulut Geçidi Vericisi", "Sivri Tepe Vericisi", "Dumanlı Vericisi", "Şahin Vericisi"]),
-    (Kind::Castle, ["Keçi Kalesi", "Gözcü Kalesi", "Kara Burç", "Sarnıçlı Kale", "Yedi Köşe Kalesi"]),
-    (Kind::Ruins, ["Orsa Tiyatrosu", "Eski Pelane", "Mermer Kent", "Sütunlu Ova", "Thalassa Harabeleri"]),
-    (Kind::Camp, ["Çamaltı Kampı", "Gece Mavisi Kampı", "Dere Boyu Kampı", "Yıldızlı Koy Kampı", "Turna Kampı"]),
-    (Kind::Glasshouse, ["Bereket Seraları", "Güneyova Seraları", "Al Yazma Seraları", "Sıcak Toprak Seraları", "Filiz Seraları"]),
+const SIGHTS: [(Kind, &[&str]); 6] = [
+    (Kind::Wind, &["Rüzgârlı Sırt Santrali", "Kartal Boğazı Santrali", "Akyel Santrali", "Uçurtma Tepesi Santrali", "Yelbiçen Santrali"]),
+    (Kind::Mast, &["Karlık Vericisi", "Bulut Geçidi Vericisi", "Sivri Tepe Vericisi", "Dumanlı Vericisi", "Şahin Vericisi"]),
+    (Kind::Castle, &["Keçi Kalesi", "Gözcü Kalesi", "Kara Burç", "Sarnıçlı Kale", "Yedi Köşe Kalesi"]),
+    (Kind::Ruins, &["Orsa Tiyatrosu", "Eski Pelane", "Mermer Kent", "Sütunlu Ova", "Thalassa Harabeleri"]),
+    (Kind::Camp, &["Çamaltı Kampı", "Gece Mavisi Kampı", "Dere Boyu Kampı", "Yıldızlı Koy Kampı", "Turna Kampı"]),
+    (Kind::Glasshouse, &["Bereket Seraları", "Güneyova Seraları", "Al Yazma Seraları", "Sıcak Toprak Seraları", "Filiz Seraları"]),
 ];
 
 pub fn ni(i: i32, j: i32) -> usize {
-    j.clamp(0, N as i32) as usize * M + i.clamp(0, N as i32) as usize
+    (j.clamp(LO, HI) - LO) as usize * M + (i.clamp(LO, HI) - LO) as usize
 }
 pub fn ci(i: i32, j: i32) -> usize {
-    j.clamp(0, N as i32 - 1) as usize * N + i.clamp(0, N as i32 - 1) as usize
+    (j.clamp(LO, HI - 1) - LO) as usize * WIDE + (i.clamp(LO, HI - 1) - LO) as usize
 }
 pub fn node_ij(n: usize) -> (i32, i32) {
-    ((n % M) as i32, (n / M) as i32)
+    ((n % M) as i32 + LO, (n / M) as i32 + LO)
+}
+/// Every cell of the map, row by row.
+pub fn cells() -> impl Iterator<Item = (i32, i32)> {
+    (LO..HI).flat_map(|j| (LO..HI).map(move |i| (i, j)))
 }
 fn base(i: i32, j: i32) -> V2 {
-    v2(i as f32 * CELL - HALF, j as f32 * CELL - HALF)
+    v2(i as f32 * CELL - ORIGIN, j as f32 * CELL - ORIGIN)
+}
+
+/// Marks the questions about places in the road book, which are asked with no road in mind.
+pub const SPOT: usize = 0xffff_ffff;
+pub fn cell_words(c: (i32, i32)) -> [u32; 2] {
+    [c.0 as u32, c.1 as u32]
+}
+pub fn cell_from(w: &[u32]) -> (i32, i32) {
+    (w.at(0) as i32, w.at(1) as i32)
 }
 
 impl World {
+    /// The country as the game opens it, along the roads found last time.
+    pub fn opened() -> Self {
+        let (w, book) = Self::built(true, Roadbook::open());
+        book.close();
+        w
+    }
+    #[cfg(test)]
     pub fn generate() -> Self {
         Self::raised(true)
     }
-    /// The country with or without its football grounds, which must not disturb anything else.
-    pub fn raised(grounds: bool) -> Self {
+    #[cfg(test)]
+    pub fn raised(whole: bool) -> Self {
+        Self::built(whole, Roadbook::default()).0
+    }
+    /// The country with or without its football grounds and the new lands, which must not disturb anything else.
+    pub fn built(whole: bool, book: Roadbook) -> (Self, Roadbook) {
         let mut w = Self {
             h: vec![0.0; M * M],
             off: vec![V2::default(); M * M],
             wild: vec![1.0; M * M],
             road: vec![[0; 4]; M * M],
-            zone: vec![Zone::Wild; N * N],
-            owner: vec![0; N * N],
+            zone: vec![Zone::Wild; WIDE * WIDE],
+            owner: vec![0; WIDE * WIDE],
+            land: vec![0; WIDE * WIDE],
+            decks: HashMap::new(),
+            spans: Spans::default(),
+            coaches: Vec::new(),
+            piers: Vec::new(),
             places: Vec::new(),
             farms: Vec::new(),
             offices: Vec::new(),
@@ -213,21 +280,27 @@ impl World {
             flags: Vec::new(),
             schools: Vec::new(),
         };
+        let mut s = Survey::new(book);
         w.relief();
-        w.cities();
+        w.found();
         w.villages();
-        w.link();
+        w.link(&mut s);
         w.settle(&[]);
         w.roughen();
-        w.farms = farm::lay_out(&w, Kind::Village);
+        w.farms = farm::lay_out(&w, |p| p.kind == Kind::Village);
         // What follows only adds to the country, so homes, farms and saved games keep their places.
-        w.towns();
-        w.sights();
-        w.stops();
-        if grounds {
-            w.grounds();
+        w.towns(&mut s);
+        w.sights(&mut s, false);
+        w.stops(false);
+        if whole {
+            w.grounds(&mut s);
         }
         w.roughen();
+        if whole {
+            w.expand(&mut s);
+            w.quays();
+            w.stations();
+        }
         let offices = crate::town::offices(&w);
         w.offices = offices.iter().map(|(b, name)| (b.id, *name)).collect();
         w.flags = crate::flag::poles(&w, &offices.into_iter().map(|o| o.0).collect::<Vec<_>>());
@@ -239,7 +312,7 @@ impl World {
         let taken: Vec<u32> = w.hubs.iter().map(|h| h.0).chain(w.posts.iter().map(|p| p.0)).chain(w.offices.iter().map(|o| o.0)).collect();
         let clubs = crate::club::clubs(&w, &taken);
         w.hubs.extend(clubs);
-        w
+        (w, s.book)
     }
 
     fn relief(&mut self) {
@@ -250,7 +323,12 @@ impl World {
                 s.spawn(|| {
                     while let Some((j, row)) = work.lock().ok().and_then(|mut l| l.pop()) {
                         for (i, out) in row.iter_mut().enumerate() {
-                            let (x, y) = (i as f32 / N as f32, j as f32 / N as f32);
+                            // Beyond the first country there is nothing yet but the sea.
+                            if !(0..=OLD).contains(&(i as i32 + LO)) || !(0..=OLD).contains(&(j as i32 + LO)) {
+                                *out = -70.8;
+                                continue;
+                            }
+                            let (x, y) = ((i as i32 + LO) as f32 / OLD as f32, (j as i32 + LO) as f32 / OLD as f32);
                             let warp = v2(fbm(x * 5.0, y * 5.0, SEED, 4, 0) - 0.5, fbm(x * 5.0, y * 5.0, SEED + 1, 4, 0) - 0.5) * 0.24;
                             let (wx, wy) = (x + warp.x, y + warp.y);
                             let d = v2((wx - 0.5) * 2.05, (wy - 0.5) * 2.25).len();
@@ -268,11 +346,20 @@ impl World {
         });
     }
 
-    fn roads(&self) -> Vec<bool> {
-        self.road.iter().enumerate().map(|(n, _)| self.neighbours(n).next().is_some()).collect()
+    /// Which nodes have a road.
+    pub fn roads(&self) -> Vec<bool> {
+        let mut out = vec![false; M * M];
+        for (n, r) in self.road.iter().enumerate().filter(|r| *r.1 != [0; 4]) {
+            let (i, j) = node_ij(n);
+            put(&mut out, n, true);
+            for ((dx, dy), _) in DIRS.into_iter().zip(r).filter(|d| *d.1 > 0) {
+                put(&mut out, ni(i + dx, j + dy), true);
+            }
+        }
+        out
     }
     /// Nodes that can be driven to from the first city.
-    fn reached(&self) -> Vec<bool> {
+    pub fn reached(&self) -> Vec<bool> {
         let mut seen = vec![false; M * M];
         let mut todo: Vec<usize> = self.places.first().map(|p| ni(p.node.0, p.node.1)).into_iter().collect();
         while let Some(n) = todo.pop() {
@@ -282,12 +369,14 @@ impl World {
         }
         seen
     }
-    fn towns(&mut self) {
+    fn towns(&mut self, s: &mut Survey) {
         let before = self.roads();
         let mut fresh = Vec::new();
         for (k, (name, (x, y))) in TOWNS.into_iter().enumerate() {
-            let mut best = (f32::MIN, (0, 0));
-            for j in y - 8..=y + 8 {
+            let ask = [SPOT, 1, k];
+            let known = s.book.recall(ask);
+            let mut best = (f32::MIN, known.as_deref().map_or((0, 0), cell_from));
+            for j in (y - 8..=y + 8).filter(|_| known.is_none()) {
                 for i in x - 8..=x + 8 {
                     let here = self.node(ni(i, j));
                     if self.farms.iter().any(|f| (f.mid - here).len() < 9.0 * CELL) {
@@ -306,6 +395,9 @@ impl World {
                 }
             }
             let c = best.1;
+            if known.is_none() {
+                s.book.note(ask, &cell_words(c));
+            }
             if c == (0, 0) {
                 continue;
             }
@@ -320,12 +412,12 @@ impl World {
                 self.places.iter().filter(|p| p.node != *c && matches!(p.kind, Kind::City | Kind::Village | Kind::Town)).map(|p| (far(p), ni(p.node.0, p.node.1))).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (_, n) in near.into_iter().take(2) {
-                self.path(ni(c.0, c.1), n, COUNTRY, &[]);
+                self.path(s, ni(c.0, c.1), n, COUNTRY, &[]);
             }
         }
         self.settle(&before);
         self.roughen();
-        let more = farm::lay_out(self, Kind::Town);
+        let more = farm::lay_out(self, |p| p.kind == Kind::Town);
         self.farms.extend(more);
     }
     /// Direction in which a road that ends at `n` would lead on.
@@ -333,27 +425,39 @@ impl World {
         self.neighbours(n).next().map_or(v2(0.0, 1.0), |e| (self.node(n) - self.node(e.0)).norm())
     }
     /// Gives the emptiest stretches of the map something to find, chosen by the lie of the land.
-    fn sights(&mut self) {
+    pub fn sights(&mut self, s: &mut Survey, new: bool) {
+        let (list, most, side) = if new { (crate::lands::SIGHTS, 48, (LO + 16)..(HI - 16)) } else { (SIGHTS, 24, 16..OLD - 16) };
         let before = self.roads();
         let gap = |a: (i32, i32), b: (i32, i32)| v2((a.0 - b.0) as f32, (a.1 - b.1) as f32).len();
-        let mut spots: Vec<((i32, i32), f32)> = Vec::new();
-        for j in (16..N as i32 - 16).step_by(3) {
-            for i in (16..N as i32 - 16).step_by(3) {
+        let ask = [SPOT, 3, usize::from(new)];
+        let known = s.book.recall(ask);
+        let mut spots: Vec<((i32, i32), f32)> = known.iter().flatten().copied().collect::<Vec<u32>>().as_chunks::<3>().0.iter().map(|w| (cell_from(w), f32::from_bits(w[2]))).collect();
+        for j in side.clone().step_by(3).filter(|_| known.is_none()) {
+            for i in side.clone().step_by(3) {
                 let h = self.h.at(ni(i, j));
+                if h <= 4.0 || (self.land_of((i, j)) > 0) != new {
+                    continue;
+                }
                 let here = self.node(ni(i, j));
                 let steep = (-1..=1).map(|b| (-1..=1).map(|a| self.slope(i + a * 2, j + b * 2)).fold(0.0, f32::max)).fold(0.0, f32::max);
                 let open = (-3..=3).all(|b| (-3..=3).all(|a| !before.at(ni(i + a, j + b)) && self.h.at(ni(i + a, j + b)) > 1.6));
-                if h > 4.0 && h < 640.0 && steep < 0.42 && open && !self.farms.iter().any(|f| (f.mid - here).len() < 7.0 * CELL) {
+                if h < 640.0 && steep < 0.42 && open && !self.farms.iter().any(|f| (f.mid - here).len() < 7.0 * CELL) {
                     let near = self.places.iter().map(|p| gap(p.node, (i, j))).fold(f32::MAX, f32::min);
                     spots.push(((i, j), near - steep * 12.0));
                 }
             }
         }
+        if known.is_none() {
+            let words: Vec<u32> = spots.iter().flat_map(|(c, v)| [c.0 as u32, c.1 as u32, v.to_bits()]).collect();
+            s.book.note(ask, &words);
+        }
         let joined = self.reached();
         let mut count = [0usize; 6];
         let mut fresh = Vec::new();
-        for _ in 0..40 {
-            if fresh.len() >= 24 {
+        let caps = list.map(|l| l.1.len());
+        let roads: Vec<usize> = (0..M * M).filter(|m| joined.at(*m) && !self.decks.contains_key(m)).collect();
+        for _ in 0..most + 16 {
+            if fresh.len() >= most {
                 break;
             }
             let Some(&(c, far)) = spots.iter().max_by(|a, b| a.1.total_cmp(&b.1)) else { break };
@@ -377,15 +481,19 @@ impl World {
             } else {
                 &[2, 4, 3]
             };
-            let Some(k) = fits.iter().copied().filter(|k| count.at(*k) < 5).min_by_key(|k| count.at(*k)) else { continue };
-            let Some((kind, names)) = SIGHTS.get(k) else { continue };
+            let Some(k) = fits.iter().copied().filter(|k| count.at(*k) < caps.at(*k)).min_by_key(|k| count.at(*k)) else { continue };
+            let Some((kind, names)) = list.get(k) else { continue };
             let n = ni(c.0, c.1);
-            let road = (0..M * M).filter(|m| joined.at(*m)).min_by_key(|m| {
+            let road = roads.iter().copied().min_by_key(|m| {
                 let q = node_ij(*m);
                 (q.0 - c.0).pow(2) + (q.1 - c.1).pow(2)
             });
             let Some(road) = road else { break };
-            self.path(n, road, COUNTRY, &joined);
+            if new {
+                self.lay(s, n, road, COUNTRY, &joined)
+            } else {
+                self.path(s, n, road, COUNTRY, &joined)
+            }
             if self.neighbours(n).next().is_none() {
                 continue;
             }
@@ -403,7 +511,11 @@ impl World {
             }
             fresh.push((n, *kind));
         }
-        self.settle(&before);
+        if new {
+            self.ease(&before)
+        } else {
+            self.settle(&before)
+        }
         for (n, kind) in fresh {
             if matches!(kind, Kind::Wind | Kind::Mast) {
                 continue;
@@ -422,17 +534,20 @@ impl World {
         }
     }
     /// A football ground outside each city, on the most level open land near by.
-    fn grounds(&mut self) {
+    fn grounds(&mut self, s: &mut Survey) {
         let before = self.roads();
         let joined = self.reached();
         let cities: Vec<(i32, i32)> = self.places.iter().filter(|p| p.kind == Kind::City).map(|p| p.node).collect();
         let mut fresh = Vec::new();
         for (city, name) in cities.into_iter().zip(crate::league::GROUNDS) {
-            let mut best: Option<(f32, (i32, i32))> = None;
-            for (a, b) in (-60..=60).flat_map(|b| (-60..=60).map(move |a| (a, b))) {
+            let ask = [SPOT, 2, ni(city.0, city.1)];
+            let known = s.book.recall(ask);
+            let mut best: Option<(f32, (i32, i32))> = known.as_deref().filter(|w| !w.is_empty()).map(|w| (0.0, cell_from(w)));
+            let wide = if known.is_some() { 0..0 } else { -60..61 };
+            for (a, b) in wide.clone().flat_map(|b| wide.clone().map(move |a| (a, b))) {
                 let c = (city.0 + a, city.1 + b);
                 let far = v2(a as f32, b as f32).len();
-                if !(12.0..60.0).contains(&far) || c.0 < 12 || c.1 < 12 || c.0 > N as i32 - 12 || c.1 > N as i32 - 12 {
+                if !(12.0..60.0).contains(&far) || c.0 < 12 || c.1 < 12 || c.0 > OLD - 12 || c.1 > OLD - 12 {
                     continue;
                 }
                 let (h, here) = (self.h.at(ni(c.0, c.1)), self.node(ni(c.0, c.1)));
@@ -455,6 +570,9 @@ impl World {
                     best = Some((cost, c));
                 }
             }
+            if known.is_none() {
+                s.book.note(ask, &best.map(|b| cell_words(b.1).to_vec()).unwrap_or_default());
+            }
             let Some((_, c)) = best else { continue };
             let n = ni(c.0, c.1);
             // Only country roads are joined, so no street or house changes its shape.
@@ -463,7 +581,7 @@ impl World {
                 (q.0 - c.0).pow(2) + (q.1 - c.1).pow(2)
             });
             let Some(road) = road else { continue };
-            self.path(n, road, COUNTRY, &joined);
+            self.path(s, n, road, COUNTRY, &joined);
             if self.neighbours(n).next().is_none() {
                 continue;
             }
@@ -490,17 +608,20 @@ impl World {
         }
     }
     /// Rest stops on level ground beside long empty roads.
-    fn stops(&mut self) {
+    pub fn stops(&mut self, new: bool) {
         let joined = self.reached();
         let mut found: Vec<(f32, usize, usize, (i32, i32))> = Vec::new();
         for n in (0..M * M).filter(|n| joined.at(*n)) {
             let (i, j) = node_ij(n);
+            if (self.land_of((i, j)) > 0) != new {
+                continue;
+            }
             for d in 0..2usize {
                 if self.road.at(n).at(d) < COUNTRY {
                     continue;
                 }
                 let m = ni(i + DIRS.at(d).0, j + DIRS.at(d).1);
-                if [n, m].iter().any(|q| self.neighbours(*q).count() != 2 || self.node_urban(*q)) {
+                if [n, m].iter().any(|q| self.neighbours(*q).count() != 2 || self.node_urban(*q) || self.decks.contains_key(q)) {
                     continue;
                 }
                 let clear = self.places.iter().map(|p| v2((p.node.0 - i) as f32, (p.node.1 - j) as f32).len()).fold(f32::MAX, f32::min);
@@ -522,7 +643,7 @@ impl World {
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
         let mut used: Vec<(i32, i32)> = Vec::new();
-        let mut names = STOPS.into_iter();
+        let mut names = if new { crate::lands::STOPS.iter() } else { STOPS.iter() };
         for (_, n, m, c) in found {
             if used.iter().any(|u| v2((u.0 - c.0) as f32, (u.1 - c.1) as f32).len() < 42.0) {
                 continue;
@@ -542,15 +663,15 @@ impl World {
         }
     }
 
-    fn slope(&self, i: i32, j: i32) -> f32 {
+    pub fn slope(&self, i: i32, j: i32) -> f32 {
         let g = |a, b| self.h.at(ni(a, b));
         ((g(i + 1, j) - g(i - 1, j)).abs() + (g(i, j + 1) - g(i, j - 1)).abs()) / (2.0 * CELL)
     }
 
     fn site(&self, score: impl Fn(f32, f32, f32) -> f32, avoid: &[(i32, i32)], gap: f32, step: usize) -> (i32, i32) {
         let mut best = (f32::MIN, (256, 256));
-        for j in (24..N as i32 - 24).step_by(step) {
-            for i in (24..N as i32 - 24).step_by(step) {
+        for j in (24..OLD - 24).step_by(step) {
+            for i in (24..OLD - 24).step_by(step) {
                 if avoid.iter().any(|a| v2((a.0 - i) as f32, (a.1 - j) as f32).len() < gap) {
                     continue;
                 }
@@ -572,7 +693,7 @@ impl World {
         best.1
     }
 
-    fn cities(&mut self) {
+    fn found(&mut self) {
         let port = self.site(|h, wet, sl| if h > 2.0 { 1.0 - (wet - 0.3).abs() * 6.0 - sl * 9.0 } else { -99.0 }, &[], 0.0, 4);
         let hill = self.site(|h, wet, sl| -(h - 170.0).abs() * 0.01 - wet * 9.0 - (sl - 0.13).abs() * 14.0, &[port], 150.0, 4);
         let works = self.site(|h, wet, sl| if h > 8.0 { -sl * 26.0 - wet * 7.0 - h * 0.004 } else { -99.0 }, &[port, hill], 130.0, 4);
@@ -583,7 +704,7 @@ impl World {
         }
     }
 
-    fn flatten(&mut self, c: (i32, i32), r: f32, k: f32) {
+    pub fn flatten(&mut self, c: (i32, i32), r: f32, k: f32) {
         let reach = r as i32 + 12;
         let side = 2 * reach + 5;
         for _ in 0..14 {
@@ -610,7 +731,8 @@ impl World {
         }
     }
 
-    fn town(&mut self, c: (i32, i32), r: f32, id: u8) {
+    pub fn town(&mut self, c: (i32, i32), r: f32, id: u8) {
+        let style = style(id);
         let reach = r as i32 + 8;
         for j in c.1 - reach..=c.1 + reach {
             for i in c.0 - reach..=c.0 + reach {
@@ -619,13 +741,13 @@ impl World {
                 let rim = r * (0.74 + 0.5 * fbm(ang.cos() * 1.7 + 9.0, ang.sin() * 1.7 + 9.0, SEED + id as u32 * 7, 3, 0));
                 let t = p.len() / rim + (noise(i as f32 * 0.35, j as f32 * 0.35, SEED + 40, 0) - 0.5) * 0.16;
                 let corners = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(a, b)| self.h.at(ni(i + a, j + b)));
-                if t > 1.0 || corners.iter().any(|h| *h < 1.6) || (id == 2 && self.slope(i, j) > 0.3) {
+                if t > 1.0 || corners.iter().any(|h| *h < 1.6) || (style == 2 && self.slope(i, j) > 0.3) {
                     continue;
                 }
                 let h = unit(hash2(i, j, SEED + 50));
                 let sector = noise(i as f32 * 0.11, j as f32 * 0.11, SEED + 60 + id as u32, 0);
                 let near_sea = (-3..=3).any(|a| (-3..=3).any(|b: i32| self.h.at(ni(i + a, j + b)) < 0.0));
-                let mut z = match id {
+                let mut z = match style {
                     2 if t < 0.55 => Zone::Old,
                     2 => Zone::Suburb,
                     1 if near_sea && sector > 0.56 => Zone::Port,
@@ -671,12 +793,36 @@ impl World {
                 let touches = [(0, 0), (-1, 0), (0, -1), (-1, -1)].iter().any(|(a, b)| self.zone.at(ci(i + a, j + b)).paved());
                 if touches {
                     let (x, y) = (i as f32, j as f32);
-                    let k = if id == 2 { 1.0 } else { 0.72 };
+                    let k = if style == 2 { 1.0 } else { 0.72 };
                     let o = v2(noise(x * 0.13, y * 0.13, SEED + 80, 0) - 0.5, noise(x * 0.13, y * 0.13, SEED + 81, 0) - 0.5) * 36.0
                         + v2(noise(x * 0.7, y * 0.7, SEED + 82, 0) - 0.5, noise(x * 0.7, y * 0.7, SEED + 83, 0) - 0.5) * 12.0;
                     put(&mut self.off, n, o * k);
                 }
             }
+        }
+    }
+
+    /// A cluster of lanes and lots round a small square.
+    pub fn hamlet(&mut self, c: (i32, i32), seed: u32, id: u8) {
+        let mut rng = Rng::new(seed ^ 0xabc);
+        let mut p = c;
+        for step in 0..9 + rng.below(8) {
+            let old = self.zone.at(ci(p.0, p.1));
+            if old == Zone::Wild && self.h.at(ni(p.0, p.1)) > 2.0 {
+                put(&mut self.zone, ci(p.0, p.1), if step == 0 { Zone::Square } else { Zone::Village });
+                put(&mut self.owner, ci(p.0, p.1), id);
+                for (i, j, d) in [(p.0, p.1, 0), (p.0, p.1, 1), (p.0, p.1 + 1, 0), (p.0 + 1, p.1, 1)] {
+                    if let Some(e) = self.road.get_mut(ni(i, j)).and_then(|r| r.get_mut(d)) {
+                        *e = STREET;
+                    }
+                }
+                for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let o = v2(rng.f() - 0.5, rng.f() - 0.5) * 26.0;
+                    put(&mut self.off, ni(p.0 + a, p.1 + b), o);
+                }
+            }
+            let q = rng.pick(&[(1, 0), (-1, 0), (0, 1), (0, -1)]);
+            p = if rng.chance(0.3) { c } else { (p.0 + q.0, p.1 + q.1) };
         }
     }
 
@@ -690,7 +836,7 @@ impl World {
                 let mut rng = Rng::new(jitter);
                 let mut best = (f32::MIN, (0, 0));
                 for _ in 0..500 {
-                    let p = (30 + rng.below(N - 60) as i32, 30 + rng.below(N - 60) as i32);
+                    let p = (30 + rng.below(OLD as usize - 60) as i32, 30 + rng.below(OLD as usize - 60) as i32);
                     let h = self.h.at(ni(p.0, p.1));
                     let near = u.iter().map(|a| v2((a.0 - p.0) as f32, (a.1 - p.1) as f32).len()).fold(f32::MAX, f32::min);
                     let s = rng.f() * 0.2 - self.slope(p.0, p.1) * 5.0 - (gap - near).max(0.0) * 0.2;
@@ -705,26 +851,7 @@ impl World {
             }
             used.push(c);
             self.flatten(c, 4.0, 0.7);
-            let mut rng = Rng::new(jitter ^ 0xabc);
-            let mut p = c;
-            for step in 0..9 + rng.below(8) {
-                let old = self.zone.at(ci(p.0, p.1));
-                if old == Zone::Wild && self.h.at(ni(p.0, p.1)) > 2.0 {
-                    put(&mut self.zone, ci(p.0, p.1), if step == 0 { Zone::Square } else { Zone::Village });
-                    put(&mut self.owner, ci(p.0, p.1), 10 + k as u8);
-                    for (i, j, d) in [(p.0, p.1, 0), (p.0, p.1, 1), (p.0, p.1 + 1, 0), (p.0 + 1, p.1, 1)] {
-                        if let Some(e) = self.road.get_mut(ni(i, j)).and_then(|r| r.get_mut(d)) {
-                            *e = STREET;
-                        }
-                    }
-                    for (a, b) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                        let o = v2(rng.f() - 0.5, rng.f() - 0.5) * 26.0;
-                        put(&mut self.off, ni(p.0 + a, p.1 + b), o);
-                    }
-                }
-                let q = rng.pick(&[(1, 0), (-1, 0), (0, 1), (0, -1)]);
-                p = if rng.chance(0.3) { c } else { (p.0 + q.0, p.1 + q.1) };
-            }
+            self.hamlet(c, jitter, 10 + k as u8);
             self.places.push(Place { name, kind: Kind::Village, node: c, radius: 260.0 });
         }
         let field = self.site(|h, wet, sl| if h > 5.0 { -sl * 40.0 - wet * 8.0 } else { -99.0 }, &used, 30.0, 5);
@@ -749,7 +876,7 @@ impl World {
         let mut beaches = 0;
         let mut rng = Rng::new(SEED + 300);
         for _ in 0..60000 {
-            let (i, j) = (20 + rng.below(N - 40) as i32, 20 + rng.below(N - 40) as i32);
+            let (i, j) = (20 + rng.below(OLD as usize - 40) as i32, 20 + rng.below(OLD as usize - 40) as i32);
             let h = self.h.at(ni(i, j));
             let sea = self.h.at(ni(i + 2, j)).min(self.h.at(ni(i - 2, j))).min(self.h.at(ni(i, j + 2))).min(self.h.at(ni(i, j - 2)));
             let clear = used.iter().all(|a| v2((a.0 - i) as f32, (a.1 - j) as f32).len() > 34.0);
@@ -773,7 +900,7 @@ impl World {
                 [(fwd, n, d), (back, ni(back.0, back.1), d)]
             })
             .filter_map(move |((a, b), owner, d)| {
-                if a < 0 || b < 0 || a > N as i32 || b > N as i32 {
+                if a < LO || b < LO || a > HI || b > HI {
                     return None;
                 }
                 let class = self.road.get(owner).map_or(0, |r| r.at(d));
@@ -781,32 +908,49 @@ impl World {
             })
     }
 
-    fn node_urban(&self, n: usize) -> bool {
+    pub fn node_urban(&self, n: usize) -> bool {
         let (i, j) = node_ij(n);
         [(0, 0), (-1, 0), (0, -1), (-1, -1)].iter().any(|(a, b)| self.zone.at(ci(i + a, j + b)).paved())
     }
 
+    /// Nodes no road may cross because somebody farms there.
+    pub fn fields(&self) -> HashSet<usize> {
+        let near = |f: &Farm| {
+            let (i, j) = Self::cell_of(f.mid);
+            (-5..=5).flat_map(|b| (-5..=5).map(move |a| ni(i + a, j + b))).filter(|n| f.owns(self.node(*n), 34.0)).collect::<Vec<_>>()
+        };
+        self.farms.iter().flat_map(near).collect()
+    }
+
     /// Lays a road; it ends early where it meets one of the nodes in `ends`.
-    fn path(&mut self, from: usize, to: usize, class: u8, ends: &[bool]) {
+    fn path(&mut self, s: &mut Survey, from: usize, to: usize, class: u8, ends: &[bool]) {
+        let ask = [from, to, usize::from(class)];
+        let way = s.book.recall(ask).map(|w| unpack(&w)).unwrap_or_else(|| {
+            let way = self.trace(s, from, to, ends);
+            s.book.note(ask, &pack(&way));
+            way
+        });
+        // From the far end back to the start.
+        for w in way.windows(2) {
+            let ((n, code), (p, _)) = (w.at(0), w.at(1));
+            let owner = if code & 8 == 0 { p } else { n };
+            let urban = self.node_urban(n) && self.node_urban(p);
+            if let Some(e) = self.road.get_mut(owner).and_then(|r| r.get_mut(usize::from(code & 7))) {
+                *e = if urban { (*e).max(if class == HIGHWAY { AVENUE } else { STREET }) } else { (*e).max(class) };
+            }
+        }
+    }
+    fn trace(&self, s: &mut Survey, from: usize, to: usize, ends: &[bool]) -> Vec<(usize, u8)> {
         let mut to = to;
         let goal = node_ij(to);
         let guess = |n: usize| {
             let (i, j) = node_ij(n);
             v2((i - goal.0) as f32, (j - goal.1) as f32).len() * 9.0
         };
-        let mut fields = vec![false; if self.farms.is_empty() { 0 } else { M * M }];
-        for f in &self.farms {
-            let (i, j) = Self::cell_of(f.mid);
-            for n in (-5..=5).flat_map(|b| (-5..=5).map(move |a| ni(i + a, j + b))) {
-                if f.owns(self.node(n), 34.0) {
-                    put(&mut fields, n, true);
-                }
-            }
-        }
-        let mut cost = vec![f32::MAX; M * M];
-        let mut prev = vec![(0usize, 0u8); M * M];
+        let fields = self.fields();
         let mut heap = BinaryHeap::new();
-        put(&mut cost, from, 0.0);
+        s.start();
+        s.set(from, 0.0, from, 0);
         heap.push(Reverse(((guess(from) * 16.0) as u32, from)));
         while let Some(Reverse((_, n))) = heap.pop() {
             if n == to || ends.get(n) == Some(&true) {
@@ -815,20 +959,20 @@ impl World {
             }
             let (i, j) = node_ij(n);
             let here = self.h.at(n);
-            let base_cost = cost.at(n);
+            let base_cost = s.cost(n);
             let urban = self.node_urban(n);
             for (d, (dx, dy)) in DIRS.into_iter().enumerate() {
-                for s in [1, -1] {
-                    let (a, b) = (i + dx * s, j + dy * s);
-                    if a < 4 || b < 4 || a > N as i32 - 4 || b > N as i32 - 4 {
+                for sg in [1, -1] {
+                    let (a, b) = (i + dx * sg, j + dy * sg);
+                    if a < 4 || b < 4 || a > OLD - 4 || b > OLD - 4 {
                         continue;
                     }
                     let m = ni(a, b);
-                    let owner = if s == 1 { n } else { m };
+                    let owner = if sg == 1 { n } else { m };
                     let have = self.road.get(owner).map_or(0, |r| r.at(d));
                     let h = self.h.at(m);
                     let solid = self.zone.at(ci(a, b)) == Zone::Airfield || matches!(self.zone.at(ci(a, b)), Zone::Prison | Zone::Yard | Zone::Turf);
-                    if have == 0 && fields.get(m) == Some(&true) {
+                    if have == 0 && fields.contains(&m) {
                         continue;
                     }
                     if have == 0 && (h < -9.0 || (d > 1 && (urban || self.node_urban(m))) || (solid && m != to)) {
@@ -850,34 +994,32 @@ impl World {
                         step += l * (90.0 + (1.5 - h) * 40.0);
                     }
                     let c = base_cost + step;
-                    if c < cost.at(m) {
-                        put(&mut cost, m, c);
-                        put(&mut prev, m, (n, d as u8 | if s == 1 { 0 } else { 8 }));
+                    if c < s.cost(m) {
+                        s.set(m, c, n, d as u8 | if sg == 1 { 0 } else { 8 });
                         heap.push(Reverse((((c + guess(m)) * 16.0) as u32, m)));
                     }
                 }
             }
         }
-        if cost.at(to) == f32::MAX {
-            return;
+        let mut way = Vec::new();
+        if s.cost(to) == f32::MAX {
+            return way;
         }
         let mut n = to;
         while n != from {
-            let (p, code) = prev.at(n);
-            let owner = if code & 8 == 0 { p } else { n };
-            let urban = self.node_urban(n) && self.node_urban(p);
-            if let Some(e) = self.road.get_mut(owner).and_then(|r| r.get_mut(usize::from(code & 7))) {
-                *e = if urban { (*e).max(if class == HIGHWAY { AVENUE } else { STREET }) } else { (*e).max(class) };
-            }
+            let (p, code) = s.prev(n);
+            way.push((n, code));
             n = p;
         }
+        way.push((from, 0));
+        way
     }
 
-    fn link(&mut self) {
+    fn link(&mut self, s: &mut Survey) {
         let id = |p: &Place| ni(p.node.0, p.node.1);
         let cities: Vec<usize> = self.places.iter().filter(|p| p.kind == Kind::City).map(id).collect();
         for (a, b) in [(0, 1), (1, 2), (0, 2)] {
-            self.path(cities.at(a), cities.at(b), HIGHWAY, &[]);
+            self.path(s, cities.at(a), cities.at(b), HIGHWAY, &[]);
         }
         let mut done: Vec<usize> = cities;
         let mut rest: Vec<usize> = self.places.iter().filter(|p| p.kind != Kind::City).map(id).collect();
@@ -896,13 +1038,13 @@ impl World {
                 }
             }
             let n = rest.swap_remove(best.1);
-            self.path(best.2, n, COUNTRY, &[]);
+            self.path(s, best.2, n, COUNTRY, &[]);
             done.push(n);
         }
         let villages: Vec<usize> = self.places.iter().filter(|p| p.kind == Kind::Village).map(id).collect();
         for (k, a) in villages.iter().enumerate() {
             if let Some(b) = villages.iter().skip(k + 1).filter(|b| gap(*a, **b) > 45.0).min_by(|x, y| gap(*a, **x).total_cmp(&gap(*a, **y))) {
-                self.path(*a, *b, COUNTRY, &[]);
+                self.path(s, *a, *b, COUNTRY, &[]);
             }
         }
     }
@@ -910,11 +1052,8 @@ impl World {
     /// Eases roads into the land and the land up to them, leaving nodes in `done` as they are.
     fn settle(&mut self, done: &[bool]) {
         let mut on_road: Vec<(usize, Vec<usize>)> = Vec::new();
-        for n in 0..M * M {
-            let near: Vec<usize> = self.neighbours(n).map(|e| e.0).collect();
-            if !near.is_empty() && done.get(n) != Some(&true) {
-                on_road.push((n, near));
-            }
+        for (n, _) in self.roads().into_iter().enumerate().filter(|r| r.1 && done.get(r.0) != Some(&true)) {
+            on_road.push((n, self.neighbours(n).map(|e| e.0).collect()));
         }
         for _ in 0..24 {
             for (n, near) in &on_road {
@@ -949,20 +1088,35 @@ impl World {
         }
     }
     /// How rough the open ground is, smooth beside anything built.
-    fn roughen(&mut self) {
-        for n in 0..M * M {
-            let (i, j) = node_ij(n);
-            let mut k = smooth(1.0, 14.0, self.h.at(n)) * (0.3 + self.slope(i, j) * 2.4).min(1.6);
-            for b in -1..=1 {
-                for a in -1..=1 {
-                    let m = ni(i + a, j + b);
-                    if self.road.get(m).is_some_and(|r| r.iter().any(|c| *c > 0)) || self.node_urban(m) || self.zone.at(ci(i + a, j + b)) != Zone::Wild {
-                        k = 0.0;
+    pub fn roughen(&mut self) {
+        let mut wild = std::mem::take(&mut self.wild);
+        let w = &*self;
+        let rows = std::sync::Mutex::new(wild.chunks_mut(M).enumerate().collect::<Vec<_>>());
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    while let Some((j, row)) = rows.lock().ok().and_then(|mut l| l.pop()) {
+                        for (i, k) in row.iter_mut().enumerate() {
+                            *k = w.wildness(j * M + i);
+                        }
                     }
-                }
+                });
             }
-            put(&mut self.wild, n, k);
+        });
+        drop(rows);
+        self.wild = wild;
+    }
+    /// How much the ground at a node may roll; not at all where something is built.
+    fn wildness(&self, n: usize) -> f32 {
+        let (i, j) = node_ij(n);
+        let built = |a: i32, b: i32| {
+            let m = ni(i + a, j + b);
+            self.road.get(m).is_some_and(|r| r.iter().any(|c| *c > 0)) || self.node_urban(m) || self.zone.at(ci(i + a, j + b)) != Zone::Wild
+        };
+        if (-1..=1).any(|b| (-1..=1).any(|a| built(a, b))) {
+            return 0.0;
         }
+        smooth(1.0, 14.0, self.h.at(n)) * (0.3 + self.slope(i, j) * 2.4).min(1.6)
     }
 
     pub fn node(&self, n: usize) -> V2 {
@@ -970,11 +1124,20 @@ impl World {
         base(i, j) + self.off.at(n)
     }
     pub fn cell_of(p: V2) -> (i32, i32) {
-        (((p.x + HALF) / CELL).floor() as i32, ((p.y + HALF) / CELL).floor() as i32)
+        (((p.x + ORIGIN) / CELL).floor() as i32, ((p.y + ORIGIN) / CELL).floor() as i32)
     }
 
+    /// Height of the ground, or of the road where a bridge or a tunnel carries it.
     pub fn height(&self, p: V2) -> f32 {
-        let (x, y) = ((p.x + HALF) / CELL, (p.y + HALF) / CELL);
+        self.deck(p).map_or_else(|| self.bed(p), |d| d.y)
+    }
+    /// The same for something already at a height, which may be under the bridge or on the hill above the tunnel.
+    pub fn height_by(&self, p: V3) -> f32 {
+        self.deck(p.xz()).filter(|d| d.holds(p.y)).map_or_else(|| self.bed(p.xz()), |d| d.y)
+    }
+    /// Height of the land itself.
+    pub fn bed(&self, p: V2) -> f32 {
+        let (x, y) = ((p.x + ORIGIN) / CELL, (p.y + ORIGIN) / CELL);
         let (i, j) = (x.floor() as i32, y.floor() as i32);
         let (u, v) = (x - x.floor(), y - y.floor());
         let spline = |t: f32| {
@@ -998,8 +1161,11 @@ impl World {
         h
     }
     pub fn normal(&self, p: V2) -> V3 {
+        if let Some(d) = self.deck(p) {
+            return v3(-d.along.x * d.grade, 1.0, -d.along.y * d.grade).norm();
+        }
         let e = 1.5;
-        let d = |q: V2| self.height(p + q) - self.height(p - q);
+        let d = |q: V2| self.bed(p + q) - self.bed(p - q);
         v3(-d(v2(e, 0.0)), 2.0 * e, -d(v2(0.0, e))).norm()
     }
 
@@ -1035,8 +1201,8 @@ impl World {
 
     pub fn edges_in(&self, i0: i32, j0: i32, i1: i32, j1: i32) -> Vec<Edge> {
         let mut out = Vec::new();
-        for j in j0.max(0)..=j1.min(N as i32) {
-            for i in i0.max(0)..=i1.min(N as i32) {
+        for j in j0.max(LO)..=j1.min(HI) {
+            for i in i0.max(LO)..=i1.min(HI) {
                 for d in 0..4 {
                     out.extend(self.edge(ni(i, j), d));
                 }
@@ -1071,14 +1237,21 @@ impl World {
     }
     /// Walkable ground height and the surface underfoot: 0 soil, 1 road, 2 pavement, 3 sand.
     pub fn ground(&self, p: V2) -> (f32, u8) {
-        let h = self.height(p);
+        self.deck(p).map_or_else(|| self.soil(p), |d| (d.y, 1))
+    }
+    /// The same for somebody at a height, who may stand under the bridge or on the hill above the tunnel.
+    pub fn ground_by(&self, p: V3) -> (f32, u8) {
+        self.deck(p.xz()).filter(|d| d.holds(p.y)).map_or_else(|| self.soil(p.xz()), |d| (d.y, 1))
+    }
+    fn soil(&self, p: V2) -> (f32, u8) {
+        let h = self.bed(p);
         let (i, j) = Self::cell_of(p);
         let built = (-1..=1).any(|b| (-1..=1).any(|a| self.zone.at(ci(i + a, j + b)).paved()));
         if built && let Some(c) = self.block_at(p) {
             let inner = inset(self.corners(c), self.sides(c).map(|k| HALF_W.at(k as usize)));
             return if inside(&inner, p) { (h + 0.14, 2) } else { (h, 1) };
         }
-        let on = self.edges_near(p).iter().any(|e| e.nearest(p).0 < HALF_W.at(e.class as usize) + 0.4);
+        let on = self.deck(p).is_none() && self.edges_near(p).iter().any(|e| e.nearest(p).0 < HALF_W.at(e.class as usize) + 0.4);
         (
             h,
             if on {
@@ -1093,22 +1266,26 @@ impl World {
     pub fn place_near(&self, p: V2) -> Option<&Place> {
         self.places.iter().filter(|q| (self.node(ni(q.node.0, q.node.1)) - p).len() < q.radius).min_by(|a, b| a.radius.total_cmp(&b.radius))
     }
+    /// The cities, in the order of their owner numbers.
+    pub fn cities(&self) -> impl Iterator<Item = &Place> {
+        self.places.iter().filter(|p| p.kind == Kind::City)
+    }
     pub fn district(&self, p: V2) -> &'static str {
         let (i, j) = Self::cell_of(p);
         let own = self.owner.at(ci(i, j));
         let zone = self.zone.at(ci(i, j));
         match (own, zone) {
-            (1..=3, z) => {
+            (_, z) if is_city(own) => {
                 let k = own as usize - 1;
-                let names: [&str; 3] = match z {
-                    Zone::Center => ["Meydan", "Kale İçi", "Çarşı"],
-                    Zone::Old => ["Eski Liman", "Kale İçi", "Bakırcılar"],
-                    Zone::Housing => ["Yeni Mahalle", "Alt Mahalle", "İşçi Blokları"],
-                    Zone::Suburb => ["Bağ Evleri", "Yamaç", "İstasyon"],
-                    Zone::Industry => ["Tersane", "Taş Ocağı", "Dökümhane"],
-                    Zone::Port => ["Rıhtım", "Rıhtım", "Ambarlar"],
-                    Zone::Park => ["Çınaraltı", "Seyir Terası", "Halk Bahçesi"],
-                    _ => ["Saat Meydanı", "Hisar Meydanı", "Pazar Yeri"],
+                let names: [&str; CITIES] = match z {
+                    Zone::Center => ["Meydan", "Kale İçi", "Çarşı", "Buğday Meydanı", "Saat Kulesi", "Palmiye Meydanı", "Kemerli Çarşı"],
+                    Zone::Old => ["Eski Liman", "Kale İçi", "Bakırcılar", "Zahireciler", "Ahşap Konaklar", "Balıkçılar", "Taş Sokaklar"],
+                    Zone::Housing => ["Yeni Mahalle", "Alt Mahalle", "İşçi Blokları", "Traktör Blokları", "Vadi Evleri", "Akdere", "Ihlamur"],
+                    Zone::Suburb => ["Bağ Evleri", "Yamaç", "İstasyon", "Harman Yeri", "Kozalak", "Yelkenli", "Sarnıç"],
+                    Zone::Industry => ["Tersane", "Taş Ocağı", "Dökümhane", "Un Fabrikaları", "Hızarhane", "Konserveciler", "Fıçıhane"],
+                    Zone::Port => ["Rıhtım", "Rıhtım", "Ambarlar", "Silolar", "Göl İskelesi", "Balık Hali", "Yük İskelesi"],
+                    Zone::Park => ["Çınaraltı", "Seyir Terası", "Halk Bahçesi", "Gelincik Parkı", "Ladin Korusu", "Kordon Bahçesi", "Asma Bahçesi"],
+                    _ => ["Saat Meydanı", "Hisar Meydanı", "Pazar Yeri", "Değirmen Meydanı", "Çeşme Başı", "Fener Meydanı", "Sütunlu Meydan"],
                 };
                 names.at(k)
             }
@@ -1139,6 +1316,65 @@ pub fn inset(q: [V2; 4], d: [f32; 4]) -> [V2; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Sums up the first country in squares of 16 cells: ground, roads and every building.
+    fn squares(w: &World) -> Vec<u64> {
+        let mix = |a: u64, b: u32| (a ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3).rotate_left(23);
+        let mut out = vec![0xcbf2_9ce4_8422_2325u64; 1024];
+        for (i, j) in (0..512).flat_map(|j| (0..512).map(move |i| (i, j))) {
+            let (n, c) = (ni(i, j), ci(i, j));
+            let k = (j / 16 * 32 + i / 16) as usize;
+            let new = w.land.at(c) > 0;
+            let mut d = mix(mix(out.at(k), if new { 0 } else { w.zone.at(c) as u32 }), if new { 0 } else { u32::from(w.owner.at(c)) });
+            if new {
+                put(&mut out, k, d);
+                continue;
+            }
+            let h = w.h.at(n);
+            if h > 0.0 {
+                let (o, road) = (w.off.at(n), w.road.at(n));
+                d = [h.to_bits(), w.wild.at(n).to_bits(), o.x.to_bits(), o.y.to_bits(), u32::from_le_bytes(road)].into_iter().fold(d, mix);
+            }
+            for b in crate::city::buildings(w, (i, j)) {
+                d = mix(mix(d, b.id), b.usage as u32);
+                d = b.q.iter().flat_map(|q| [q.x.to_bits(), q.y.to_bits()]).chain([b.y.to_bits(), b.floors]).fold(d, mix);
+            }
+            put(&mut out, k, d);
+        }
+        out
+    }
+    /// What saved games refer to by number or by place, in order.
+    fn roll(w: &World) -> Vec<String> {
+        let mut out: Vec<String> = w.places.iter().map(|p| format!("place {} {} {}", p.name, p.node.0, p.node.1)).collect();
+        out.extend(w.farms.iter().map(|f| format!("farm {:.2} {:.2}", f.mid.x, f.mid.y)));
+        out.extend(w.schools.iter().map(|s| format!("school {} {} {}", s.name, s.cell.0, s.cell.1)));
+        out.extend(w.offices.iter().map(|o| format!("office {} {}", o.0, o.1)));
+        out.extend(w.posts.iter().map(|o| format!("post {} {}", o.0, o.1)));
+        out.extend(w.hubs.iter().map(|o| format!("hub {} {:?}", o.0, o.1)));
+        out
+    }
+    #[test]
+    fn the_first_country_stays_as_it_was() {
+        let w = World::generate();
+        let text = include_str!("old.txt");
+        let was: Vec<u64> = text.lines().take(32).flat_map(str::split_whitespace).filter_map(|d| u64::from_str_radix(d, 16).ok()).collect();
+        let changed: Vec<(usize, usize)> = squares(&w).iter().zip(&was).enumerate().filter(|(_, (a, b))| a != b).map(|(k, _)| (k % 32 * 16, k / 32 * 16)).collect();
+        println!("{} of {} squares changed: {changed:?}", changed.len(), was.len());
+        // The only exceptions are the bays where a new road comes ashore, and every house there keeps its number and its use.
+        let shores = [(224, 32), (464, 176), (480, 176), (32, 240), (272, 448), (272, 464)];
+        assert!(was.len() == 1024 && changed.iter().all(|c| shores.contains(c)));
+        let first = World::raised(false);
+        let homes = |w: &World| {
+            let cells = shores.iter().flat_map(|(a, b)| (0..256).map(move |k| ((a + k % 16) as i32, (b + k / 16) as i32)));
+            cells.flat_map(|c| crate::city::buildings(w, c)).map(|b| (b.id, b.usage, b.q[0].lerp(b.q[2], 0.5).at(b.y))).collect::<Vec<_>>()
+        };
+        let (now, was) = (homes(&w), homes(&first));
+        let moved = now.iter().zip(&was).map(|(a, b)| (a.2 - b.2).len()).fold(0.0, f32::max);
+        println!("{} homes on the shores, moved by {moved:.2} m at most", now.len());
+        assert!(now.len() == was.len() && now.iter().zip(&was).all(|(a, b)| (a.0, a.1) == (b.0, b.1)) && moved < 4.0);
+        let now: std::collections::HashSet<String> = roll(&w).into_iter().collect();
+        let gone: Vec<&str> = text.lines().skip(32).filter(|l| !now.contains(*l)).collect();
+        assert!(gone.is_empty(), "{gone:?}");
+    }
     #[test]
     fn every_place_is_dry_and_reachable() {
         let clock = std::time::Instant::now();

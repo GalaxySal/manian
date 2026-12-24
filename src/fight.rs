@@ -940,7 +940,7 @@ impl Game {
             Some(r) => r.slide(q, 0.26).xz().at(p.pos.y),
             None => {
                 let q = phys::slide(&self.streamer, q, 0.28, 1.7);
-                q.xz().at(damp(p.pos.y, phys::tread(&self.streamer, q).unwrap_or(f32::MIN).max(self.world.ground(q.xz()).0), 14.0, dt))
+                q.xz().at(damp(p.pos.y, phys::tread(&self.streamer, q).unwrap_or(f32::MIN).max(self.world.ground_by(q).0), 14.0, dt))
             }
         };
         p.pos = q;

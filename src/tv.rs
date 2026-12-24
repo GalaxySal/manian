@@ -770,7 +770,10 @@ impl Tv {
                     }
                 }
                 u.rect(0.0, H - 64.0, W, 64.0, PAPER);
-                let line = format!("Kordelya, Taşhisar, Demirkent  ·  {}  ·  {:.0}°", sky_name(g.weather.cloud, g.weather.rain), g.temperature());
+                let (me, w) = (g.me.pos.xz(), &g.world);
+                let far = |c: &crate::world::Place| (w.node(crate::world::ni(c.node.0, c.node.1)) - me).len2();
+                let city = w.cities().min_by(|a, b| far(a).total_cmp(&far(b))).map_or("", |c| c.name);
+                let line = format!("{city}  ·  {}  ·  {:.0}°", sky_name(g.weather.cloud, g.weather.rain), g.temperature());
                 u.text(Font::Head, 48.0, H - 48.0, &line, INK);
             }
             CAMERA => {

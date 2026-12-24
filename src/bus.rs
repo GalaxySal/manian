@@ -102,8 +102,7 @@ pub fn stop(w: &World, c: (i32, i32), k: usize) -> Option<(usize, V2, V2)> {
 }
 /// Every stop there is.
 pub fn stops(w: &World) -> Vec<V2> {
-    let n = crate::world::N as i32;
-    (0..n * n).filter(|i| w.zone.at(ci(i % n, i / n)).paved()).flat_map(|i| (0..4).filter_map(move |k| stop(w, (i % n, i / n), k))).map(|s| s.1).collect()
+    crate::world::cells().filter(|c| w.zone.at(ci(c.0, c.1)).paved()).flat_map(|c| (0..4).filter_map(move |k| stop(w, c, k))).map(|s| s.1).collect()
 }
 /// Whether somebody stands under the roof of a stop.
 fn sheltered(s: V3, yaw: f32, p: V3) -> bool {
@@ -182,7 +181,7 @@ pub struct Bus {
 
 /// One line for every district of a city, and one to its football ground.
 pub fn ends(w: &World, city: usize) -> Vec<End> {
-    let Some(c) = w.places.iter().filter(|p| p.kind == Kind::City).nth(city) else { return Vec::new() };
+    let Some(c) = w.cities().nth(city) else { return Vec::new() };
     let mid = w.node(ni(c.node.0, c.node.1));
     let reach = (c.radius / crate::world::CELL) as i32 + 2;
     let mut out: Vec<End> = Vec::new();
@@ -201,12 +200,30 @@ pub fn ends(w: &World, city: usize) -> Vec<End> {
                 best = Some((v, n, w.district(w.node(n) + v2(4.0, 4.0))));
             }
         }
-        if let Some((_, node, name)) = best.filter(|b| !b.2.is_empty() && out.iter().all(|e| e.name != b.2)) {
+        if let Some((_, node, name)) = best.filter(|b| !b.2.is_empty() && b.2 != c.name && out.iter().all(|e| e.name != b.2)) {
             out.push(End { name, node, line: 0 });
         }
     }
     let ground = w.places.iter().filter(|p| p.kind == Kind::Stadium).map(|p| (p, ni(p.node.0, p.node.1))).find(|(_, n)| (w.node(*n) - mid).len() < c.radius + 900.0);
     out.extend(ground.map(|(p, node)| End { name: p.name, node, line: 0 }));
+    // A small city without a harbour or an industrial estate gets lines to its gates instead.
+    while out.len() < 4 {
+        let away = |n: usize| out.iter().map(|e| (w.node(e.node) - w.node(n)).len()).fold(f32::MAX, f32::min);
+        let own = (-reach..=reach).flat_map(|b| (-reach..=reach).map(move |a| (c.node.0 + a, c.node.1 + b))).filter(|q| usize::from(w.owner.at(ci(q.0, q.1))) == city + 1);
+        let far = own.map(|q| ni(q.0, q.1)).filter(|n| w.neighbours(*n).filter(|x| x.3 == AVENUE).count() >= 2).max_by(|a, b| away(*a).total_cmp(&away(*b)));
+        let Some(node) = far else { break };
+        let d = w.node(node) - mid;
+        let name = match (d.x.abs() > d.y.abs(), d.x < 0.0, d.y < 0.0) {
+            (true, false, _) => "Doğu Kapısı",
+            (true, true, _) => "Batı Kapısı",
+            (false, _, false) => "Güney Kapısı",
+            (false, _, true) => "Kuzey Kapısı",
+        };
+        if out.iter().any(|e| e.name == name) {
+            break;
+        }
+        out.push(End { name, node, line: 0 });
+    }
     for (k, e) in out.iter_mut().enumerate() {
         e.line = (city as u32 + 1) * 10 + k as u32 + 1;
     }
@@ -226,12 +243,12 @@ pub fn leads(w: &World, ends: &[End], came: usize, at: usize) -> Option<(End, Ve
 fn city_of(w: &World, p: V2) -> Option<usize> {
     let (i, j) = World::cell_of(p);
     let own = usize::from(w.owner.at(ci(i, j)));
-    if (1..=3).contains(&own) {
+    if (1..=crate::world::CITIES).contains(&own) {
         return Some(own - 1);
     }
     // The last stretch to a stadium lies outside the city.
     let far = |c: &crate::world::Place| (w.node(ni(c.node.0, c.node.1)) - p).len() - c.radius;
-    w.places.iter().filter(|c| c.kind == Kind::City).enumerate().map(|(k, c)| (k, far(c))).filter(|x| x.1 < 1000.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
+    w.cities().enumerate().map(|(k, c)| (k, far(c))).filter(|x| x.1 < 1000.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
 }
 
 /// Corners on the way to `s`, which lies on the road between the two given, from about 150 metres before it.
@@ -786,7 +803,7 @@ mod tests {
     fn stops_stand_in_every_city_and_fit_their_kerb() {
         let w = World::generate();
         let all = stops(&w);
-        for c in 0..3 {
+        for c in 0..crate::world::CITIES {
             assert!(all.iter().filter(|p| city_of(&w, **p) == Some(c)).count() > 10, "city {c}");
         }
         let seat = way_in(SEAT);
@@ -796,7 +813,7 @@ mod tests {
     #[test]
     fn every_city_has_lines_that_lead_somewhere() {
         let w = World::generate();
-        for city in 0..3 {
+        for city in 0..crate::world::CITIES {
             let all = ends(&w, city);
             println!("seen, {:?}", all.iter().map(|e| (e.line, e.name)).collect::<Vec<_>>());
             assert!(all.len() >= 4, "too few lines in city {city}");
@@ -813,6 +830,7 @@ mod tests {
                     }
                 }
             }
+            println!("seen, {lost} lost");
             assert!(lost <= 3, "{lost} ways out of a terminus lead nowhere");
         }
     }

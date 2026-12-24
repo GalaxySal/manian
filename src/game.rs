@@ -230,6 +230,7 @@ pub struct Item {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Buy {
+    Voyage(crate::ferry::Trip),
     Heal(u32),
     Cup(Drink),
     Gun(usize),
@@ -490,6 +491,7 @@ pub struct Game {
     pub hit_mark: f32,
     pub stats: Stats,
     pub save_now: bool,
+    pub tunnels: crate::bridge::Tunnels,
     pub goal_at: Option<V2>,
     pub cctv: bool,
     bumped: f32,
@@ -514,6 +516,8 @@ pub enum After {
     Cab,
     /// Asleep in the bus until the terminus.
     Doze,
+    /// Off the coach or the ferry in another city.
+    Land(crate::ferry::Trip),
     /// Opening to the courier, and closing after them.
     Answer,
     Shut,
@@ -716,6 +720,7 @@ impl Game {
             hit_mark: 0.0,
             stats: Stats::default(),
             save_now: false,
+            tunnels: crate::bridge::Tunnels::default(),
             goal_at: None,
             cctv: false,
             bumped: 0.0,
@@ -865,12 +870,8 @@ impl Game {
     fn place_name(&self) -> String {
         let p = self.me.pos.xz();
         let (i, j) = World::cell_of(p);
-        let city = match self.world.owner.at(ci(i, j)) {
-            1 => "Kordelya",
-            2 => "Taşhisar",
-            3 => "Demirkent",
-            _ => "",
-        };
+        let own = usize::from(self.world.owner.at(ci(i, j)));
+        let city = own.checked_sub(1).filter(|k| *k < crate::world::CITIES).and_then(|k| self.world.cities().nth(k)).map_or("", |c| c.name);
         let d = self.world.district(p);
         if city.is_empty() { d.to_string() } else { format!("{city}, {d}") }
     }
@@ -886,7 +887,7 @@ impl Game {
             self.dispatch = if before == 0 { 3.5 } else { 1.0 };
             let at = self.place_name();
             let who =
-                if self.world.owner.at(ci(World::cell_of(self.me.pos.xz()).0, World::cell_of(self.me.pos.xz()).1)).wrapping_sub(1) < 3 { ["Polis", "Police"] } else { ["Jandarma", "Gendarmerie"] };
+                if crate::world::is_city(self.world.owner.at(ci(World::cell_of(self.me.pos.xz()).0, World::cell_of(self.me.pos.xz()).1))) { ["Polis", "Police"] } else { ["Jandarma", "Gendarmerie"] };
             let [t, e] = [
                 ["{w} {p} çevresinde bir şüpheliyi arıyor.", "{w} are looking for a suspect near {p}."],
                 ["{p}: saldırı ihbarı. {w} ekip gönderdi.", "{p}: assault reported. {w} dispatched."],
@@ -1862,6 +1863,7 @@ impl Game {
             }
             After::Cab => self.cab_ride(),
             After::Doze => self.doze_off(),
+            After::Land(t) => self.land(t),
             After::Sleep => self.lie_down(),
             After::Rise => self.get_up(),
             After::Answer => self.answer_door(),
@@ -2051,7 +2053,7 @@ impl Game {
                     p += (d.norm() * (0.55 - d.len())).at(0.0);
                 }
             }
-            let (g, kind) = self.world.ground(p.xz());
+            let (g, kind) = self.world.ground_by(p);
             let (g, kind) = tread(&self.streamer, p).filter(|y| *y > g).map_or((g, kind), |y| (y, 2));
             (self.me.ground, self.me.kind) = (g, kind);
             self.me.swim = SEA - g > if self.me.swim { 1.3 } else { 1.45 } && p.y < SEA + 0.2;
@@ -2654,7 +2656,7 @@ impl Game {
         if self.at_farm(hit, &use_key) {
             return;
         }
-        if self.at_stop(input, set, dt) {
+        if self.at_terminal(input, set) || self.at_stop(input, set, dt) {
             return;
         }
         let turn_key = config::key_name(set.key(Act::Reload));
@@ -2787,7 +2789,7 @@ impl Game {
                 break;
             }
         }
-        p.y = self.world.ground(p.xz()).0.max(pos.y - 0.2);
+        p.y = self.world.ground_by(p).0.max(pos.y - 0.2);
         self.me.pos = p;
         self.me.vel = vel * 0.6;
         self.me.yaw = yaw;
@@ -2816,6 +2818,7 @@ impl Game {
             return;
         }
         self.work_bed(input, set);
+        self.at_terminal(input, set);
         self.bunk(input, set);
         let stick = input.walk(set);
         let view = self.eye();
@@ -3185,7 +3188,7 @@ impl Game {
                     c.t += out;
                 }
             }
-            let floor = self.world.height(c.t.xz());
+            let floor = self.world.height_by(c.t);
             c.t.y = if self.me.under { c.t.y.max(floor + 0.25).min(SEA - 0.22) } else { c.t.y.max(floor.max(SEA) + 0.25) };
             if let Some(low) = self.over_seats(c.t) {
                 c.t.y = c.t.y.max(low);
@@ -3642,7 +3645,7 @@ impl Game {
         if self.job.is_none() {
             let offer = match kind {
                 Some(cars::TAXI) => Some((JobKind::Taxi, tr("Taksiye çık", "Drive a shift"))),
-                Some(k) => Self::firm_for(k, ride.map_or(Form::None, |r| r.1)).map(|f| (JobKind::Cargo(f), tr("Kargo vardiyası", "Haulage shift"))),
+                Some(k) => Self::firm_for(k, ride.map_or(Form::None, |r| r.1), self.world.land_at(self.me.pos.xz())).map(|f| (JobKind::Cargo(f), tr("Kargo vardiyası", "Haulage shift"))),
                 None => None,
             };
             if let Some((k, label)) = offer
@@ -3870,6 +3873,7 @@ impl Game {
             Buy::Collect(_) | Buy::Browse | Buy::Track | Buy::Advice | Buy::Promote => return self.answer_hub(item.act),
             Buy::Fetch | Buy::Books => return self.answer_school(item.act),
             Buy::Floor(f) => return self.send_lift(f),
+            Buy::Voyage(t) => return self.embark(t, item.price),
             Buy::Buzz(no) => return self.buzz(no),
             Buy::Lane => return self.pay_lane(),
             Buy::Lease(no, buy) => {
@@ -4230,6 +4234,7 @@ impl Game {
             self.draw_office(s);
             self.draw_bed(s);
         } else {
+            self.draw_tunnels(s);
             self.draw_track(&mut s.objects);
             self.draw_animals(s);
             self.draw_farm(s);
@@ -4507,8 +4512,8 @@ impl Game {
         let (i, j) = World::cell_of(p);
         let urban = match self.world.owner.at(ci(i, j)) {
             0 => 0.0,
-            1..=3 => 1.0,
-            crate::world::TOWN.. => 0.5,
+            k if crate::world::is_city(k) => 1.0,
+            k if crate::world::is_town(k) => 0.5,
             _ => 0.35,
         };
         let coast = 1.0 - smooth(0.0, 9.0, self.world.height(p));

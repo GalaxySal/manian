@@ -703,16 +703,16 @@ mod tests {
     #[test]
     fn grounds_leave_the_rest_of_the_country_as_it_was() {
         let (a, b) = (World::raised(false), World::raised(true));
-        let count = |w: &World| {
-            (0..crate::world::N as i32)
-                .flat_map(|j| (0..crate::world::N as i32).map(move |i| (i, j)))
-                .flat_map(|c| crate::city::buildings(w, c))
-                .map(|b| (b.id, b.q.map(|p| [p.x.to_bits(), p.y.to_bits()])))
-                .collect::<Vec<_>>()
-        };
-        assert!(count(&a) == count(&b));
-        assert_eq!(a.places.len() + 3, b.places.len());
-        assert_eq!(a.schools.len(), b.schools.len());
-        assert_eq!(a.flags.len(), b.flags.len());
+        let homes = |w: &World| crate::world::cells().filter(|c| w.land_of(*c) == 0).flat_map(|c| crate::city::buildings(w, c)).map(|b| (b.id, b.q[0])).collect::<Vec<_>>();
+        let (was, now) = (homes(&a), homes(&b));
+        assert_eq!(was.len(), now.len());
+        assert!(was.iter().zip(&now).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).len() < 0.1));
+        let here = |w: &World, k: Kind| w.places.iter().filter(|p| p.kind == k && w.land_of(p.node) == 0).count();
+        for k in [Kind::City, Kind::Town, Kind::Village, Kind::Prison, Kind::Airfield, Kind::Lighthouse, Kind::Beach] {
+            assert_eq!(here(&a, k), here(&b, k), "{k:?}");
+        }
+        assert_eq!((here(&a, Kind::Stadium), here(&b, Kind::Stadium)), (0, 3));
+        assert_eq!(a.schools.len(), b.schools.iter().filter(|s| b.land_of(s.cell) == 0).count());
+        assert_eq!(a.flags.len(), b.flags.iter().filter(|f| b.land_at(f.xz()) == 0).count());
     }
 }

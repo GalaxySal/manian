@@ -108,7 +108,7 @@ pub fn build(source: &str, layout: usize, dialect: Dialect, defines: &[&str]) ->
     (vs, ps)
 }
 
-fn mark(parts: &[&[u8]]) -> u64 {
+pub fn mark(parts: &[&[u8]]) -> u64 {
     parts.iter().flat_map(|p| p.iter()).fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
 }
 /// What the graphics layer needs to make a program: Direct3D bytecode, kept on disk between runs, or GLSL text.

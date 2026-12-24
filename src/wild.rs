@@ -36,7 +36,7 @@ impl Game {
         }
         let a = self.rng.f() * TAU;
         let p = self.me.pos.xz() + v2(a.cos(), a.sin()) * self.rng.range(NEAR, FAR - 40.0);
-        if !self.haunt(p) || forest(p) < 0.3 {
+        if !self.haunt(p) || forest(&self.world, p) < 0.3 {
             return;
         }
         let dark = !(6.0..19.0).contains(&self.hour);

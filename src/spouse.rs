@@ -275,7 +275,7 @@ impl Game {
             None => {
                 q = slide(&self.streamer, q, 0.28, 1.7);
                 let step = crate::phys::tread(&self.streamer, q).unwrap_or(f32::MIN);
-                damp(q.y, self.world.ground(q.xz()).0.max(step), 14.0, dt)
+                damp(q.y, self.world.ground_by(q).0.max(step), 14.0, dt)
             }
         };
         q.y = base + SEAT * smooth(0.0, 1.0, sit);

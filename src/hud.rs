@@ -6,9 +6,11 @@ use crate::game::{Game, Mark, MarkKind, View};
 use crate::math::*;
 use crate::ui::{Col, Font, INK, MOSS, MUSTARD, OXIDE, PAPER, Ui, fade, tr, upper};
 use crate::weapons::{self, ALL};
-use crate::world::{AVENUE, CELL, COUNTRY, DIRS, HALF, HALF_W, HIGHWAY, Kind, M, N, World, Zone, ci, ni, node_ij};
+use crate::world::{AVENUE, CELL, COUNTRY, DIRS, EDGE, HALF_W, HI, HIGHWAY, Kind, LO, M, World, Zone, ci, ni, node_ij};
 
-const PX: usize = 1024;
+const PX: usize = 2048;
+/// Below this scale the map shows roads as long strokes and leaves the streets out.
+const FAR: f32 = 0.05;
 const STREET_INK: Col = [250, 247, 238, 255];
 const CASING: Col = [150, 142, 124, 255];
 
@@ -19,6 +21,8 @@ pub struct Atlas {
     /// Every bus stop on the map.
     stops: Vec<V2>,
     roads: Vec<(V2, V2, u8)>,
+    /// The country roads and motorways again, in strokes of several blocks for the small scales.
+    strokes: Vec<(V2, V2, u8)>,
     center: V2,
     zoom: f32,
     drag: Option<V2>,
@@ -27,24 +31,26 @@ pub struct Atlas {
 
 pub fn paint_base(w: &World) -> Vec<u8> {
     let mut out = vec![255u8; PX * PX * 4];
-    let step = HALF * 2.0 / PX as f32;
+    let step = EDGE * 2.0 / PX as f32;
     let work = std::sync::Mutex::new(out.chunks_mut(PX * 4).enumerate().collect::<Vec<_>>());
     std::thread::scope(|s| {
-        for _ in 0..4 {
+        for _ in 0..8 {
             s.spawn(|| {
                 while let Some((j, row)) = work.lock().ok().and_then(|mut l| l.pop()) {
-                    let at = |i: usize, j: usize| w.height(v2((i as f32 + 0.5) * step - HALF, (j as f32 + 0.5) * step - HALF));
+                    let [here, below] = [j, j + 1].map(|j| (0..=PX).map(|i| w.height(v2((i as f32 + 0.5) * step - EDGE, (j as f32 + 0.5) * step - EDGE))).collect::<Vec<f32>>());
                     for (i, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                        let h = at(i, j);
-                        let (hx, hy) = (at(i + 1, j), at(i, j + 1));
+                        let (h, hx, hy) = (here.at(i), here.at(i + 1), below.at(i));
                         let col = if h < 0.0 {
                             v3(134.0, 166.0, 174.0).lerp(v3(104.0, 140.0, 154.0), smooth(0.0, -30.0, h))
                         } else {
-                            let p = v2((i as f32 + 0.5) * step - HALF, (j as f32 + 0.5) * step - HALF);
-                            let green = crate::chunk::forest(p) * smooth(3.0, 12.0, h);
+                            let p = v2((i as f32 + 0.5) * step - EDGE, (j as f32 + 0.5) * step - EDGE);
+                            let green = crate::chunk::forest(w, p) * smooth(3.0, 12.0, h);
+                            let [dry, snow] = w.climate(p, h);
                             let mut c = v3(232.0, 223.0, 200.0).lerp(v3(190.0, 200.0, 164.0), green.clamp(0.0, 1.0) * 0.8);
+                            c = c.lerp(v3(236.0, 214.0, 158.0), dry * 0.55);
                             c = c.lerp(v3(204.0, 186.0, 158.0), smooth(180.0, 640.0, h));
-                            let shade = ((h - hx) + (h - hy)) * 0.012;
+                            c = c.lerp(v3(240.0, 242.0, 244.0), snow * 0.8);
+                            let shade = ((h - hx) + (h - hy)) * 0.024;
                             c = c * (1.0 + shade.clamp(-0.14, 0.08));
                             let line = |k: f32| (h / k).floor() != (hx / k).floor() || (h / k).floor() != (hy / k).floor();
                             if line(50.0) { c * 0.88 } else { c }
@@ -115,6 +121,34 @@ fn flag(u: &mut Ui, c: V2, r: f32, col: Col) {
     u.shape([c + v2(0.0, -r), c + v2(r, 0.0), c + v2(0.0, r), c + v2(-r, 0.0)], col);
 }
 
+/// Follows every road between crossings and keeps a point of it now and then.
+fn strokes(w: &World) -> Vec<(V2, V2, u8)> {
+    let mut out = Vec::new();
+    let roads: Vec<usize> = w.roads().into_iter().enumerate().filter(|r| r.1).map(|r| r.0).collect();
+    for class in [COUNTRY, HIGHWAY] {
+        let next = |n: usize| w.neighbours(n).filter(move |e| e.3 == class).map(|e| e.0);
+        let mut seen = std::collections::HashSet::new();
+        let (first, rest): (Vec<usize>, Vec<usize>) = roads.iter().copied().filter(|n| next(*n).next().is_some()).partition(|n| next(*n).count() != 2);
+        for start in first.into_iter().chain(rest) {
+            for way in next(start) {
+                let (mut last, mut n, mut kept, mut run) = (start, way, start, 0);
+                while seen.insert((last.min(n), last.max(n))) {
+                    run += 1;
+                    let on = Some(n).filter(|n| next(*n).count() == 2).and_then(|n| next(n).find(|m| *m != last));
+                    let done = on.is_none_or(|m| seen.contains(&(n.min(m), n.max(m))));
+                    if run == 5 || done {
+                        out.push((w.node(kept), w.node(n), class));
+                        (kept, run) = (n, 0);
+                    }
+                    let Some(m) = on else { break };
+                    (last, n) = (n, m);
+                }
+            }
+        }
+    }
+    out
+}
+
 impl Atlas {
     pub fn new(w: &World, px: &[u8]) -> Self {
         let base = ffi::texture(PX as u32, PX as u32, 0, 1, Some(px));
@@ -131,7 +165,8 @@ impl Atlas {
             }
         }
         roads.sort_by_key(|r| if r.2 == COUNTRY { 3 } else { r.2 });
-        Self { base, guns, roads, stops: crate::bus::stops(w), center: V2::default(), zoom: 0.03, drag: None, moved: 0.0 }
+        let strokes = strokes(w);
+        Self { base, guns, roads, strokes, stops: crate::bus::stops(w), center: V2::default(), zoom: 0.03, drag: None, moved: 0.0 }
     }
     pub fn open(&mut self, at: V2) {
         self.center = at;
@@ -178,7 +213,7 @@ impl Atlas {
         let corners = [v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h)];
         let uv = corners.map(|q| {
             let p = back(q);
-            [(p.x + HALF) / (HALF * 2.0), (p.y + HALF) / (HALF * 2.0)]
+            [(p.x + EDGE) / (EDGE * 2.0), (p.y + EDGE) / (EDGE * 2.0)]
         });
         u.quad(corners, uv, [255; 4], self.base);
         let (i, j) = World::cell_of(me);
@@ -248,7 +283,7 @@ impl Atlas {
         let step = input.wheel as f32 + input.triggers().map_or(0.0, |(l, r)| (r - l) * dt * 8.0);
         if step != 0.0 {
             let old = self.zoom;
-            self.zoom = (self.zoom * 1.22f32.powf(step)).clamp(h / (HALF * 2.0), 0.9);
+            self.zoom = (self.zoom * 1.22f32.powf(step)).clamp(h / (EDGE * 2.0), 0.9);
             if input.wheel != 0 {
                 self.center += (cur - mid) * (1.0 / old - 1.0 / self.zoom);
             }
@@ -276,7 +311,10 @@ impl Atlas {
         if input.pad_key(0x1000) {
             pick = Some(mid);
         }
-        self.center = v2(self.center.x.clamp(-HALF, HALF), self.center.y.clamp(-HALF, HALF));
+        // The sheet always fills the window, or lies in its middle where it is too small to.
+        let room = [w, h - 44.0].map(|s| (EDGE - s * 0.5 / self.zoom).max(0.0));
+        let low = 22.0 / self.zoom;
+        self.center = v2(self.center.x.clamp(-room[0], room[0]), self.center.y.clamp(low - room[1], low + room[1]));
         let (z, c) = (self.zoom, self.center);
         if let Some(p) = pick {
             let p = c + (p - mid) * (1.0 / z);
@@ -285,14 +323,15 @@ impl Atlas {
         }
         let at = |p: V2| mid + (p - c) * z;
         u.rect(0.0, 0.0, w, h, [104, 140, 154, 255]);
-        let (a, b) = (at(v2(-HALF, -HALF)), at(v2(HALF, HALF)));
+        let (a, b) = (at(v2(-EDGE, -EDGE)), at(v2(EDGE, EDGE)));
         u.image(a.x, a.y, b.x - a.x, b.y - a.y, self.base, [0.0, 0.0, 1.0, 1.0], [255; 4]);
         let view = |p: V2| p.x > -60.0 && p.y > -60.0 && p.x < w + 60.0 && p.y < h + 60.0;
         let mut left = 3200usize;
-        for j in 0..N as i32 {
-            for i in 0..N as i32 {
+        let (a, b) = [v2(0.0, 0.0), v2(w, h)].map(|p| World::cell_of(c + (p - mid) * (1.0 / z))).into();
+        for j in (a.1 - 1).max(LO)..(b.1 + 2).min(HI) {
+            for i in (a.0 - 1).max(LO)..(b.0 + 2).min(HI) {
                 let k = g.world.zone.at(ci(i, j));
-                if k == Zone::Wild {
+                if k == Zone::Wild || z < FAR && !k.paved() {
                     continue;
                 }
                 let q = g.world.corners((i, j)).map(at);
@@ -302,9 +341,9 @@ impl Atlas {
                 }
             }
         }
-        let mut left = 6000usize;
         for pass in 0..2 {
-            for (a, b, class) in &self.roads {
+            let mut left = 5000usize;
+            for (a, b, class) in if z < FAR { &self.strokes } else { &self.roads } {
                 if *class < AVENUE && z < 0.17 || left == 0 {
                     continue;
                 }
@@ -343,22 +382,36 @@ impl Atlas {
             u.line(at(from), at(*p), 3.6, OXIDE);
             from = *p;
         }
-        for p in &g.world.places {
-            let q = at(g.world.node(ni(p.node.0, p.node.1)));
-            if !view(q) {
-                continue;
-            }
+        // Big names first; a smaller one that would run into them waits until there is room.
+        let rank = |k: Kind| match k {
+            Kind::City => 0,
+            Kind::Town => 1,
+            Kind::Quay | Kind::Airfield | Kind::Stadium => 2,
+            Kind::Village => 3,
+            _ => 4,
+        };
+        let mut order: Vec<_> = g.world.places.iter().map(|p| (rank(p.kind), p, at(g.world.node(ni(p.node.0, p.node.1))))).collect();
+        order.retain(|(r, _, q)| view(*q) && z > [0.0, 0.0, 0.03, 0.024, 0.045].at(*r));
+        order.sort_by_key(|o| o.0);
+        let mut taken: Vec<[f32; 4]> = Vec::new();
+        for (_, p, q) in order {
             let (f, col) = match p.kind {
                 Kind::City => (Font::Name, INK),
                 Kind::Town => (Font::Label, INK),
                 Kind::Village => (Font::Tiny, INK),
                 _ => (Font::Tiny, DEEP),
             };
+            let t = u.measure(f, p.name);
+            let (tx, ty) = (q.x - t * 0.5, q.y + if p.kind == Kind::City { -50.0 } else { 5.0 });
+            let tall = if p.kind == Kind::City { 34.0 } else { 20.0 };
+            let own = [tx - 6.0, ty, tx + t + 6.0, ty + tall];
+            if taken.iter().any(|r| own[0] < r[2] && own[2] > r[0] && own[1] < r[3] && own[3] > r[1]) {
+                continue;
+            }
+            taken.push(own);
             if p.kind != Kind::City {
                 u.disc(q, 3.0, col);
             }
-            let t = u.measure(f, p.name);
-            let (tx, ty) = (q.x - t * 0.5, q.y + if p.kind == Kind::City { -50.0 } else { 5.0 });
             u.text(f, tx + 1.0, ty + 1.0, p.name, fade(PAPER, 0.8));
             u.text(f, tx, ty, p.name, col);
         }

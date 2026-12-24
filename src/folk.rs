@@ -380,7 +380,7 @@ impl Game {
         }
         let (female, grey) = self.looks(p);
         let (i, j) = World::cell_of(p.pos.xz());
-        let rural = !(1..crate::world::TOWN).contains(&self.world.owner.at(ci(i, j)));
+        let rural = !crate::world::is_city(self.world.owner.at(ci(i, j)));
         nature(p.soul, female, grey, rural, self.region(p.pos.xz()))
     }
     fn tie(&self, soul: u32) -> Tie {
@@ -464,8 +464,8 @@ impl Game {
                 ("hurt", self.me.hp < 40.0),
                 ("dirty", self.utility.grime > 0.65),
                 ("shots", self.folk.shots > 0.0),
-                ("village", own == 0 || own >= crate::world::TOWN),
-                ("city", (1..=3).contains(&own)),
+                ("village", !crate::world::is_city(own) && !crate::world::is_town(own)),
+                ("city", crate::world::is_city(own)),
                 ("sea", outside && self.world.height(p.pos.xz()) < 4.0),
                 ("armed", self.me.weapon > 0),
                 ("wanted", self.wanted > 0),

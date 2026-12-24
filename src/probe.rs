@@ -54,7 +54,10 @@ pub struct Probe {
 impl Probe {
     pub fn load() -> Self {
         let a: Vec<String> = std::env::args().collect();
-        let text = a.get(1).and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        let text = a.get(1).map_or(Ok(String::new()), std::fs::read_to_string).unwrap_or_else(|e| {
+            println!("  script not read: {e}");
+            std::process::exit(2)
+        });
         Self {
             lines: text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(String::from).collect(),
             wait: 0.0,
@@ -193,8 +196,7 @@ impl Probe {
                 }
                 "zone" => {
                     let k = s(1).to_string();
-                    let n = crate::world::N as i32;
-                    let found = (0..n * n).map(|i| (i % n, i / n)).find(|c| format!("{:?}", g.world.zone.at(crate::world::ci(c.0, c.1))).eq_ignore_ascii_case(&k));
+                    let found = crate::world::cells().find(|c| format!("{:?}", g.world.zone.at(crate::world::ci(c.0, c.1))).eq_ignore_ascii_case(&k));
                     println!("  zone {k} {found:?}");
                     if let Some((i, j)) = found {
                         self.lines.push_front(format!("go {} {}", i + 1, j + 1));
@@ -233,6 +235,14 @@ impl Probe {
                     g.age = 0.0;
                 }
                 "shop" => g.probe_shop(s(1)),
+                "span" => {
+                    let yaw = g.probe_span(s(1), n(2) as usize, n(3) as usize);
+                    self.orbit = [yaw + n(4), n(5), n(6)];
+                }
+                "wheels" => g.probe_wheels(n(1) as usize, n(2)),
+                "hop" => g.me.pos.y += n(1),
+                "purse" => g.me.money = n(1) as i64,
+                "ferry" => g.probe_ferry(s(1), n(2) as usize, n(3)),
                 "break" => g.probe_break(n(1) as usize),
                 "typist" => g.probe_typist(n(1) as usize, v2(n(2), n(3))),
                 "list" => g.probe_list(s(1)),

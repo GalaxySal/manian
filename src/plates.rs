@@ -10,11 +10,10 @@ use crate::render::Object;
 use crate::tex;
 use crate::ui::{Font, INK, OXIDE, PAPER, Ui, fade, tr};
 use crate::wear::sign;
-use crate::world::Kind;
 use std::collections::{HashMap, hash_map::Entry};
 use std::rc::Rc;
 
-const REGIONS: [&str; 3] = ["KD", "TH", "DK"];
+const REGIONS: [&str; crate::world::CITIES] = ["KD", "TH", "DK", "HK", "ÇD", "MR", "VL"];
 const LETTERS: [u8; 23] = *b"ABCDEFGHIJKLMNOPRSTUVYZ";
 const N: u32 = LETTERS.len() as u32;
 /// Initials kept for the state, cabs and farm vehicles.
@@ -30,7 +29,7 @@ pub const WASH: i64 = 25;
 const READABLE: f32 = 22.0;
 const DUST: [f32; 3] = [0.46, 0.38, 0.28];
 
-/// What an unpainted number stands for: `region` 0..3, `number` 1..=999, `letters` as places in [`LETTERS`].
+/// What an unpainted number stands for: `region` by city, `number` 1..=999, `letters` as places in [`LETTERS`].
 pub fn code(region: u32, number: u32, letters: [u32; 3]) -> u32 {
     letters.iter().fold(region * 1000 + number, |c, l| c * N + l) + 1
 }
@@ -48,7 +47,7 @@ pub fn text(code: u32) -> String {
         return String::new();
     }
     let (r, n, l) = split(code);
-    format!("{} {n:03} {}", REGIONS.at(r.min(2)), triple(l))
+    format!("{} {n:03} {}", REGIONS.at(r.min(REGIONS.len() - 1)), triple(l))
 }
 fn polite(l: [u32; 3]) -> bool {
     !RUDE.contains(&triple(l).as_str())
@@ -66,7 +65,7 @@ pub fn issue(kind: usize, seed: u32, home: usize) -> u32 {
     };
     let place = |b: u8| LETTERS.iter().position(|l| *l == b).unwrap_or(0) as u32;
     // Most vehicles are from around here, some have come from further away.
-    let region = if first.is_some() || !hash(seed ^ 0x71A7).is_multiple_of(5) { home as u32 } else { hash(seed ^ 0x9E3) % 3 };
+    let region = if first.is_some() || !hash(seed ^ 0x71A7).is_multiple_of(5) { home as u32 } else { hash(seed ^ 0x9E3) % REGIONS.len() as u32 };
     let mut r = Rng::new(hash(seed ^ 0x504C) ^ 0x4154);
     let number = 100 + r.below(900) as u32;
     let mut l = [0; 3];
@@ -81,7 +80,7 @@ pub fn issue(kind: usize, seed: u32, home: usize) -> u32 {
             break;
         }
     }
-    code(region.min(2), number, l)
+    code(region.min(REGIONS.len() as u32 - 1), number, l)
 }
 /// How dirty a vehicle is when first seen.
 pub fn grime(kind: usize, seed: u32) -> f32 {
@@ -176,7 +175,7 @@ fn make(number: u32, kind: usize, dirt: u8) -> Mesh {
         face([-h.x + e, h.x - e], [a.min(b), a.max(b)], 0.0, ink);
     }
     let (r, n, l) = split(number);
-    let (region, digits, letters) = (REGIONS.at(r.min(2)), format!("{n:03}"), triple(l));
+    let (region, digits, letters) = (REGIONS.at(r.min(REGIONS.len() - 1)), format!("{n:03}"), triple(l));
     let mut words: Vec<(&str, f32, V2, [u8; 4])> = Vec::new();
     if short(kind) {
         let edge = -0.03;
@@ -278,7 +277,7 @@ impl Game {
     /// The city whose plates are given out around a place.
     pub fn region(&self, p: V2) -> usize {
         let far = |c: &crate::world::Place| (self.world.node(crate::world::ni(c.node.0, c.node.1)) - p).len() - c.radius;
-        self.world.places.iter().filter(|c| c.kind == Kind::City).enumerate().map(|(k, c)| (k, far(c))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |x| x.0.min(2))
+        self.world.cities().enumerate().map(|(k, c)| (k, far(c))).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |x| x.0)
     }
     fn taken(&self, plate: u32, but: u32) -> bool {
         self.cars.iter().any(|c| c.car.plate == plate && c.car.id != but)
@@ -433,7 +432,7 @@ pub fn form(u: &mut Ui, g: &Game, s: &Slate, [x, y, w]: [f32; 3]) {
     u.rect(px, py, pw, ph, ink);
     u.rect(px + 2.0, py + 2.0, pw - 4.0, ph - 4.0, ground);
     u.rect(px + 2.0, py + 2.0, 70.0, ph - 4.0, field);
-    u.center(Font::Name, px + 37.0, py + 20.0, REGIONS.at((s.region as usize).min(2)), PAPER);
+    u.center(Font::Name, px + 37.0, py + 20.0, REGIONS.at((s.region as usize).min(REGIONS.len() - 1)), PAPER);
     let cell = (pw - 72.0 - 34.0) / 6.0;
     for (i, m) in s.marks.iter().enumerate() {
         let c = px + 82.0 + cell * (i as f32 + 0.5) + if i > 2 { 14.0 } else { 0.0 };
@@ -456,7 +455,7 @@ mod tests {
 
     #[test]
     fn a_plate_reads_back_as_it_was_written() {
-        for (r, n, l) in [(0, 214, [0, 10, 20]), (2, 999, [22; 3]), (1, 1, [0; 3])] {
+        for (r, n, l) in [(0, 214, [0, 10, 20]), (6, 999, [22; 3]), (1, 1, [0; 3])] {
             let c = code(r, n, l);
             assert_eq!(split(c), (r as usize, n, l));
         }

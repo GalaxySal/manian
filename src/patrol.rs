@@ -390,7 +390,7 @@ impl Game {
         let (y, q) = (p.pos.y, p.pos + p.vel * dt);
         let mut q = slide(&self.streamer, q, 0.24, 1.7);
         let step = tread(&self.streamer, q).unwrap_or(f32::MIN);
-        q.y = damp(y, self.world.ground(q.xz()).0.max(step), 14.0, dt);
+        q.y = damp(y, self.world.ground_by(q).0.max(step), 14.0, dt);
         if let Some(p) = self.people.iter_mut().find(|p| p.id == id) {
             (p.pos, p.ground) = (q, q.y);
         }
@@ -398,7 +398,7 @@ impl Game {
     }
     fn in_city(&self, p: V2) -> bool {
         let (i, j) = World::cell_of(p);
-        (1..=3).contains(&self.world.owner.at(ci(i, j)))
+        crate::world::is_city(self.world.owner.at(ci(i, j)))
     }
     /// A vehicle of theirs standing at the roadside, in place of whatever was parked there.
     fn post_vehicle(&mut self, kind: usize, at: V2, yaw: f32, city: bool) -> u32 {
@@ -487,7 +487,7 @@ impl Game {
         let (w, me) = (&self.world, self.focus.xz());
         let (i, j) = World::cell_of(me);
         let look = (-self.cam.z).xz().norm();
-        (-3..=3).flat_map(|b| (-3..=3).map(move |a| (i + a, j + b))).filter(|c| c.0 > 0 && c.1 > 0).map(|c| ni(c.0, c.1)).find(|n| {
+        (-3..=3).flat_map(|b| (-3..=3).map(move |a| (i + a, j + b))).map(|c| ni(c.0, c.1)).find(|n| {
             let d = w.node(*n) - me;
             let wide = w.neighbours(*n).filter(|x| x.3 == AVENUE).count();
             (reach[0]..reach[1]).contains(&d.len()) && (d.norm().dot(look) < 0.35 || d.len() > reach[0] * 1.5) && wide >= 2 && w.neighbours(*n).count() >= 4 && self.in_city(w.node(*n))
@@ -1864,7 +1864,7 @@ impl Game {
             // The nearest road of the given class outside the cities.
             let w = self.world.clone();
             let me = self.me.pos.xz();
-            let all = (0..crate::world::N as i32).flat_map(|j| (0..crate::world::N as i32).map(move |i| ni(i, j)));
+            let all = crate::world::cells().map(|c| ni(c.0, c.1));
             let at =
                 all.filter(|n| !self.in_city(w.node(*n)) && w.neighbours(*n).filter(|x| x.3 == k as u8).count() > 1).map(|n| w.node(n)).min_by(|a, b| (*a - me).len2().total_cmp(&(*b - me).len2()));
             if let Some(p) = at {

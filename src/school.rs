@@ -102,6 +102,7 @@ impl School {
             color: rgb(0.93, 0.8, 0.56, 0.12),
             trim: rgb(0.95, 0.93, 0.88, 0.2),
             roof: Roof::Hip,
+            tile: rgb(0.95, 0.9, 0.86, 0.1),
             usage: Use::School,
             zone: w.zone.at(ci(self.cell.0, self.cell.1)),
         }

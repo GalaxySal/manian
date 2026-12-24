@@ -16,7 +16,7 @@ use crate::suite::money;
 use crate::tex;
 use crate::tractor::{HEAD, REACH};
 use crate::ui::{Font, icon, tr};
-use crate::world::{COUNTRY, HALF_W, Kind, World, Zone, ci};
+use crate::world::{COUNTRY, HALF_W, World, Zone, ci};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::rc::Rc;
 
@@ -94,9 +94,9 @@ impl Farm {
 }
 
 /// One farm beside a level stretch of road near each settlement of a kind that has room for it.
-pub fn lay_out(w: &World, kind: Kind) -> Vec<Farm> {
+pub fn lay_out(w: &World, fits: impl Fn(&crate::world::Place) -> bool) -> Vec<Farm> {
     let mut out: Vec<Farm> = Vec::new();
-    for q in w.places.iter().filter(|q| q.kind == kind) {
+    for q in w.places.iter().filter(|q| fits(q)) {
         let (i, j) = q.node;
         let edges = w.edges_in(i - 16, j - 16, i + 16, j + 16);
         let mut best: Option<(f32, Farm)> = None;
