@@ -21,7 +21,7 @@ Bu belge ileride yapılacak büyük işleri anlatır. Bilinen küçük eksikler 
 | 10 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) **bitti** | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
 | 11 | [Kamyonetler](#kamyonetler) **bitti** | Tek parça araç; mevcut fizik yeter |
 | 12 | [Tırlar](#tırlar) **bitti** | Yeni fizik ister: çekici ve dorse |
-| 13 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
+| 13 | [Büyük harita](#büyük-harita) **bitti** | Yolları tırın dönüşüne göre kurulur; en riskli iş |
 | 14 | [Bürolarda F klavye](#bürolarda-f-klavye) **bitti** | Bağımsız ve küçük; öne alındı |
 | 15 | [Yazılımcılar kod yazıyor](#yazılımcılar-kod-yazıyor) **bitti** | F klavyedeki parmak hareketini kullanır, onunla birlikte yapıldı |
 | 16 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
@@ -238,6 +238,8 @@ Bunun için:
 - **Uzun yolculuk.** Hikâye görevleri bugünkü bölgede kalır; yeni yerler isteğe bağlıdır.
 - **Köprü ve tünel.** İkisi de yenidir; bugünkü yollar hep arazinin üstünden gider. Ayrı ayrı denenecek.
 
+**Durum:** Yapıldı (`src/lands.rs`, `src/bridge.rs`, `src/ferry.rs`, `src/roadbook.rs`). Harita 60 × 60 km'dir; yedi şehir, 40 kasaba ve 75 köy vardır. Eski ülke yerindedir: yolların bağlandığı altı kıyı karesi dışında yükseklik, yol ve bina numaraları aynıdır, bunu bir test denetler. Otoyollar askılı köprülerle ve tünellerle bağlanır. Her yeni şehrin yapı renkleri, çatıları ve ağaçları ayrıdır. Dört bölge firması eklendi: Başak Tahıl, Doruk Orman, Mirasol Balık, Asma Bağcılık. Şehirler arasında otobüs, beş iskele arasında arabalı feribot çalışır. Harita ekranı uzaktan sadeleşir, adlar üst üste binmez. Bulunan yollar `save/roads.bin` içinde saklanır; sürüm değişince yeniden bulunur.
+
 ## Karar bekleyenler
 
 Yanıt gelene kadar öneriler geçerlidir.
@@ -246,7 +248,7 @@ Yanıt gelene kadar öneriler geçerlidir.
 |---|---|
 | Hangi dövüş branşları? | Boks, güreş, judo, tekvando |
 | Araç adları? | Yıldız Çınar ve Yıldız Atlas; kullanmadan önce gerçek marka olup olmadığına bakılacak |
-| Yeni dört şehrin adı? | İş başlarken birlikte seçilecek |
+| Yeni dört şehrin adı? | Harmankent (doğu), Çamdoruk (kuzey), Mirasol (güney), Valdara (batı) kondu; `src/lands.rs` içinde tek yerden değişir |
 
 ## İnsanlarla konuşma
 

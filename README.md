@@ -91,7 +91,7 @@ Yayalara, duraktaki yolculara ve dükkân sahiplerine E ile seslenilir. Yukarı/
 
 Bütün motorlu araçların plakası vardır (`KD 214 ALV`): harfler bölgeyi gösterir, taksi, resmî araç, jandarma ve traktörün rengi ayrıdır. Aynı araç hep aynı plakayı taşır. Oto Sanayi'de araba yıkatılır ve özel plaka seçilir: rakam ve harfler yazılır, Enter takar. Aranırken polis telsizi bindiğin aracın rengini ve plakasını okur.
 
-Haritada üç şehir, 14 kasaba ve 26 köy vardır. Aralarında kaleler, antik tiyatrolar, rüzgâr santralleri, vericiler, kamplar, seralar ve mola tesisleri bulunur; hepsinin yolu vardır ve listesi tarayıcıdaki Körfez Rehberi'ndedir.
+Harita 60 × 60 km'dir: yedi şehir, 40 kasaba ve 75 köy vardır. Ortadaki ülkenin doğusunda buğday ovası ve Harmankent, kuzeyinde karlı dağlar ve Çamdoruk, güneyinde koylar ve Mirasol, batısında bağlar ve Valdara bulunur; otoyol, köprü ve tünellerle bağlanırlar. Aralarında kaleler, antik tiyatrolar, rüzgâr santralleri, vericiler, kamplar, seralar ve mola tesisleri bulunur; hepsinin yolu vardır ve listesi tarayıcıdaki Körfez Rehberi'ndedir.
 
 Nermin anahtarı verince oyun seni eve götürür: kapı ekranda, küçük haritada ve atlasta ev simgesiyle durur. Defne ilk gelişinde kapıda karşılar. Selim'in eşi Defne evde kendi gününü yaşar. E ile konuşulur, sarılınır, birlikte dışarı çıkılır; yanında yürür, arabada yan koltuğa oturur. Telefondan da aranır.
 
@@ -114,6 +114,8 @@ Okullar hafta içi açıktır: çocuklar sabah yürüyerek gelir, teneffüste ba
 Otobüsler semtler ve stadyumlar arasında numaralı hatlarda çalışır. Duraklar küçük haritada, atlasta ve telefon ile laptop haritasında otobüs simgesiyle durur. Durakta beklenince gelen hat ve süresi üstte yazar. Otobüs ön kapısını durağın önüne getirir, önce inenler iner; durağın içindeyken E ile binilir (kişi başı ₺15), yanından binilmez. Bekleyen başka yolcular da biner. İçeride E sonraki durakta indirir, Boşluk son durağa kadar uyuklatır. 01.00-05.30 arasında sefer yoktur; polis ararken şoför kapıyı açmaz.
 
 Lodos Yazılım'ın ofislerinde geliştiriciler hafta içi çalışır. Laptop, modem, telefon ve televizyon için çıkardıkları sürümler laptopta Ayarlar > Güncellemeler'den yüklenir ve cihazı gerçekten iyileştirir. Turuncu yelekli saha ekipleri sokaktaki dolapları günceller; aynı iş ofisten alınabilir, dolabın başında E basılı tutulur. Geliştiriciler F klavyede on parmak yazar; bastıkları harf o anda ekranlarında çıkar. Kimi kodunu elle yazar, kimi kurgusal yardımcı Yakamoz'un önerilerini okur, kimi ona görev verip gelen satırları inceler. Yanlarına gidince ekranları okunur, E ile ne yaptıkları sorulur. Arada tahta başına, kahveye ya da bir arkadaşının ekranına giderler.
+
+Şehirler arasında hızlı gitmek için merkezdeki durağın yanında sarı **OTOGAR** levhalı otomattan otobüs bileti, iskelelerde feribot bileti alınır; ikisi de E ile açılır. Feribota arabayla da binilir (tır ve dorse sığmaz). Yol saat olarak geçer. İş, görev ya da polis varken kalkmazlar. Her yeni bölgenin kendi yükü ve firması vardır: doğuda dökme buğday, kuzeyde tomruk, güneyde soğuk kasada balık, batıda üzüm. Bölge firması yalnızca kendi bölgesinde iş verir.
 
 Tır kullanmak için telefondan Kılavuz Sürüş Kursu'na yazılınır (₺1500); belgeyi alan Uzunyol Lojistik'in dorse işlerine çıkar. Çekiciyle dorsenin altına geri girilince bağlanır; inip mafsalın yanında E sıradaki işi yapar (hava hortumu, ayaklar, pim), R takmayla ayırma arasında geçer. Geri manevrada kılavuz çizgileri görünür, ayarlardan kapatılır. Dinlenme tesislerinin yedisinde tır parkı vardır; park hâlinde kabinde E ile uyunur.
 
@@ -176,6 +178,9 @@ Menüdeki Grafik sayfasında kalite düzeyi, çözünürlük ölçeği, gölge, 
 | `src/den.rs`, `src/race.rs` | Oyun odası ve bilgisayarı; içindeki yarış oyunu |
 | `src/sleep.rs`, `src/tv.rs`, `src/reel.rs` | Uyku ve yorgan; akıllı televizyon ve videoları |
 | `src/world.rs`, `src/sites.rs` | Harita, yollar ve yerleşimler; kır yerlerinin yapıları |
+| `src/lands.rs`, `src/bridge.rs` | Dört yeni bölge, iklimleri ve otoyolları; köprüler ve tüneller |
+| `src/ferry.rs` | Şehirlerarası otobüs, feribot ve iskeleler |
+| `src/roadbook.rs` | Bulunan yolların diskte saklanması |
 | `tools/bake/` | `people.bin`, `shots.bin` ve `voices.bin` dosyalarını kaynaklarından üretir |
 | `tools/shell/` | Launcher, kurucu ve paketleyici |
 | `examples/mods/` | Örnek görev ve örnek Zig eklentisi |
