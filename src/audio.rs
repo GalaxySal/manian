@@ -2,7 +2,7 @@
 use crate::ffi;
 use crate::math::*;
 use crate::music::{self, Track};
-use crate::radio::{OnAir, Song};
+use crate::radio::OnAir;
 use crate::voice;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
@@ -69,6 +69,14 @@ pub enum Snd {
     Whistles,
     Cheer,
     Gasp,
+    /// Curtain rings along a rail, cloth on its own, the beads of a blind and falling slats.
+    Rail,
+    Cloth,
+    Chain,
+    Slats,
+    /// Air let out of the brakes, and a trailer locking on.
+    Hiss,
+    Clunk,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(usize)]
@@ -90,6 +98,8 @@ pub enum Loop {
     Winch,
     /// Thousands of people waiting for a goal.
     Crowd,
+    /// The cooling unit of a trailer.
+    Reefer,
     Count,
 }
 #[derive(Clone, Copy, Default)]
@@ -124,9 +134,13 @@ pub struct Radio {
     pub thin: f32,
     /// A news programme: bulletins only, no songs.
     pub news: bool,
+    /// Where the speakers stand, if they are not all around, and how much a wall takes off the top.
+    pub from: Option<V3>,
+    pub dull: f32,
 }
 enum Msg {
     Speak(Option<Clip>),
+    Said(Clip, V3, f32),
     Tone(Clip),
     Flash(Clip),
     Play(Snd, Option<V3>, f32, f32),
@@ -137,10 +151,12 @@ enum Msg {
 }
 
 static LINK: OnceLock<mpsc::Sender<Msg>> = OnceLock::new();
-static BOOTH: OnceLock<mpsc::Sender<OnAir>> = OnceLock::new();
+static BOOTH: OnceLock<mpsc::Sender<(OnAir, bool)>> = OnceLock::new();
+/// The song the mixer holds, counted from one.
+static HELD: AtomicU32 = AtomicU32::new(0);
 static LEVEL: AtomicU32 = AtomicU32::new(0);
 #[cfg(feature = "probe")]
-pub const ALL: [Snd; 53] = [
+pub const ALL: [Snd; 59] = [
     Snd::Shot0,
     Snd::Shot1,
     Snd::Shot2,
@@ -194,6 +210,12 @@ pub const ALL: [Snd; 53] = [
     Snd::Whistles,
     Snd::Cheer,
     Snd::Gasp,
+    Snd::Rail,
+    Snd::Cloth,
+    Snd::Chain,
+    Snd::Slats,
+    Snd::Hiss,
+    Snd::Clunk,
 ];
 /// Everything sent to the device since the probe last emptied it.
 #[cfg(feature = "probe")]
@@ -226,13 +248,35 @@ pub fn sting(t: Track) {
 /// Asks the booth for a song; it answers once the song is composed.
 pub fn tune(on: OnAir) {
     if let Some(l) = BOOTH.get() {
-        let _ = l.send(on);
+        let _ = l.send((on, true));
     }
+}
+/// Has the booth compose a song that will be wanted later.
+pub fn warm(on: OnAir) {
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    if LAST.swap(tag(on), Ordering::Relaxed) != tag(on)
+        && let Some(l) = BOOTH.get()
+    {
+        let _ = l.send((on, false));
+    }
+}
+fn tag(on: OnAir) -> u32 {
+    (on.station * 16 + on.song + 1) as u32
+}
+/// Whether the song has been composed and is in the mixer.
+pub fn ready(on: OnAir) -> bool {
+    HELD.load(Ordering::Relaxed) == tag(on)
 }
 /// Starts a line of dialogue, or cuts the current one short.
 pub fn speak(c: Option<Clip>) {
     if let Some(l) = LINK.get() {
         let _ = l.send(Msg::Speak(c));
+    }
+}
+/// A recorded voice coming out of something in the room.
+pub fn voice_at(c: Clip, at: V3, gain: f32) {
+    if let Some(l) = LINK.get() {
+        let _ = l.send(Msg::Said(c, at, gain));
     }
 }
 /// Plays a sound made elsewhere at the mixer's rate, right at the ear.
@@ -379,6 +423,7 @@ impl Mixer {
                     self.voices.retain(|v| !v.speech);
                     self.voices.extend(c.map(|clip| Voice { clip, at: 0.0, rate: voice::RATE / RATE, gain: 1.0, pos: None, lp: 0.0, wait: 0.0, speech: true }));
                 }
+                Msg::Said(clip, at, gain) => self.voices.push(Voice { clip, at: 0.0, rate: voice::RATE / RATE, gain, pos: Some(at), lp: 0.0, wait: 0.0, speech: false }),
                 Msg::Tone(clip) => self.voices.push(Voice { clip, at: 0.0, rate: 1.0, gain: 0.5, pos: None, lp: 0.0, wait: 0.0, speech: false }),
                 Msg::Flash(c) => self.flash = (c, -0.6),
                 Msg::Frame(f) => {
@@ -404,7 +449,10 @@ impl Mixer {
                     }
                 }
                 Msg::Sting(t) => self.sting = Some((t, 0)),
-                Msg::Song(on, c) => self.song = (Some(on), c, usize::MAX),
+                Msg::Song(on, c) => {
+                    self.song = (Some(on), c, usize::MAX);
+                    HELD.store(tag(on), Ordering::Relaxed);
+                }
             }
         }
         out.fill(0.0);
@@ -560,7 +608,13 @@ impl Mixer {
             return;
         }
         // A pocket set has no bass and little treble; a car's four speakers have more of both.
-        let (lo, hi) = (lerp(0.004, 0.05, r.thin), lerp(0.75, 0.3, r.thin));
+        let (lo, hi) = (lerp(0.004, 0.05, r.thin), lerp(lerp(0.75, 0.3, r.thin), 0.05, r.dull));
+        // Heard from one place in the room, the nearer ear gets more of it.
+        let side = r.from.map_or([1.0; 2], |p| {
+            let (l, r, _) = Self::place(&self.frame.ear, p, 9.0);
+            let k = 1.414 / l.hypot(r).max(1e-6);
+            [l * k, r * k]
+        });
         let mut loud = 0.0f32;
         let frames = out.len() / 2;
         for o in out.as_chunks_mut::<2>().0 {
@@ -577,14 +631,14 @@ impl Mixer {
                 *at = at.saturating_add(1);
                 x
             } else {
-                [noise1(&mut self.rng) * 0.07; 2]
+                [if r.on.is_some_and(|o| o.station == crate::radio::LOFI) { 0.0 } else { noise1(&mut self.rng) * 0.07 }; 2]
             };
             let x = x.map(|v| v * if live { 0.2 } else { 1.0 } + say);
-            for (((x, low), high), o) in x.into_iter().zip(&mut s.low).zip(&mut s.high).zip(o) {
+            for ((((x, low), high), o), k) in x.into_iter().zip(&mut s.low).zip(&mut s.high).zip(o).zip(side) {
                 *low += (x - *low) * lo;
                 *high += (x - *low - *high) * hi;
                 loud += high.abs();
-                *o += *high * s.gain;
+                *o += *high * s.gain * k;
             }
         }
         LEVEL.store((loud / frames.max(1) as f32 * 0.5).to_bits(), Ordering::Relaxed);
@@ -967,6 +1021,54 @@ fn clips() -> Vec<Clip> {
         stand(5.6, 70, |t| smooth(0.0, 0.22, t) * (1.0 - smooth(1.8, 5.5, t)), |t| 1.0 + 0.12 * smooth(0.0, 0.4, t)),
         // The breath of a near miss, falling in pitch.
         stand(1.7, 71, |t| smooth(0.0, 0.18, t) * (1.0 - smooth(0.45, 1.6, t)) * 0.7, |t| 1.0 - 0.28 * smooth(0.2, 1.2, t)),
+        {
+            // Sixteen wooden rings sliding, clicking as they bunch up.
+            let (mut n, mut m) = (Tone::new(73), Tone::new(74));
+            synth(1.5, move |t| {
+                let run = smooth(0.0, 0.12, t) * (1.0 - smooth(1.1, 1.45, t));
+                let clicks: f32 = (0..16).map(|k| 0.05 + 1.25 * (k as f32 / 16.0).powf(0.8) + 0.03 * unit(hash(k + 730))).map(|at| ring(t, at, &[(1460.0, 0.05, 90.0), (2380.0, 0.035, 120.0)])).sum();
+                n.band(700.0, 3400.0) * run * (0.13 + 0.05 * (t * 23.0 * TAU).sin()) + m.band(150.0, 1100.0) * run * 0.3 + clicks
+            })
+        },
+        {
+            let mut n = Tone::new(75);
+            synth(1.2, move |t| n.band(260.0, 2600.0) * smooth(0.0, 0.2, t) * (1.0 - smooth(0.5, 1.2, t)) * (0.26 + 0.1 * (t * 7.0 * TAU).sin()))
+        },
+        {
+            let mut n = Tone::new(76);
+            synth(1.5, move |t| {
+                let k = (t * 19.0).fract() / 19.0;
+                let on = smooth(0.0, 0.05, t) * (1.0 - smooth(1.35, 1.5, t));
+                (ring(k, 0.0, &[(3150.0, 0.07, 220.0), (4900.0, 0.05, 260.0)]) + n.band(300.0, 1500.0) * 0.12) * on
+            })
+        },
+        {
+            // Thin metal slats landing on one another.
+            let mut n = Tone::new(77);
+            synth(1.5, move |t| {
+                let taps: f32 = (0..30)
+                    .map(|k| (0.04 * k as f32 + 0.02 * unit(hash(k + 770)), 1.0 - k as f32 * 0.02))
+                    .map(|(at, a)| ring(t, at, &[(2050.0, 0.05 * a, 60.0), (3420.0, 0.04 * a, 75.0), (5230.0, 0.025 * a, 90.0)]))
+                    .sum();
+                taps + n.band(1600.0, 6400.0) * smooth(0.0, 0.05, t) * (1.0 - smooth(1.0, 1.4, t)) * 0.07
+            })
+        },
+        {
+            // A valve opens with a thump, then the air runs out.
+            let (mut n, mut m) = (Tone::new(78), Tone::new(79));
+            synth(1.1, move |t| {
+                n.band(1900.0, 8200.0) * smooth(0.0, 0.015, t) * (-t * 5.2).exp() * 0.8 + m.band(300.0, 1200.0) * (-t * 16.0).exp() * 0.5 + (t * 88.0 * TAU).sin() * (-t * 40.0).exp() * 0.35
+            })
+        },
+        {
+            // The pin strikes the plate and the jaw closes behind it.
+            let mut n = Tone::new(80);
+            synth(1.3, move |t| {
+                let low = [(74.0, 0.5, 11.0), (131.0, 0.3, 14.0), (412.0, 0.14, 13.0), (957.0, 0.07, 18.0)];
+                let jaw = [(610.0, 0.16, 26.0), (1480.0, 0.12, 34.0), (2350.0, 0.07, 44.0)];
+                ring(t, 0.0, &low) + ring(t, 0.17, &jaw) + n.band(90.0, 700.0) * (-t * 24.0).exp() * 0.7
+            })
+        },
     ];
     out.extend(list.into_iter().map(Arc::new));
     out
@@ -1021,8 +1123,8 @@ fn seamless(mut v: Vec<f32>) -> Vec<f32> {
 
 fn beds() -> Vec<Clip> {
     let slow = |t: f32, f: f32, s: u32| noise(t * f, 0.5, s, 0);
-    let mut n = [41u32, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55].map(Tone::new);
-    let [wind, city, sea, rain, insects, skid, tap, stove, fire, extra, tyre, blades, drum, winch, crowd] = &mut n;
+    let mut n = [41u32, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56].map(Tone::new);
+    let [wind, city, sea, rain, insects, skid, tap, stove, fire, extra, tyre, blades, drum, winch, crowd, cold] = &mut n;
     let mut hum = 0.0f32;
     let mut grit = 0.0f32;
     vec![
@@ -1067,6 +1169,12 @@ fn beds() -> Vec<Clip> {
             mains * (0.9 + 0.1 * (t * 3.5 * TAU).sin()) + winch.band(110.0, 620.0) * (0.22 + 0.06 * slow(t, 5.0, 10))
         })),
         seamless(stand(9.0, 72, |t| 0.34 + 0.2 * slow(t, 0.9, 11), |t| 0.72 + 0.1 * slow(t, 0.6, 12)).into_iter().map(|x| x * 0.8 + crowd.band(120.0, 900.0) * 0.12).collect()),
+        // A small diesel turning evenly under the rush of a fan.
+        seamless(synth(4.0, |t| {
+            let k = (t * 47.5).fract() / 47.5;
+            let knock = (-k * 260.0).exp() * ((k * 190.0 * TAU).sin() * 0.5 + (k * 520.0 * TAU).sin() * 0.2);
+            knock * (0.85 + 0.15 * (t * 23.75 * TAU).sin()) + cold.band(180.0, 1900.0) * 0.3
+        })),
     ]
     .into_iter()
     .map(Arc::new)
@@ -1074,18 +1182,30 @@ fn beds() -> Vec<Clip> {
 }
 
 /// Composes what the radio asks for, then the song after it so that programmes run on without a gap.
-fn booth(asked: &mpsc::Receiver<OnAir>, out: &mpsc::Sender<Msg>) {
+fn booth(asked: &mpsc::Receiver<(OnAir, bool)>, out: &mpsc::Sender<Msg>) {
     let mut ready: Option<(OnAir, music::Clip)> = None;
-    while let Ok(mut on) = asked.recv() {
+    while let Ok(mut ask) = asked.recv() {
         while let Ok(later) = asked.try_recv() {
-            on = later;
+            // Something to be heard now goes before something for later.
+            if later.1 || !ask.1 {
+                ask = later;
+            }
         }
-        let clip = ready.take().filter(|r| r.0.same(on)).map(|r| r.1).or_else(|| on.song().map(|s: &Song| s.render(4)));
+        let (on, now) = ask;
+        if !now {
+            if !ready.as_ref().is_some_and(|r| r.0.same(on)) {
+                ready = on.render(1).map(|c| (on, c));
+            }
+            continue;
+        }
+        let clip = ready.take().filter(|r| r.0.same(on)).map(|r| r.1).or_else(|| on.render(4));
         if let Some(mut c) = clip {
             voice::announce(&mut c, on.station, on.song);
             let _ = out.send(Msg::Song(on, c));
         }
-        ready = on.next().song().map(|s| (on.next(), s.render(1)));
+        if on.song().is_some() {
+            ready = on.next().render(1).map(|c| (on.next(), c));
+        }
     }
 }
 

@@ -855,7 +855,7 @@ impl Game {
             f.on = on;
         }
         if i < 64 {
-            let [state, set] = self.fixtures.entry((r.building.id, r.floor)).or_default();
+            let [state, set] = self.fixtures.entry((r.building.id, r.switches(i))).or_default();
             *state = *state & !(1 << i) | u64::from(on) << i;
             *set |= 1 << i;
         }

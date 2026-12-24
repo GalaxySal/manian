@@ -70,7 +70,7 @@ pub const APPS: [(App, [&str; 2], char, Col, V2); 15] = [
     (App::Mines, ["Mayın Tarlası", "Minefield"], icon::MINE, [170, 62, 52, 255], v2(452.0, 456.0)),
     (App::Snake, ["Yılan", "Snake"], icon::GAME, [70, 146, 62, 255], v2(600.0, 480.0)),
     (App::Race, ["Kıyı Ligi", "Coast League"], icon::CAR, [190, 34, 26, 255], v2(1000.0, 620.0)),
-    (App::Monitor, ["Görev Yöneticisi", "Task Manager"], icon::CHART, [34, 122, 120, 255], v2(640.0, 470.0)),
+    (App::Monitor, ["Görev Yöneticisi", "Task Manager"], icon::CHART, [34, 122, 120, 255], v2(960.0, 600.0)),
     (App::Programs, ["Programlar", "Programs"], icon::PARCEL, [150, 104, 62, 255], v2(780.0, 520.0)),
 ];
 /// Programs kept on the bar even when closed.
@@ -124,6 +124,8 @@ pub enum Site {
     Guide,
     Farm,
     League,
+    Kervan,
+    Mandal,
     Lost,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -149,6 +151,8 @@ pub enum Tap {
     Slide(Slide),
     Dark,
     Theme(usize),
+    /// The laptop's battery saver.
+    Saver,
     Glass,
     Tone(usize),
     Wall(usize),
@@ -185,7 +189,7 @@ pub enum Tap {
     /// The peeked page becomes a tab, beside the live one if true.
     Expand(bool),
     Order(usize),
-    Ride(usize),
+    Deal(crate::mall::Deal),
     Subscribe(usize),
     Update(usize),
     Renew,
@@ -215,21 +219,37 @@ pub enum Tap {
     Here,
     // The rest
     Tune(usize),
+    /// A piece for the games room.
+    Piece(usize),
+    // The task manager: a page, a part of the computer, a column to order by and a process
+    Leaf(usize),
+    Part(usize),
+    Column(usize),
+    Proc(usize),
     Key(char),
     Plot(usize),
     Again,
     /// A circuit of the racing game.
     Track(usize),
     Glow(usize),
+    /// What the ring behind the monitor follows.
+    Ring(usize),
     Lit,
+    /// A line of the main board's settings; one past the last saves them.
+    Board(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Power {
+pub enum Power {
     Off,
     Boot(f32),
+    /// The main board's own settings.
+    Board,
     Locked,
+    /// The PIN is being typed.
+    Pin(f32),
     Up,
+    Down(f32),
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
@@ -256,10 +276,33 @@ pub struct Win {
     pub scroll: f32,
     pub aim: f32,
     pub limit: f32,
+    /// Milliseconds its last pictures took to lay out, and the shapes in them.
+    pub cost: (f32, usize),
+}
+
+impl Win {
+    /// Opened a moment ago, so it is still being read.
+    pub fn fresh(&self) -> bool {
+        self.age < 0.5
+    }
+    pub fn shown(&self) -> bool {
+        !self.least
+    }
 }
 
 pub struct Desk {
-    power: Power,
+    pub power: Power,
+    /// Power, programs and first sign-in of the machine nobody sits at.
+    pub away: (Power, Vec<Win>, bool),
+    /// The big computer is the one in `power`.
+    pub here: bool,
+    /// A key was pressed to get through the start-up faster.
+    pub hurry: bool,
+    /// Chosen line of the board's settings.
+    pub aim: usize,
+    /// Colours round the edge of the picture, and when they were last looked at.
+    pub halo: crate::halo::Halo,
+    pub watched: f32,
     pub wins: Vec<Win>,
     pub pointer: V2,
     drag: Option<Drag>,
@@ -285,7 +328,6 @@ pub struct Desk {
     dirty: f32,
     pub web: Web,
     pub frost: Frost,
-    pub sold: Vec<(u32, usize)>,
     pub letter: Option<usize>,
     pub calc: Calc,
     pub lines: VecDeque<(String, bool)>,
@@ -311,13 +353,22 @@ pub struct Desk {
     pub form: Option<crate::modem::Form>,
     /// A program coming down from the net.
     pub fetch: Option<crate::programs::Fetch>,
+    /// How hard the laptop and the big computer work.
+    pub pulse: [crate::vitals::Vitals; 2],
+    pub panel: crate::manager::Panel,
     /// Signing in for the first time since it was switched on.
-    fresh: bool,
+    pub fresh: bool,
 }
 impl Default for Desk {
     fn default() -> Self {
         Self {
-            power: Power::Locked,
+            power: Power::Off,
+            away: (Power::Off, Vec::new(), true),
+            here: false,
+            hurry: false,
+            aim: 0,
+            halo: Default::default(),
+            watched: 0.0,
             wins: Vec::new(),
             pointer: v2(W * 0.5, H * 0.5),
             drag: None,
@@ -340,7 +391,6 @@ impl Default for Desk {
             dirty: 0.0,
             web: Web::default(),
             frost: Frost::default(),
-            sold: Vec::new(),
             letter: None,
             calc: Calc::default(),
             lines: VecDeque::new(),
@@ -361,6 +411,8 @@ impl Default for Desk {
             turn: 0,
             form: None,
             fetch: None,
+            pulse: Default::default(),
+            panel: Default::default(),
             fresh: true,
         }
     }
@@ -570,7 +622,7 @@ impl Desk {
         let r = [at.x, at.y, size.x, size.y];
         // The racing game takes the whole screen where it runs.
         let (r, was) = if a == App::Race && g.at_tower() { ([0.0, 0.0, W, H - BAR], Some(r)) } else { (r, None) };
-        self.wins.push(Win { app: a, r, was, least: false, age: 0.0, scroll: 0.0, aim: 0.0, limit: 0.0 });
+        self.wins.push(Win { app: a, r, was, least: false, age: 0.0, scroll: 0.0, aim: 0.0, limit: 0.0, cost: (0.0, 0) });
     }
     pub fn close(&mut self, a: App) {
         if a == App::Notes {
@@ -628,6 +680,7 @@ impl Desk {
                 self.keep_note();
             }
         }
+        self.change_seat(g.rig.tower);
         if self.was_on && !g.rig.on {
             self.keep_note();
             self.drag = None;
@@ -635,18 +688,16 @@ impl Desk {
         }
         if g.rig.on && !self.was_on {
             album.load();
-            if self.power == Power::Off {
-                self.power = Power::Boot(0.0);
+            if self.power == Power::Off && !self.starved(g) {
+                self.switch_on();
             }
         }
         self.was_on = g.rig.on;
         g.rig.motor = None;
-        if let Power::Boot(t) = &mut self.power {
-            *t += dt * if g.rig.parts.at(crate::gadgets::DISK) { 2.0 } else { 1.0 };
-            if *t > 2.6 {
-                self.power = Power::Locked;
-            }
-        }
+        self.run_supply(g, dt);
+        self.run_power(g, dt);
+        self.run_vitals(g, dt);
+        self.follow_picture(g, dt);
         if !g.rig.on {
             return;
         }
@@ -672,6 +723,8 @@ impl Desk {
             self.act(g, set, album, Tap::Unlock);
         } else if self.power == Power::Up {
             self.keys(g, set, input, dt);
+        } else {
+            self.early_keys(g, input);
         }
         self.mouse(g, set, album, input);
         self.league(g, input, dt);
@@ -708,7 +761,7 @@ impl Desk {
     fn escape(&mut self, g: &mut Game) {
         if self.fly != Fly::None {
             self.fly = Fly::None;
-        } else if self.top() != Some(App::Web) || !(self.web.back_out() || self.form.take().is_some()) {
+        } else if self.power != Power::Up || self.top() != Some(App::Web) || !(self.web.back_out() || self.form.take().is_some()) {
             g.rig.on = false;
         }
     }
@@ -972,14 +1025,9 @@ impl Desk {
             }
             Tap::Quick => self.fly = toggle(self.fly, Fly::Quick),
             Tap::Calendar => self.fly = toggle(self.fly, Fly::Calendar),
-            Tap::Unlock => {
-                self.power = Power::Up;
-                if std::mem::take(&mut self.fresh) {
-                    let list: Vec<App> = g.rig.shelf.starts().collect();
-                    list.into_iter().for_each(|a| self.launch(a, g));
-                }
-                audio::ui(Snd::Switch);
-            }
+            Tap::Saver => g.mains.laptop.saver = !g.mains.laptop.saver,
+            Tap::Unlock => self.power = Power::Pin(0.0),
+            Tap::Board(k) => self.board_act(g, k),
             Tap::Lock => self.power = Power::Locked,
             Tap::Sleep => {
                 self.power = Power::Locked;
@@ -988,8 +1036,7 @@ impl Desk {
             Tap::Halt => {
                 self.keep_note();
                 self.wins.clear();
-                (self.power, self.fresh) = (Power::Off, true);
-                g.rig.on = false;
+                (self.power, self.fresh) = (Power::Down(0.0), true);
             }
             Tap::Dark => g.rig.theme = usize::from(!g.rig.dark),
             Tap::Theme(k) => g.rig.theme = k,
@@ -1015,6 +1062,16 @@ impl Desk {
         }
     }
 
+    /// Shows the desktop, with the programs that start by themselves if the machine was off.
+    pub fn enter(&mut self, g: &Game) {
+        self.power = Power::Up;
+        if std::mem::take(&mut self.fresh) {
+            let list: Vec<App> = g.rig.shelf.starts().collect();
+            list.into_iter().for_each(|a| self.launch(a, g));
+        }
+        audio::ui(Snd::Switch);
+    }
+
     #[cfg(feature = "probe")]
     pub fn probe_press(&mut self, g: &mut Game, set: &mut Settings, album: &mut Album, what: &str) {
         match self.hits.iter().rev().map(|h| h.1).find(|t| format!("{t:?}") == what) {
@@ -1031,7 +1088,7 @@ impl Desk {
             self.launch(a.0, g);
         }
         self.web.visit(
-            [Site::Start, Site::Post, Site::Store, Site::Cars, Site::Bank, Site::Sky, Site::Fiber, Site::Guide, Site::Farm, Site::Lost, Site::Modem, Site::League]
+            [Site::Start, Site::Post, Site::Store, Site::Cars, Site::Bank, Site::Sky, Site::Fiber, Site::Guide, Site::Farm, Site::Lost, Site::Modem, Site::League, Site::Kervan, Site::Mandal]
                 .get(site)
                 .copied()
                 .unwrap_or(Site::Start),
@@ -1044,22 +1101,13 @@ impl Desk {
         hits.clear();
         rails.clear();
         let look = Look::of(g, &self.frost);
+        let from = u.batch.verts.len();
         let mut p = Pen { u, hits: &mut hits, rails: &mut rails, look, pointer: self.pointer, area: [0.0, 0.0, W, H], y: 0.0 };
         let all = [0.0, 0.0, W, H];
         p.view(all);
         match self.power {
-            Power::Off => p.u.rect(0.0, 0.0, W, H, [4, 5, 7, 255]),
-            Power::Boot(t) => {
-                p.u.rect(0.0, 0.0, W, H, [4, 5, 7, 255]);
-                let a = (t * 1.6).min(1.0);
-                sail(p.u, v2(W * 0.5, H * 0.42), 46.0, fade(WHITE, a), fade([110, 214, 224, 255], a));
-                for k in 0..5 {
-                    let q = (t * 0.75 - k as f32 * 0.07).fract();
-                    let s = q * q * (3.0 - 2.0 * q) * TAU;
-                    p.u.round([W * 0.5 + s.sin() * 15.0 - 2.2, H * 0.68 - s.cos() * 15.0 - 2.2, 4.4, 4.4], 2.2, fade(WHITE, a));
-                }
-            }
-            Power::Locked => {
+            Power::Off | Power::Boot(_) | Power::Board | Power::Down(_) => self.draw_power(&mut p, g),
+            Power::Locked | Power::Pin(_) => {
                 wallpaper(p.u, g, album);
                 p.u.rect(0.0, 0.0, W, H, [6, 10, 16, 70]);
                 p.u.mid(Font::Clock, W * 0.5, 104.0, &g.stamp(), WHITE);
@@ -1068,9 +1116,16 @@ impl Desk {
                 p.u.icon(v2(W * 0.5, 464.0), icon::PERSON, 1.5, WHITE);
                 p.u.mid(Font::Head, W * 0.5, 514.0, "Selim", WHITE);
                 let r = [W * 0.5 - 86.0, 562.0, 172.0, 36.0];
-                let over = p.tap(r, Tap::Unlock);
-                p.u.round(r, 6.0, [255, 255, 255, if over { 84 } else { 52 }]);
-                p.u.mid(Font::Label, W * 0.5, 569.0, tr("Oturum aç", "Sign in"), WHITE);
+                if let Power::Pin(t) = self.power {
+                    for k in 0..4 {
+                        let c = v2(W * 0.5 + (k as f32 - 1.5) * 24.0, 580.0);
+                        p.u.disc(c, 6.0, if t > 0.08 + k as f32 * 0.14 { WHITE } else { [255, 255, 255, 70] });
+                    }
+                } else {
+                    let over = p.tap(r, Tap::Unlock);
+                    p.u.round(r, 6.0, [255, 255, 255, if over { 84 } else { 52 }]);
+                    p.u.mid(Font::Label, W * 0.5, 569.0, tr("Oturum aç", "Sign in"), WHITE);
+                }
             }
             Power::Up => {
                 self.lower(&mut p, g, set, atlas, album);
@@ -1081,7 +1136,10 @@ impl Desk {
                 self.bar(&mut p, g);
                 match self.fly {
                     Fly::Start => self.start(&mut p, g, album),
-                    Fly::Quick => quick(&mut p, g, set),
+                    Fly::Quick => {
+                        let words = (!self.here).then(|| self.cell_words(g));
+                        quick(&mut p, g, set, words.as_deref());
+                    }
                     Fly::Calendar => calendar(&mut p, g),
                     Fly::None => {}
                 }
@@ -1089,7 +1147,10 @@ impl Desk {
             }
         }
         p.view(all);
-        if g.rig.on && !matches!(self.power, Power::Off | Power::Boot(_)) {
+        self.watch(u, from, g, album);
+        let mut p = Pen { u, hits: &mut hits, rails: &mut rails, look, pointer: self.pointer, area: all, y: 0.0 };
+        p.view(all);
+        if g.rig.on && !matches!(self.power, Power::Off | Power::Boot(_) | Power::Down(_)) {
             arrow(p.u, self.pointer);
         }
         u.clip(None);
@@ -1113,6 +1174,10 @@ impl Desk {
         p.view([0.0, 0.0, W, H]);
         self.lower(&mut p, g, set, atlas, album);
         u.clip(None);
+    }
+    /// Whether one of the shops is open in the browser.
+    pub fn shopping(&self, g: &Game) -> bool {
+        g.rig.on && self.wins.iter().any(|w| w.app == App::Web) && [Site::Kervan, Site::Mandal, Site::Cars].into_iter().any(|s| self.web.shows(s))
     }
     pub fn running(&self) -> bool {
         self.power == Power::Up
@@ -1183,7 +1248,9 @@ impl Desk {
         p.view([inner[0], inner[1], inner[2], inner[3].min(H - BAR - inner[1])]);
         p.area = inner;
         p.y = inner[1] - scroll;
+        let (from, start) = (p.u.batch.verts.len(), std::time::Instant::now());
         self.contents(p, a, inner, g, set, atlas, album);
+        let spent = (start.elapsed().as_secs_f32() * 1000.0, (p.u.batch.verts.len() - from) / 4);
         let [_, py, _, ph] = p.area;
         let limit = (p.y + scroll + 14.0 - py - ph).max(0.0);
         if limit > 1.0 {
@@ -1193,6 +1260,7 @@ impl Desk {
         p.view([0.0, 0.0, W, H]);
         if let Some(w) = self.wins.get_mut(i) {
             w.limit = limit;
+            w.cost = (lerp(w.cost.0, spent.0, 0.08), spent.1);
         }
     }
 
@@ -1247,9 +1315,7 @@ impl Desk {
         for (i, s) in [icon::WIFI, if g.rig.worn { icon::HEADSET } else { icon::VOLUME }].into_iter().enumerate() {
             p.u.icon(v2(r[0] + 18.0 + i as f32 * 27.0, y + 23.0), s, 0.6, if i == 0 && !g.online() { fade(ink, 0.3) } else { ink });
         }
-        p.u.round([r[0] + 62.0, y + 18.0, 19.0, 10.0], 2.5, fade(ink, 0.4));
-        p.u.round([r[0] + 63.5, y + 19.5, 16.0, 7.0], 1.5, ink);
-        p.u.round([r[0] + 82.0, y + 21.0, 2.0, 4.0], 1.0, fade(ink, 0.5));
+        self.draw_cell(p, g, r[0] + 60.0, y + 22.5);
         let r = [W - 116.0, y + 4.0, 110.0, 38.0];
         if p.tap(r, Tap::Calendar) || self.fly == Fly::Calendar {
             p.u.round(r, 5.0, fade(ink, 0.07));
@@ -1365,8 +1431,8 @@ fn bubble(u: &mut Ui, c: V2, n: usize) {
     u.round([c.x - 8.0, c.y - 8.0, 16.0, 16.0], 8.0, RED);
     u.mid(Font::Small, c.x, c.y - 9.0, &n.min(9).to_string(), WHITE);
 }
-fn quick(p: &mut Pen, g: &Game, set: &Settings) {
-    let (w, h) = (330.0, 262.0);
+fn quick(p: &mut Pen, g: &Game, set: &Settings, cell: Option<&str>) {
+    let (w, h) = (330.0, if cell.is_some() { 298.0 } else { 262.0 });
     let r = [W - w - 12.0, H - BAR - h - 10.0, w, h];
     let [x, y, ..] = r;
     p.panel(r);
@@ -1390,6 +1456,10 @@ fn quick(p: &mut Pen, g: &Game, set: &Settings) {
     p.u.icon(v2(x + 32.0, y + 166.0), icon::BULB, 0.7, ink);
     p.slider([x + 58.0, y + 166.0, w - 88.0], g.rig.level, Slide::Level);
     p.u.rect(x + 1.0, y + h - 54.0, w - 2.0, 1.0, p.look.line);
+    if let Some(s) = cell {
+        p.u.icon(v2(x + 32.0, y + 206.0), icon::POWER, 0.6, ink);
+        p.u.text(Font::Small, x + 58.0, y + 196.0, s, ink);
+    }
     let net = if g.online() { format!("{}   {:.0} Mbit/s", g.net.air.name, g.speed()) } else { tr("İnternet yok", "No internet").into() };
     p.u.text(Font::Small, x + 20.0, y + h - 36.0, &net, dim);
     p.button([x + w - 112.0, y + h - 43.0, 92.0, 30.0], tr("Ayarlar", "Settings"), false, Some(Tap::Launch(App::Settings)));

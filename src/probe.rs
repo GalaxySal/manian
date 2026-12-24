@@ -39,6 +39,8 @@ pub struct Probe {
     mark: std::time::Instant,
     cost: [f32; 3],
     orbit: [f32; 3],
+    /// Vehicle whose plate the camera looks at: front or rear, distance, height and sideways shift.
+    plate: Option<(u32, usize, V3)>,
     pub pin: f32,
     subject: Option<(V3, f32)>,
     pub press: Option<String>,
@@ -66,6 +68,7 @@ impl Probe {
             mark: std::time::Instant::now(),
             cost: [0.0; 3],
             orbit: [0.0; 3],
+            plate: None,
             pin: 0.0,
             press: None,
             subject: None,
@@ -97,6 +100,7 @@ impl Probe {
             "left" => 0x25,
             "right" => 0x27,
             "back" => 0x08,
+            "del" => 0x2E,
             _ => k.bytes().next().map_or(0, |b| i32::from(b.to_ascii_uppercase())),
         }
     }
@@ -177,6 +181,10 @@ impl Probe {
                 "backend" => println!("  backend {}", r.backend),
                 "orbit" => self.orbit = [n(1), n(2), n(3)],
                 "hour" => g.hour = n(1),
+                "plate" => {
+                    let id = g.probe_plate(n(1) as usize, n(6));
+                    self.plate = Some((id, n(2) as usize, v3(n(5), n(4), n(3))));
+                }
                 "rain" => g.force_rain(n(1)),
                 "wet" => {
                     g.weather.rain = n(1);
@@ -225,6 +233,19 @@ impl Probe {
                     g.age = 0.0;
                 }
                 "shop" => g.probe_shop(s(1)),
+                "break" => g.probe_break(n(1) as usize),
+                "typist" => g.probe_typist(n(1) as usize, v2(n(2), n(3))),
+                "list" => g.probe_list(s(1)),
+                "flat2" => g.probe_landing(n(1) as u32, n(2) as usize, n(3) > 0.5, v3(n(4), n(5), n(6))),
+                "moves" => g.probe_moves(),
+                "fight" => g.probe_fight(s(1), n(2)),
+                "patrol" => g.probe_patrol(s(1), n(2)),
+                "lorry" => g.probe_lorry(s(1), n(2) as usize),
+                "semi" => g.probe_semi(s(1), n(2) as usize),
+                "club" => g.probe_club(s(1), n(2) as usize),
+                "skill" => g.probe_skill(s(1), n(2)),
+                "ask" => g.probe_ask(n(1) as usize),
+                "folk" => g.probe_folk(n(1) as u32),
                 "front" => g.probe_front(s(1)),
                 "press" => self.press = l.split_once(' ').map(|x| x.1.into()),
                 "ground" => g.probe_arena(n(1) as usize, n(2), n(3), n(4)),
@@ -232,6 +253,7 @@ impl Probe {
                 "queue" => g.probe_stop(g.me.pos.x, -1e5),
                 "bus" => g.probe_bus(),
                 "match" => g.probe_score(),
+                "goal" => g.probe_goal(),
                 "man" => {
                     self.subject = g.probe_man(n(1) as usize);
                     if self.subject.is_none() {
@@ -262,10 +284,20 @@ impl Probe {
                     g.probe_desk();
                     self.wait = 0.8;
                 }
+                "ring" => (g.rig.ring, g.rig.glow, g.rig.hue) = (n(1) as usize, n(2) as usize, n(3)),
+                "unplug" => (desk.power, desk.fresh) = (crate::desk::Power::Off, true),
                 "shore" => g.probe_shore(n(1) as usize, n(2)),
                 "errands" => println!("  errands {} of {}", g.probe_errands(), g.world.offices.len()),
                 "office" => g.probe_office(if s(1) == "post" { Use::Post } else { Use::Headman }),
                 "mail" => g.probe_mail(),
+                "mall" => g.probe_mall(),
+                "drape" => g.probe_drape(n(1), n(2), n(3) as usize),
+                "sunny" => g.probe_sunny(n(1) > 0.0),
+                "facade" => g.probe_facade(n(1)),
+                "window" => g.probe_window(n(1) as usize, [n(2), n(3), n(4), n(5)]),
+                "parcels" => g.probe_parcels(),
+                "courier" => g.probe_courier(s(1) == "in"),
+                "visit" => g.probe_visit(),
                 "doormat" => g.probe_doormat(),
                 "school" => g.probe_school(n(1) as usize, n(2) as usize),
                 "crew" => g.probe_crew(),
@@ -343,6 +375,24 @@ impl Probe {
                 "dark" => g.rig.theme = usize::from(n(1) > 0.0),
                 "web" => desk.probe_web(g, n(1) as usize),
                 "wear" => g.rig.worn = true,
+                "power" => g.probe_power(n(1) as usize, [n(2), n(3)], n(4) > 0.0),
+                "fuse" => g.probe_fuse(),
+                "way" => {
+                    g.way = Some(g.me.pos.xz() + v2(n(1), n(2)));
+                    g.reroute();
+                }
+                "worn" => (g.mains.phone.cycles, g.mains.laptop.cycles) = (n(1), n(1)),
+                "goods" => {
+                    for i in g.phone_goods().into_iter().chain(g.computer_goods()).filter(|i| matches!(i.act, crate::game::Buy::Renew(_))) {
+                        println!("  {} {}: {}, health {:.3} {:.3}", i.name[0], i.price, g.take_gadget(i.act), g.mains.phone.health(), g.mains.laptop.health());
+                    }
+                }
+                "clips" => {
+                    (g.clips.owned, g.mains.disc) = ([true; 3], true);
+                    g.clips.bag = n(1) > 0.0;
+                }
+                "oldpower" => g.probe_old_power(),
+                "battery" => println!("  phone {:.3} {} laptop {:.3} {}", g.mains.phone.charge, g.phone_words(), g.mains.laptop.charge, g.supply_note()),
                 "farm" => g.probe_farm(n(1) as usize),
                 "stock" => g.probe_stock(n(1) as usize),
                 "tractor" => g.probe_tractor(),
@@ -463,6 +513,17 @@ impl Probe {
     }
     /// Swings the camera round the player for a look from another side.
     pub fn orbit(&self, g: &mut Game) {
+        if let Some((id, side, by)) = self.plate
+            && let Some(c) = g.cars.iter().find(|c| c.car.id == id)
+            && let Some(f) = g.models.get(c.car.kind).and_then(|m| m.mounts.at(side))
+        {
+            let f = c.car.xf().then(f);
+            let eye = f.t + f.z * by.z + UP * by.y + f.x * by.x;
+            let z = (eye - f.t).norm();
+            let x = UP.cross(z).norm();
+            g.cam = Xf { x, y: z.cross(x), z, t: eye };
+            return;
+        }
         if let [yaw, pitch, dist] = self.orbit
             && dist > 0.0
         {

@@ -382,13 +382,15 @@ impl Game {
             }
         }
     }
-    /// Seats the class of the floor just entered, or the developers of a software house.
+    /// Seats the class of the floor just entered, or the people of an office.
     pub fn fill_desks(&mut self) {
+        self.office.empty();
         let Some(r) = &self.room else { return };
         let (usage, frame) = (r.building.usage, r.frame);
         let work = match usage {
             Use::School => self.in_class() || self.at_play() && self.weather.rain >= 0.2,
             Use::Studio => (9.0..19.0).contains(&self.hour) && !weekend(self.day),
+            Use::Office => (9.0..18.0).contains(&self.hour) && !weekend(self.day),
             _ => false,
         };
         if !work {
@@ -414,6 +416,9 @@ impl Game {
             (q.mind, q.inside) = (Mind::Act, true);
             q.yaw = wrap_angle(yaw_of(frame.dir(heading(yaw))));
             (q.anim.sit, q.anim.lounge) = (f32::from(!stands), if dress == Dress::Pupil { 0.45 } else { 0.3 });
+            if !stands && dress == Dress::Civil {
+                self.seat_typist(&mut q, seed);
+            }
             self.people.push(q);
         }
     }

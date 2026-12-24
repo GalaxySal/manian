@@ -30,7 +30,8 @@ fn bit(a: App) -> u32 {
 fn built_in(a: App) -> bool {
     matches!(a, App::Files | App::Web | App::Settings | App::Monitor | App::Programs | App::Prompt)
 }
-fn weight(a: App) -> f32 {
+/// Megabytes on the disk.
+pub fn weight(a: App) -> f32 {
     match a {
         App::Race => 1480.0,
         App::Maps => 410.0,
@@ -120,14 +121,18 @@ impl Desk {
             audio::ui(Snd::Click);
         }
     }
+    /// Whether a program is coming down or, if not, being set up.
+    pub fn fetching(&self) -> Option<bool> {
+        self.fetch.as_ref().map(|f| f.left > 0.0)
+    }
     pub fn programs(&self, p: &mut Pen, g: &Game) {
         let (x, w) = (p.left() + 18.0, p.wide() - 36.0);
         let Look { ink, dim, tone, dark, .. } = p.look;
         let red = if dark { [240, 134, 112, 255] } else { RED };
         p.heading(tr("Programlar", "Programs"));
         p.label(tr(
-            "Aç, kapat, kaldır ya da geri kur. Açılışta başlat dersen bilgisayar açılınca kendisi gelir.",
-            "Open, close, remove or bring back. Those that start with the computer open by themselves.",
+            "Hepsi yerli ve ekran kartıyla hızlandırılmıştır. Açılışta başlat dersen bilgisayar açılınca kendisi gelir.",
+            "All native and drawn by the graphics card. Those set to open at start-up come by themselves.",
         ));
         let mut list: Vec<App> = APPS.iter().map(|a| a.0).filter(|a| *a != App::Programs).collect();
         list.sort_by_key(|a| (!g.rig.shelf.has(*a), built_in(*a)));
@@ -145,8 +150,8 @@ impl Desk {
                 Some(f) if f.left > 0.0 => format!("{} {:.0} / {:.0} MB", tr("İndiriliyor", "Downloading"), weight(a) - f.left, weight(a)),
                 Some(_) => tr("Kuruluyor", "Installing").into(),
                 None if !has => format!("{}   ·   {:.0} MB", tr("Kaldırıldı", "Removed"), weight(a)),
-                None if open => format!("{}   ·   {}", tr("Açık", "Running"), tr(a1, a2)),
-                None => tr(a1, a2).into(),
+                None if open => format!("{}   ·   {:.0} MB   ·   {}", tr("Açık", "Running"), weight(a), tr(a1, a2)),
+                None => format!("{:.0} MB   ·   {}", weight(a), tr(a1, a2)),
             };
             let state = p.cut(Font::Small, &state, w - 60.0 - 356.0);
             p.u.text(Font::Small, x + 60.0, p.y + 32.0, &state, if open { tone } else { dim });

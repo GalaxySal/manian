@@ -79,6 +79,9 @@ pub static STATIONS: [Station; 4] = [
     },
 ];
 
+/// Stands after the stations: the pieces of the games room.
+pub const LOFI: usize = STATIONS.len();
+
 /// Something a receiver is tuned to.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct OnAir {
@@ -93,6 +96,10 @@ impl OnAir {
     }
     pub fn next(self) -> Self {
         Self { song: (self.song + 1) % 4, at: 0.0, ..self }
+    }
+    /// Composes what is on, by several hands at once.
+    pub fn render(self, hands: usize) -> Option<Clip> {
+        if self.station == LOFI { crate::lofi::PIECES.get(self.song).map(|p| p.render(hands)) } else { self.song().map(|s| s.render(hands)) }
     }
     pub fn song(self) -> Option<&'static Song> {
         STATIONS.get(self.station)?.songs.get(self.song)

@@ -92,7 +92,7 @@ impl Game {
         match k {
             LAPTOP => has(Fit::Laptop),
             TOWER => has(Fit::Tower),
-            PHONE => self.cell.charge > 0.0,
+            PHONE => self.mains.phone.charge > 0.0,
             TELLY => has(Fit::Tv),
             _ => self.married() && self.at_home() && !self.mate.with,
         }

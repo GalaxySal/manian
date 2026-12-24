@@ -1,5 +1,6 @@
 //! The stairwell and the lift that join the floors of a building.
 use crate::city::{Building, Use};
+use crate::flats::{self, Setup, Unit};
 use crate::interior::{BLACK, CREAM, Door, Fit, Hole, Plan, Rect, STEEL, WALNUT, soft};
 use crate::math::*;
 use crate::mesh::{Mesh, Shared};
@@ -36,7 +37,7 @@ pub struct Well {
     /// The first riser, and the edge of the landing halfway up.
     pub foot: f32,
     land: f32,
-    z0: f32,
+    pub z0: f32,
     pub zm: f32,
     pub z1: f32,
     steps: u32,
@@ -66,7 +67,8 @@ impl Span {
         let bw = b.width() / n as f32;
         let (wide, deep) = match b.usage {
             Use::Hall | Use::Mosque | Use::School => (99.0, 99.0),
-            Use::Office | Use::Studio => (15.0, 13.0),
+            Use::Club if floor == 0 => (17.5, 15.0),
+            Use::Office | Use::Studio | Use::Club => (15.0, 13.0),
             Use::Home => (17.5, 13.6),
             _ if b.floors > 1 => (12.0, 11.8),
             _ => (9.6, 10.6),
@@ -100,6 +102,9 @@ impl Well {
     fn globe(&self, high: f32) -> V3 {
         v3(self.x0 + 0.12, high * 0.5 + 2.0, self.zm)
     }
+    pub fn land(&self) -> f32 {
+        self.land
+    }
     fn holds(&self, p: V2) -> bool {
         p.x < self.foot && p.x > self.x0 - 0.1 && p.y < self.z1 && p.y > self.z0 - 0.1
     }
@@ -129,7 +134,8 @@ impl Plan {
         self.m.tube(tex::FLAT, &[(at, r), (at + UP * tall, r)], 5, BLACK, false);
     }
     /// The hall of one floor: its walls, the flights up to the next floor and the front of the lift.
-    pub fn hall(&mut self, b: &Building, floor: u32, w: &Well, x1: f32, paint: [u8; 4]) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn hall(&mut self, b: &Building, floor: u32, w: &Well, x1: f32, paint: [u8; 4], units: &[Unit], bells: bool) {
         let (h, open) = (height(b, floor), lobby(b, floor));
         self.h = h;
         let pale = [222, 216, 204, 20];
@@ -160,7 +166,7 @@ impl Plan {
         if !more {
             self.roof(well);
         }
-        let side = if open { v2(x1 - 0.012, z1 - 0.3) } else { v2(w.gap + 0.72, z1 - 0.075) };
+        let side = if open { v2(x1 - 0.012, z1 - 0.3) } else { v2(units.first().filter(|_| units.len() > 1).map_or(w.gap + 0.72, |u| u.door + 0.6), z1 - 0.075) };
         self.lamp(v2(w.gap, (z0 + z1) * 0.5), side, !open);
         // Walls; the ones around the flights run on through the floors.
         let wall = if open { paint } else { pale };
@@ -175,7 +181,13 @@ impl Plan {
             self.wall(v2(x0, z1 + 0.06), v2(foot, z1 + 0.06), tex::PLASTER, paint, &[]);
             self.band(v2(foot, z1 - 0.06), v2(x0, z1 - 0.06), [0.0, top], wall);
             self.block(v2(x0, z1), v2(foot, z1), 0.07);
-            self.partition(v2(foot, z1), v2(x1, z1), [paint, pale], &[(w.gap - 0.45 - foot, w.gap + 0.45 - foot)], true);
+            let doors: Vec<f32> = if units.is_empty() { vec![w.gap] } else { units.iter().map(|u| u.door).collect() };
+            let gaps: Vec<(f32, f32)> = doors.iter().map(|d| (d - 0.45 - foot, d + 0.45 - foot)).collect();
+            self.partition(v2(foot, z1), v2(x1, z1), [paint, pale], &gaps, true);
+            for (k, u) in units.iter().enumerate() {
+                let end = units.get(k + 1).map_or(x1 - 0.05, |u| u.door - 0.7);
+                self.doorstep(u, z1, bells, (end, w.lift.unwrap_or(99.0)), hash(b.id ^ floor << 5 ^ k as u32));
+            }
         }
         if more {
             self.band(v2(foot, z0), v2(foot, z1), [h, top], FASCIA);
@@ -356,6 +368,18 @@ impl Lift {
         } else if self.speed == 0.0 {
             self.to = Some(floor);
         }
+    }
+    /// Middle of the cabin's floor.
+    pub fn middle(&self) -> V3 {
+        self.at
+    }
+    /// Whether it stands at a floor with its doors open.
+    pub fn open_at(&self, floor: u32) -> bool {
+        self.speed == 0.0 && self.floor() == floor && self.door > 0.75
+    }
+    /// Height of a passenger who got on at a floor `from` that lies at `a`.
+    pub fn height(&self, a: f32, from: u32) -> f32 {
+        a + self.y - self.stops.at(from as usize)
     }
     fn covers(&self, l: V3) -> bool {
         (l.x - self.at.x).abs() < CABIN.x + 0.05 && l.z < self.at.z + CABIN.z + 0.1 && l.z > self.at.z - CABIN.z - 0.1
@@ -595,11 +619,11 @@ impl Way {
 
 impl Storey {
     /// The hall of a neighbouring floor, `y` above or below this one.
-    pub fn new(b: &Building, floor: u32, y: f32, paint: [u8; 4], lit: bool) -> Self {
+    pub fn new(b: &Building, floor: u32, y: f32, paint: [u8; 4], set: &Setup, lit: bool) -> Self {
         let span = Span::of(b, floor);
         let well = Well::of(b, Span::of(b, 1));
         let mut p = Plan::new(height(b, floor), b.id ^ floor.wrapping_mul(0x91));
-        p.hall(b, floor, &well, span.x1, paint);
+        p.hall(b, floor, &well, span.x1, paint, &flats::units(b, floor, set.whole), set.shared(b, floor));
         if lobby(b, floor) {
             let main = Rect { x0: span.x0, z0: well.z1, x1: span.x1, z1: -0.2 };
             p.lobby(main, b.door(), paint);

@@ -7,26 +7,27 @@ use crate::config::{Act, Input, MOUSE, Settings};
 use crate::ffi;
 use crate::game::{Game, JobKind};
 use crate::hud::Atlas;
+use crate::mall::{Deal, KERVAN, Leaf, MANDAL, RIHTIM, front};
 use crate::math::*;
 use crate::photo::{self, Picture};
 use crate::radio::{STATIONS, on_air};
 use crate::tv::sky_name;
 use crate::ui::{Col, Font, Ui, fade, icon, tr};
 
-const W: f32 = 318.0;
+pub const W: f32 = 318.0;
 const H: f32 = 668.0;
 const EDGE: f32 = 8.0;
 /// Page area inside the glass, below the status bar and above the gesture bar.
 const TOP: f32 = 40.0;
 const LOW: f32 = H - 34.0;
 const ACCENT: Col = [18, 122, 138, 255];
-const WHITE: Col = [255, 255, 255, 255];
+pub const WHITE: Col = [255, 255, 255, 255];
 const GOOD: Col = [46, 140, 92, 255];
 const BAD: Col = [196, 62, 48, 255];
 const WALLS: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-enum App {
+pub enum App {
     Home,
     Map,
     Cargo,
@@ -43,9 +44,14 @@ enum App {
     Picture(usize),
     Calls,
     Settings,
+    Power,
+    /// What he has got better at.
+    Skills,
+    /// One of the three shops, open at a page.
+    Mall(usize, Leaf),
 }
 #[derive(Clone, Copy, Debug)]
-enum Tap {
+pub enum Tap {
     Open(App),
     Back,
     Home,
@@ -63,10 +69,12 @@ enum Tap {
     Tune(usize),
     Dark,
     Silent,
+    Saver,
     Wall(usize),
     Paper(usize),
     Drop(usize),
     Shutter,
+    Deal(Deal),
 }
 
 #[derive(Default)]
@@ -89,26 +97,26 @@ pub struct Phone {
 }
 
 /// Lays out one page from top to bottom and records what can be touched.
-struct Sheet<'a> {
-    u: &'a mut Ui,
+pub struct Sheet<'a> {
+    pub u: &'a mut Ui,
     hits: &'a mut Vec<([f32; 4], Tap)>,
-    o: V2,
-    y: f32,
+    pub o: V2,
+    pub y: f32,
     dark: bool,
     finger: V2,
 }
 impl Sheet<'_> {
-    fn ink(&self) -> Col {
+    pub fn ink(&self) -> Col {
         if self.dark { [240, 241, 243, 255] } else { [22, 25, 30, 255] }
     }
-    fn dim(&self) -> Col {
+    pub fn dim(&self) -> Col {
         if self.dark { [152, 158, 168, 255] } else { [104, 110, 120, 255] }
     }
-    fn card(&self) -> Col {
+    pub fn card(&self) -> Col {
         if self.dark { [32, 36, 43, 255] } else { [255, 255, 255, 255] }
     }
     /// Registers an area in phone coordinates, cut to the page.
-    fn tap(&mut self, [x, y, w, h]: [f32; 4], t: Tap) -> bool {
+    pub fn tap(&mut self, [x, y, w, h]: [f32; 4], t: Tap) -> bool {
         let (a, b) = (y.max(TOP), (y + h).min(LOW));
         if b - a > 6.0 {
             self.hits.push(([x, a, w, b - a], t));
@@ -116,17 +124,17 @@ impl Sheet<'_> {
         let f = self.finger;
         f.x >= x && f.x <= x + w && f.y >= a && f.y <= b
     }
-    fn heading(&mut self, s: &str) {
+    pub fn heading(&mut self, s: &str) {
         let c = self.ink();
         self.u.text(Font::Head, self.o.x + 22.0, self.o.y + self.y + 2.0, s, c);
         self.y += 46.0;
     }
-    fn label(&mut self, s: &str) {
+    pub fn label(&mut self, s: &str) {
         let c = self.dim();
         self.u.text(Font::Small, self.o.x + 24.0, self.o.y + self.y + 6.0, s, c);
         self.y += 28.0;
     }
-    fn text(&mut self, f: Font, s: &str, c: Col) {
+    pub fn text(&mut self, f: Font, s: &str, c: Col) {
         for l in self.u.wrap(f, s, W - 48.0) {
             self.u.text(f, self.o.x + 24.0, self.o.y + self.y, &l, c);
             self.y += self.u.line_height(f);
@@ -134,7 +142,7 @@ impl Sheet<'_> {
         self.y += 6.0;
     }
     /// Badge, title, second line and a value at the right.
-    fn row(&mut self, badge: (char, Col), title: &str, sub: &str, end: (&str, Col), tap: Option<Tap>) {
+    pub fn row(&mut self, badge: (char, Col), title: &str, sub: &str, end: (&str, Col), tap: Option<Tap>) {
         let h = 60.0;
         let r = [12.0, self.y, W - 24.0, h];
         let over = tap.is_some_and(|t| self.tap(r, t));
@@ -165,7 +173,7 @@ impl Sheet<'_> {
         self.u.text(Font::Label, x + r[2] - 14.0 - w, y + 19.0, end.0, end.1);
         self.y += h + 6.0;
     }
-    fn button(&mut self, s: &str, col: Col, tap: Option<Tap>) {
+    pub fn button(&mut self, s: &str, col: Col, tap: Option<Tap>) {
         let r = [16.0, self.y + 4.0, W - 32.0, 44.0];
         let over = tap.is_some_and(|t| self.tap(r, t));
         let (x, y) = (self.o.x + r[0], self.o.y + r[1]);
@@ -176,7 +184,7 @@ impl Sheet<'_> {
         self.u.mid(Font::Label, x + r[2] * 0.5, y + 11.0, s, WHITE);
         self.y += 56.0;
     }
-    fn switch(&mut self, i: char, s: &str, on: bool, tap: Tap) {
+    pub fn switch(&mut self, i: char, s: &str, on: bool, tap: Tap) {
         self.row((i, if on { ACCENT } else { [122, 128, 138, 255] }), s, "", ("", WHITE), Some(tap));
         let (x, y) = (self.o.x + W - 74.0, self.o.y + self.y - 66.0 + 18.0);
         self.u.round([x, y, 44.0, 24.0], 12.0, if on { ACCENT } else { fade(self.dim(), 0.5) });
@@ -235,6 +243,16 @@ impl Phone {
             App::Picture(0),
             App::Calls,
             App::Settings,
+            App::Power,
+            App::Skills,
+            App::Mall(KERVAN, Leaf::Aisle(0)),
+            App::Mall(MANDAL, Leaf::Aisle(0)),
+            App::Mall(RIHTIM, Leaf::Cars),
+            App::Mall(RIHTIM, Leaf::Finds),
+            App::Mall(RIHTIM, Leaf::Mine),
+            App::Mall(KERVAN, Leaf::Basket),
+            App::Mall(KERVAN, Leaf::Orders),
+            App::Mall(MANDAL, Leaf::Ware(31)),
         ];
         g.cell.on = true;
         self.touch = 9.0;
@@ -253,7 +271,7 @@ impl Phone {
                 self.said = None;
             }
         }
-        let free = g.me.hp > 0.0 && g.after.is_none() && g.shop.is_none() && g.mirror.is_none() && !g.sleep.on && !g.me.swim;
+        let free = g.me.hp > 0.0 && g.after.is_none() && g.shop.is_none() && g.mirror.is_none() && !g.sleep.on && !g.me.swim && !g.folk.talking();
         // On the pad the horn and the phone share a button; behind the wheel it is the horn.
         let own = set.keys.get(Act::Phone as usize).is_some_and(|k| input.key(*k));
         let asked = if g.riding.is_some() { own } else { input.pressed(set, Act::Phone) };
@@ -280,7 +298,9 @@ impl Phone {
         if !g.cell.on {
             return;
         }
-        let dead = g.cell.charge <= 0.0;
+        let dead = g.mains.phone.charge <= 0.0;
+        // The best phone sees wider and further, and its screen follows the finger more closely.
+        let best = g.pocket.model == crate::gadgets::FLAGSHIP;
         let camera = self.app() == App::Camera && !dead;
         g.cell.lens = camera.then(|| g.cell.lens.unwrap_or(1.0));
         if input.key(0x1B) {
@@ -289,7 +309,8 @@ impl Phone {
             self.act(g, Tap::Back);
         } else if camera {
             if let Some(z) = &mut g.cell.lens {
-                *z = (*z * 1.18f32.powi(input.wheel)).clamp(1.0, 6.0);
+                let [near, far] = if best { [0.6, 10.0] } else { [1.0, 6.0] };
+                *z = (*z * 1.18f32.powi(input.wheel)).clamp(near, far);
             }
             if input.key(MOUSE) || input.key(0x0D) || input.pad_key(0x1000) {
                 self.act(g, Tap::Shutter);
@@ -313,7 +334,7 @@ impl Phone {
                 }
             }
         }
-        self.scroll = damp(self.scroll, self.aim, 16.0, dt);
+        self.scroll = damp(self.scroll, self.aim, if best { 30.0 } else { 16.0 }, dt);
         input.sleep(camera);
     }
     /// Moves the finger to the closest thing to touch in one direction.
@@ -348,6 +369,7 @@ impl Phone {
                 None => self.put_away(g),
             },
             Tap::Home => self.go(App::Home),
+            Tap::Saver => g.mains.phone.saver = !g.mains.phone.saver,
             Tap::Bills => g.pay_bills(),
             Tap::Standing => g.toggle_standing(),
             Tap::Nearest(u) => match g.nearest_of(u) {
@@ -395,11 +417,24 @@ impl Phone {
                 self.act(g, Tap::Back);
             }
             Tap::Shutter => self.snap = true,
+            Tap::Deal(d) => {
+                let said = g.trade(d);
+                match d {
+                    Deal::Pay(s) if g.mall.in_basket(s).next().is_none() => self.show(App::Mall(s, Leaf::Orders)),
+                    Deal::Post(lot, _) if g.mall.ads.iter().any(|a| a.lot == lot) => self.show(App::Mall(RIHTIM, Leaf::Mine)),
+                    _ => {}
+                }
+                self.said = said.map(|s| (s, 4.0));
+            }
         }
     }
     fn mark(&mut self, g: &mut Game, p: V2) {
         g.way = Some(p);
         g.reroute();
+    }
+    /// Whether one of the shops is on the screen.
+    pub fn shopping(&self, g: &Game) -> bool {
+        g.cell.on && matches!(self.app(), App::Mall(..))
     }
     /// Keeps the frame just drawn if the shutter was pressed; call before anything is drawn over it.
     pub fn expose(&mut self, g: &mut Game, size: [u32; 2]) {
@@ -442,9 +477,15 @@ impl Phone {
         u.round([o.x + 4.0, o.y + 4.0, W - 8.0, H - 8.0], 42.0, [6, 7, 9, 255]);
         let glass = [o.x + EDGE, o.y + EDGE, W - EDGE * 2.0, H - EDGE * 2.0];
         self.hits.clear();
-        if g.cell.charge <= 0.0 {
+        if g.mains.phone.charge <= 0.0 {
             u.mid(Font::Label, o.x + W * 0.5, o.y + H * 0.44, tr("Pil bitti", "Battery empty"), [190, 194, 200, 255]);
-            u.mid(Font::Small, o.x + W * 0.5, o.y + H * 0.44 + 28.0, tr("Arabada veya evinde şarj olur", "Charges in a car or at home"), [130, 136, 144, 255]);
+            u.mid(
+                Font::Small,
+                o.x + W * 0.5,
+                o.y + H * 0.44 + 28.0,
+                if g.phone_source().is_some() { tr("Şarj oluyor, birazdan açılır", "Charging, back in a moment") } else { tr("Arabada veya evinde şarj olur", "Charges in a car or at home") },
+                [130, 136, 144, 255],
+            );
             return;
         }
         let dark = g.cell.dark;
@@ -482,6 +523,11 @@ impl Phone {
         u.round([o.x + W * 0.5 - 52.0, o.y + H - 19.0, 104.0, 4.5], 2.2, fade(bar, 0.8));
         hits.push(([W * 0.5 - 70.0, H - 32.0, 140.0, 24.0], Tap::Home));
         self.hits = hits;
+        // Ordinary glass washes out in the sun.
+        let glare = g.glare();
+        if glare > 0.01 {
+            u.round(glass, 38.0, fade([226, 232, 236, 255], glare * 0.24));
+        }
         if g.cell.on {
             let f = o + self.finger;
             let k = (self.touch * 4.0).min(1.0);
@@ -525,8 +571,14 @@ impl Phone {
         }
         let x = o.x + W - 44.0;
         u.round([x, y + 3.0, 21.0, 11.0], 3.2, fade(c, 0.35));
-        let col = if g.cell.charge < 0.15 { BAD } else { c };
-        u.round([x + 1.5, y + 4.5, (18.0 * g.cell.charge).max(3.0), 8.0], 2.0, col);
+        let col = if g.phone_source().is_some() {
+            GOOD
+        } else if g.mains.phone.charge < 0.15 {
+            BAD
+        } else {
+            c
+        };
+        u.round([x + 1.5, y + 4.5, (18.0 * g.mains.phone.charge).max(3.0), 8.0], 2.0, col);
         u.round([x + 22.0, y + 6.5, 2.0, 4.0], 1.0, fade(c, 0.5));
         if g.cell.silent {
             u.icon(v2(o.x + 88.0, y + 8.0), icon::MUTE, 0.5, c);
@@ -592,7 +644,11 @@ impl Phone {
         s.u.mid(Font::Clock, o.x + W * 0.5, o.y + 62.0, &g.stamp(), WHITE);
         let sky = format!("{}  ·  {:.0}°  {}", if tr("a", "b") == "a" { format!("{}. gün", g.day) } else { format!("Day {}", g.day) }, g.temperature(), sky_name(g.weather.cloud, g.weather.rain));
         s.u.mid(Font::Label, o.x + W * 0.5, o.y + 130.0, &sky, fade(WHITE, 0.92));
-        let tiles: [(App, char, Col, &str); 12] = [
+        let shop = |k: usize, l: Leaf| {
+            let f = front(k);
+            (App::Mall(k, l), f.sign, f.color, tr(f.name[0], f.name[1]))
+        };
+        let tiles: [(App, char, Col, &str); 16] = [
             (App::Map, icon::PIN, [38, 140, 96, 255], tr("Harita", "Map")),
             (App::Cargo, icon::PARCEL, [206, 122, 34, 255], tr("Kargo", "Cargo")),
             (App::Taxi, icon::CAR, [214, 160, 24, 255], tr("Taksi", "Cab")),
@@ -601,6 +657,10 @@ impl Phone {
             (App::News, icon::PAPER, [176, 56, 44, 255], tr("Haberler", "News")),
             (App::Music, icon::MUSIC, [142, 58, 104, 255], tr("Radyo", "Radio")),
             (App::Gallery, icon::PHOTO, [96, 88, 156, 255], tr("Galeri", "Gallery")),
+            shop(KERVAN, Leaf::Aisle(0)),
+            shop(MANDAL, Leaf::Aisle(0)),
+            shop(RIHTIM, Leaf::Cars),
+            (App::Skills, icon::CLIMB, [52, 116, 122, 255], tr("Beceriler", "Skills")),
             (App::Calls, icon::CALL, [46, 150, 84, 255], tr("Telefon", "Phone")),
             (App::Inbox, icon::CHAT, ACCENT, tr("Mesajlar", "Messages")),
             (App::Camera, icon::CAMERA, [84, 92, 104, 255], tr("Kamera", "Camera")),
@@ -608,8 +668,8 @@ impl Phone {
         ];
         s.u.round([o.x + 18.0, o.y + H - 124.0, W - 36.0, 84.0], 28.0, [255, 255, 255, 46]);
         for (i, (app, sign, col, name)) in tiles.into_iter().enumerate() {
-            let dock = i >= 8;
-            let x = 28.0 + (i % 4) as f32 * 69.0;
+            let dock = i >= 12;
+            let x = 28.0 + if dock { i - 12 } else { i % 4 } as f32 * 69.0;
             let y = if dock { H - 111.0 } else { 236.0 + (i / 4) as f32 * 96.0 };
             let over = s.tap([x - 4.0, y - 4.0, 64.0, 78.0], Tap::Open(app));
             let grow = if over { 2.0 } else { 0.0 };
@@ -687,14 +747,18 @@ impl Phone {
                     (icon::LAPTOP, tr("Lodos Yazılım", "Lodos Software"), Tap::Nearest(Use::Studio)),
                     (icon::CALL, tr("Telefoncu", "Phone shop"), Tap::Nearest(Use::Phones)),
                     (icon::GAME, tr("Bilgisayarcı", "Computers"), Tap::Nearest(Use::Computers)),
+                    (icon::PARCEL, "Kervansepet", Tap::Nearest(Use::Kervan)),
+                    (icon::TAG, "Mandallı", Tap::Nearest(Use::Mandal)),
+                    (icon::CAR, tr("Rıhtım İlan", "Rıhtım Listings"), Tap::Nearest(Use::Rihtim)),
                     (icon::PERSON, tr("Terzi", "Tailor"), Tap::Nearest(Use::Clothes)),
                     (icon::SCISSORS, tr("Berber", "Barber"), Tap::Nearest(Use::Barber)),
                     (icon::BELL, tr("Kıraathane", "Café"), Tap::Nearest(Use::Cafe)),
                     (icon::STAR, tr("Av Bayii", "Gun shop"), Tap::Nearest(Use::Arms)),
                     (icon::MOON, tr("Karakol", "Police"), Tap::Nearest(Use::Police)),
+                    (icon::FIST, tr("Spor kulübü", "Sports club"), Tap::Nearest(Use::Club)),
                 ];
                 let top = s.y;
-                for (i, (sign, name, t)) in places.into_iter().enumerate() {
+                for (i, (sign, name, t)) in places.iter().copied().enumerate() {
                     let (x, y) = (14.0 + (i % 2) as f32 * 147.0, top + (i / 2) as f32 * 50.0);
                     let over = s.tap([x, y, 142.0, 44.0], t);
                     let (card, ink) = (s.card(), s.ink());
@@ -705,11 +769,11 @@ impl Phone {
                     s.u.icon(o + v2(x + 22.0, y + 22.0), sign, 0.72, ACCENT);
                     s.u.text(Font::Label, o.x + x + 42.0, o.y + y + 11.0, name, ink);
                 }
-                s.y = top + 204.0;
+                s.y = top + places.len().div_ceil(2) as f32 * 50.0 + 4.0;
             }
             App::Cargo => {
                 s.heading(tr("Kargo", "Cargo"));
-                if let Some(j) = g.job.as_ref().filter(|j| matches!(j.kind, JobKind::Cargo(_))) {
+                if let Some(j) = g.job.as_ref().filter(|j| matches!(j.kind, JobKind::Cargo(_) | JobKind::Course)) {
                     s.label(tr("Sürdüğün vardiya", "Current shift"));
                     let goal = g.job_goal();
                     let ink = s.ink();
@@ -895,7 +959,7 @@ impl Phone {
                 }
             }
             App::Picture(i) => {
-                let Some(photo::Shot { path, texture, size }) = self.album.list.get(i) else { return };
+                let Some(photo::Shot { path, texture, size, .. }) = self.album.list.get(i) else { return };
                 let w = W - EDGE * 2.0;
                 let h = w * size[1] as f32 / size[0] as f32;
                 s.y += 70.0;
@@ -914,6 +978,7 @@ impl Phone {
                     (icon::CAR, tr("İşaretlediğin yere araç gönderir", "Sends a cab to your marker")),
                     (icon::WRENCH, tr("Arabanı onarıp yanına getirir, ₺180", "Repairs and delivers your car, ₺180")),
                     (icon::HEART, tr("Yerinde sağlık ekibi, ₺120", "Medics on the spot, ₺120")),
+                    (icon::STAR, tr("Ağır vasıta belgesi, ₺1500", "Heavy goods licence, ₺1500")),
                 ];
                 for (i, (sign, sub)) in about.into_iter().enumerate() {
                     s.row((sign, GOOD), contact(i), sub, none, next(Tap::Dial(i)));
@@ -949,14 +1014,15 @@ impl Phone {
                 s.y += 110.0;
                 s.label(tr("Telefon hakkında", "About"));
                 let ink = s.ink();
-                s.row((icon::GEAR, [110, 118, 130, 255]), g.my_phone().name, tr("Hat: Mobil Kıyı", "Carrier: Kıyı Mobile"), (&format!("%{:.0}", g.cell.charge * 100.0), ink), None);
+                s.row((icon::GEAR, [110, 118, 130, 255]), g.my_phone().name, tr("Hat: Mobil Kıyı", "Carrier: Kıyı Mobile"), ("", ink), None);
+                s.row((icon::POWER, GOOD), tr("Pil", "Battery"), &g.phone_words(), (&format!("%{:.0}", (g.mains.phone.charge * 100.0).ceil()), ink), next(Tap::Open(App::Power)));
                 if let Some(b) = g.pocket.bank {
                     s.row((icon::POWER, GOOD), tr("Taşınabilir şarj", "Pocket battery"), tr("Pil %20'ye inince devreye girer", "Steps in at 20%"), (&format!("%{:.0}", b * 100.0), ink), None);
                 }
-                if g.pocket.quick {
-                    s.row((icon::POWER, ACCENT), tr("Hızlı şarj aleti", "Fast charger"), tr("Evdeki prizlerde iki kat hızlı", "Twice as fast at home"), none, None);
-                }
             }
+            App::Power => s.battery(g),
+            App::Skills => s.skills(g),
+            App::Mall(k, leaf) => s.mall(g, k, leaf),
             App::Home | App::Camera => {}
         }
     }
@@ -979,6 +1045,11 @@ impl Phone {
         }
         u.round([m.x - 26.0, m.y - 104.0, 52.0, 30.0], 15.0, [255, 255, 255, 40]);
         u.mid(Font::Label, m.x, m.y - 100.0, &format!("{:.1}×", g.cell.lens.unwrap_or(1.0)), WHITE);
+        if g.night_eye() > 1.0 {
+            u.round([28.0, 26.0, 92.0, 30.0], 15.0, [255, 255, 255, 40]);
+            u.icon(v2(46.0, 41.0), icon::MOON, 0.55, WHITE);
+            u.text(Font::Label, 62.0, 30.0, tr("Gece", "Night"), WHITE);
+        }
         let help = tr("Sol tık: çek    Tekerlek: yakınlaştır    Sağ tık: geri", "Left click: shoot    Wheel: zoom    Right click: back");
         u.center(Font::Text, (w - 116.0) * 0.5, h - 46.0, help, WHITE);
         if self.blink > 0.0 {

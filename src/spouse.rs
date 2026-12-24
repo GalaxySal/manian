@@ -18,7 +18,7 @@ pub const BODY: usize = 17;
 /// Defne in her nightclothes.
 pub const NIGHT: usize = 28;
 pub const NAME: &str = "Defne";
-const TALKS: &str = include_str!("../assets/defne.mn");
+const TALKS: &str = concat!(include_str!("../assets/defne.mn"), include_str!("../assets/neighbours.mn"));
 /// Story talks in order, each with the mission that has to be over first.
 const STORY: [(&str, &str); 6] = [("first", "return"), ("ring", "return"), ("ozan", "ledger"), ("worry", "debt"), ("paper", "print"), ("free", "hearing")];
 
@@ -77,6 +77,9 @@ impl Game {
             let p = r.frame.point(f.pos.xz().at(0.0));
             Some(if kind == Fit::Seat { (p, yaw_of(out), true) } else { (r.slide(p + out * 0.62, 0.25), yaw_of(-out), false) })
         };
+        if let Some((p, yaw)) = self.window_chore() {
+            return Some((p, yaw, false));
+        }
         match self.hour {
             h if (6.5..8.5).contains(&h) || (17.0..19.0).contains(&h) => at(Fit::Stove, false),
             h if (8.5..10.0).contains(&h) => at(Fit::Tea, false),
@@ -353,6 +356,7 @@ impl Game {
                 self.mate.small += 1;
                 let by_sea = self.room.is_none() && self.world.height(self.me.pos.xz()) < 4.0;
                 match self.mate.small % 3 {
+                    _ if self.mate.small % 5 == 4 && self.at_home() => ["nurten", "sibel", "hatice"].at(self.mate.small / 5 % 3),
                     0 if by_sea => "sea",
                     0 if self.room.is_none() => "out",
                     1 if self.weather.rain > 0.2 => "rain",
@@ -406,7 +410,7 @@ mod tests {
         let made = script::compile(TALKS, &HOSTS);
         assert!(made.is_ok(), "{:?}", made.as_ref().err());
         let Ok(p) = made.map(Rc::new) else { return };
-        for name in STORY.map(|s| s.0).into_iter().chain(["sea", "out", "rain", "morning", "noon", "evening", "night"]) {
+        for name in STORY.map(|s| s.0).into_iter().chain(["sea", "out", "rain", "morning", "noon", "evening", "night", "nurten", "sibel", "hatice"]) {
             assert!(Machine::new(p.clone(), Some(name)).is_some(), "{name}");
         }
     }

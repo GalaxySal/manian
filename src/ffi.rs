@@ -95,6 +95,7 @@ unsafe extern "C" {
     fn mn_gamepad(out: *mut Pad) -> u32;
     fn mn_audio_open(cb: AudioFill) -> u32;
     fn mn_audio_close();
+    fn mn_font_add(bytes: *const u8, len: u32);
     fn mn_font_open(face: *const u16, px: i32, weight: i32, ascent: *mut i32, line: *mut i32) -> u32;
     fn mn_font_glyph(font: u32, code: u32, out: *mut Glyph, pixels: *mut u8, cap: u32) -> u32;
     fn mn_gfx_init(pref: u32) -> u32;
@@ -161,6 +162,12 @@ pub fn audio_close() {
 /// `ptr` must address `frames * 2` writable floats, as the audio callback receives them.
 pub unsafe fn audio_slice<'a>(ptr: *mut f32, frames: u32) -> &'a mut [f32] {
     unsafe { std::slice::from_raw_parts_mut(ptr, frames as usize * 2) }
+}
+/// Lends a font file to this program only.
+pub fn font_add(file: &'static [u8]) {
+    // Windows takes a copy, but wants to read it from an even address.
+    let even: Vec<u64> = file.chunks(8).map(|c| c.iter().rev().fold(0, |v, b| v << 8 | u64::from(*b))).collect();
+    unsafe { mn_font_add(even.as_ptr().cast(), file.len() as u32) }
 }
 pub fn font_open(face: &str, px: i32, weight: i32) -> (u32, i32, i32) {
     let wide: Vec<u16> = face.encode_utf16().chain([0]).collect();

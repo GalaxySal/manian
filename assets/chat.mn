@@ -1,0 +1,515 @@
+# What people say in the street, in shops and at stops. src/chat.rs picks from here.
+# A heading names the topic and what must be true; "!" turns a condition round. The more it asks for, the likelier it is chosen.
+# Every line below it carries Turkish first, English second.
+# Topics that begin with "me." are Selim's own words, in one of three manners: warm, formal, short.
+
+me.hello warm morning
+  Günaydın, hayırlı sabahlar. | Good morning to you.
+me.hello warm noon
+  Selam, kolay gelsin. | Hello there, hope it's going well.
+me.hello warm evening
+  İyi akşamlar, nasıl gidiyor? | Evening. How's it going?
+me.hello warm night
+  İyi geceler, geç kalmışsın. | Good evening. You're out late.
+me.hello warm named
+  {name}, seni gördüğüme sevindim. | {name}, good to see you.
+me.hello formal morning
+  Günaydın, rahatsız etmiyorum umarım. | Good morning. I hope I'm not disturbing you.
+me.hello formal !morning
+  İyi günler, bir dakikanızı alabilir miyim? | Good day. May I have a minute of your time?
+me.hello formal named
+  Merhaba {name}, vaktiniz var mı? | Hello {name}, do you have a moment?
+me.hello short
+  Selam. | Hi.
+  Merhaba. | Hello.
+
+me.how warm
+  İyi misin, bir sıkıntın yok ya? | Are you well? No troubles, I hope.
+  Nasılsın, işler yolunda mı? | How are you? Is everything going all right?
+me.how formal
+  Nasılsınız? | How are you?
+  Umarım her şey yolundadır. | I hope all is well with you.
+me.how short
+  Ne var ne yok? | What's new?
+
+me.way warm
+  Buraları iyi biliyorsundur. Bana bir yer tarif eder misin? | You must know this place well. Could you point me somewhere?
+me.way formal
+  Affedersiniz, bir adres soracaktım. | Excuse me, I'd like to ask for directions.
+me.way short
+  Bir yer arıyorum. | I'm looking for a place.
+
+me.work warm
+  İş arıyorum da, kulağına çalınan bir şey oldu mu? | I'm looking for work. Heard of anything?
+me.work formal
+  Çevrede çalışacak biri aranıyor mu acaba? | Would you know whether anyone around here is hiring?
+me.work short
+  Buralarda iş var mı? | Any work around here?
+
+me.trade warm
+  Sen ne iş yapıyorsun? | What do you do yourself?
+me.trade formal
+  Mesleğinizi sorabilir miyim? | May I ask what you do?
+me.trade short
+  Ne iş yaparsın? | What's your job?
+
+me.area warm
+  Mahallede havadis var mı? | Any news in the neighbourhood?
+me.area formal
+  Buralar nasıldır, sakin midir? | What is it like here? Quiet?
+me.area short
+  Buralarda ne oluyor? | What goes on around here?
+
+me.match warm
+  Maçı izledin mi? | Did you watch the match?
+me.match formal
+  Maçı takip ettiniz mi? | Did you follow the match?
+me.match short
+  Maç nasıldı? | How was the match?
+
+me.name warm
+  Adını bağışlar mısın? Ben Selim. | What should I call you? I'm Selim.
+me.name formal
+  Tanışmadık, ben Selim Karaca. | We haven't met. I'm Selim Karaca.
+me.name short
+  Adın ne? | What's your name?
+
+me.sorry warm
+  Geçen sefer kabalık ettim. Kusuruma bakma. | I was rude last time. Please forgive me.
+me.sorry formal
+  Geçen günkü tavrım için özür dilerim. | I apologise for how I behaved the other day.
+me.sorry short
+  Kusura bakma. | Sorry about before.
+
+me.bye warm
+  Kendine iyi bak, görüşürüz. | Take care. See you around.
+me.bye warm named
+  Görüşürüz {name}, kendine iyi bak. | See you, {name}. Take care.
+me.bye formal
+  Teşekkür ederim, iyi günler dilerim. | Thank you. Have a good day.
+me.bye short
+  Eyvallah. | Right, thanks.
+  Haydi, kolay gelsin. | All right then.
+
+# Answers to a greeting
+
+hello
+  Merhaba. | Hello.
+  Selam, buyur. | Hi. What is it?
+  İyi günler. | Good day.
+hello morning
+  Günaydın. Daha çayımı içmedim, yavaştan al. | Morning. I haven't had my tea yet, so go easy.
+  Günaydın, erkencisin. | Morning. You're up early.
+hello evening
+  İyi akşamlar, eve geçiyordum. | Evening. I was on my way home.
+  Hoş geldin akşam serinliğine. | Welcome to the cool of the evening.
+hello night
+  İyi geceler. Bu saatte biri seslenince insan irkiliyor. | Evening. You make a person jump, calling out at this hour.
+  Geç oldu ama buyur. | It's late, but go on.
+hello rain
+  Merhaba. Şöyle saçak altına geçseydik. | Hello. We could at least have stood under the eaves.
+  Selam. Şemsiyeyi yine evde unuttum. | Hi. I've left my umbrella at home again.
+hello hot
+  Merhaba. Bu sıcakta gölge bulan şanslı. | Hello. Whoever finds shade in this heat is lucky.
+hello cold
+  Selam. Ellerimi cebimden çıkarmıyorum, kusura bakma. | Hi. Forgive me if I keep my hands in my pockets.
+hello keeper
+  Hoş geldin, buyur. | Welcome, come in.
+  Buyurun, bakmak serbest. | Do come in. Looking costs nothing.
+hello queue
+  Merhaba. Otobüs gelirse lafımı bölerim, haberin olsun. | Hello. If the bus comes I'll cut you off, just so you know.
+hello named
+  Selim! Ben de seni gözüm bir yerden ısırıyor diyordum. | Selim! I thought that face looked familiar.
+  Merhaba Selim, yine karşılaştık. | Hello Selim, we meet again.
+hello named fond
+  Selim, hoş geldin. Günüm güzelleşti. | Selim, good to see you. You've brightened my day.
+  Gel Selim gel, seni bekletmem. | Come over, Selim. I've always got time for you.
+hello again
+  Az önce de konuşmuştuk, hayırdır? | We only just spoke. What is it?
+  Yine mi sen? Şaka şaka, buyur. | You again? I'm joking, go on.
+hello coldtie
+  Ha, sen. | Oh. You.
+  Ne istiyorsun? | What do you want?
+  Hangi yüzle selam veriyorsun? | You've got some nerve saying hello.
+hello formal reserved
+  İyi günler, buyurun efendim. | Good day. How may I help you?
+hello short reserved
+  İnsan önce hâl hatır sorar. | People usually ask how one is first.
+hello warm reserved !named
+  Tanışıyor muyduk? | Have we met?
+hello warm friendly
+  Merhaba, güler yüzlü insan bulmuşken konuşalım. | Hello! A friendly face is always worth stopping for.
+hello short hasty
+  Selam, iki dakikam var. | Hi. I've got two minutes.
+hello formal hasty
+  Buyurun, ama çabuk olursak iyi olur. | Go ahead, but let's be quick.
+hello mate
+  Merhaba. Eşinizle geziyorsunuz galiba, ne güzel. | Hello. Out for a walk with your wife? How nice.
+hello hurt
+  Senin yüzün solmuş. Bir doktora görünsen iyi olur. | You're pale. You ought to see a doctor.
+hello dirty
+  Merhaba. Üstün başın toz içinde, işten mi geliyorsun? | Hello. You're covered in dust. Coming from work?
+hello shots
+  Az önceki sesleri duydun mu? Silah sesiydi. | Did you hear that just now? That was gunfire.
+hello village
+  Hoş geldin. Köye yabancı pek uğramaz. | Welcome. We don't get many visitors in the village.
+hello sea
+  Merhaba. Buranın havası insanı açıyor. | Hello. The air here clears your head.
+
+# How are you
+
+how
+  Şükür, idare ediyoruz. | Can't complain, we're getting by.
+  İyiyim, sağ ol sorduğun için. | I'm well, thanks for asking.
+  Ne iyi ne kötü, bir salı gibi. | Neither good nor bad. It feels like a Tuesday.
+  Sağlık olsun da gerisi hallolur. | As long as there's health, the rest sorts itself out.
+how rain
+  Dizlerim dünden haber vermişti yağmuru. | My knees told me yesterday it would rain.
+  Çamaşırı yeni asmıştım, oradan anla. | I'd just hung out the washing, so you can guess.
+how hot
+  Uyku tutmuyor bu sıcakta. Balkonda yatıyoruz. | I can't sleep in this heat. We've moved out to the balcony.
+how cold
+  Kombi yine naz yapıyor, onun dışında iyiyim. | The boiler's acting up again. Otherwise I'm fine.
+how morning
+  Kahvaltıyı ayaküstü yaptım, akşama telafi edeceğim. | I had breakfast standing up. I'll make up for it tonight.
+how evening
+  Yorgunum ama güzel yorgunluk. | Tired, but the good kind.
+how night
+  Uyku kaçtı, yürüyünce geliyor. | Couldn't sleep. A walk usually helps.
+how fond
+  Sen sorunca daha iyi oldum. Sen nasılsın, Defne nasıl? | Better now you've asked. How are you? How's Defne?
+  İyiyim. Geçen konuştuğumuzdan beri aklımdasın. | I'm well. You've been on my mind since we last talked.
+how coldtie
+  İyiyim. | Fine.
+  Seni görene kadar iyiydim. | I was fine until I saw you.
+how reserved
+  Teşekkür ederim, iyiyim. | Thank you, I'm well.
+how hasty
+  Koşturuyoruz işte, yetişemiyorum hiçbir şeye. | Running around as ever. I can't keep up with anything.
+how retired
+  Emekliyim, saatim yok. En güzeli bu. | I'm retired, so I don't own a clock. That's the best part.
+how student
+  Bütünlemeye kaldım, ama morali yüksek tutuyoruz. | I have resits, but spirits are high.
+how queue
+  Yirmi dakikadır buradayım, sen düşün. | I've been standing here for twenty minutes. You work it out.
+how keeper
+  Dükkân açıksa iyiyiz. | If the shop's open, we're fine.
+
+# Directions. {place} is where he wants to go, {side} where it lies from here, {far} how far.
+
+ways
+  Tabii, nereyi arıyorsun? | Of course. Where are you headed?
+  Söyle bakalım, neresi? | Go on, which place?
+ways coldtie
+  Söyle, çabuk olsun. | Say it, and be quick.
+way
+  {place}: {side}, {far} kadar. Haritana işaretledim. | {place}: {side}, about {far}. I've marked it on your map.
+  {place}, tamam. {side}. {far} gidersin, tabelayı görürsün. | {place}? It's {side}. Go about {far} and you'll see the sign.
+way far
+  {side}, {far} var. {place} yürüyerek çekilmez, otobüse bin. | {side}, about {far}. {place} is no walk, take a bus.
+  {place} buraya uzak, {far} var. {side} kalıyor. Yürüme, araba bul. | {place} is a long way, about {far}. It's {side}. Don't walk it, find a car.
+way close
+  {far} bile yok: {place} {side}. | Not even {far}: {place} is {side}.
+  {place} şuracıkta: {side}. Buradan seslensen duyarlar. | {place} is right there: {side}. They'd hear you if you called.
+way rain
+  {place}: {side}, {far}. Saçak altından git, ıslanma. | {place}: {side}, {far}. Keep under the eaves and stay dry.
+way hasty
+  {side}, {far}. Kaçırmazsın. | {side}, {far}. You can't miss it.
+way reserved
+  {place} {side} kalıyor efendim, {far} kadar. Haritanıza da işaretledim. | {place} is {side}, sir, about {far}. I've marked it on your map as well.
+nowhere
+  Onu ben de bilmiyorum, buralarda görmedim. | I don't know that one. I haven't seen it around here.
+
+# Work. Each kind of tip is marked on the map or on the phone.
+
+work headman
+  Muhtara bir uğra, hep bir iş bulur. Yeri haritanda. | Drop in on the headman, he always finds something. It's on your map.
+  Muhtarlıkta adam arıyorlardı. Haritana işaretledim. | The headman's office was looking for someone. I've marked it for you.
+work studio
+  Şu yazılımcılar saha işine adam arıyordu. Yerlerini işaretledim. | Those software people wanted someone for field work. I've marked their office.
+work cargo
+  Kargo firmaları hep sürücü arıyor. Telefonundaki Kargo sayfasına bak. | The delivery firms always need drivers. Look at the Cargo page on your phone.
+work hasty
+  Kargo sayfasına bak, iş orada. Ben kaçar. | Check the Cargo page, the work's there. I have to run.
+work coldtie
+  Bilmem. İlanlara bak. | I wouldn't know. Read the listings.
+
+# What they do
+
+trade baker
+  Fırıncıyım. Siz uyurken ben ekmeği çıkarmış oluyorum. | I'm a baker. By the time you wake up, the bread's already out.
+trade fisher
+  Balığa çıkarım. Lodos varsa evdeyim, yoksa denizde. | I fish. If there's a south wind I'm at home, otherwise I'm at sea.
+trade nurse
+  Hemşireyim. Nöbetten çıktım, ayakta uyuyorum. | I'm a nurse. I've just come off shift and I'm asleep on my feet.
+trade teacher
+  Öğretmenim. Tatilde bile kırmızı kalem taşırım. | I'm a teacher. I carry a red pen even on holiday.
+trade driver
+  Minibüs sürüyorum. İnecek var mı diye rüyamda bağırıyorum. | I drive a minibus. I call out the stops in my sleep.
+trade clerk
+  Belediyede memurum. Dilekçe yazdıracaksan pazartesi gel. | I work at the town hall. If you need a petition written, come on Monday.
+trade retired
+  Otuz yıl tersanede çalıştım. Şimdi torunun okul servisi benim. | Thirty years at the shipyard. These days I'm my grandchild's school bus.
+trade student
+  Okuyorum, bir de akşamları garsonluk. Hangisi asıl iş, bilmiyorum. | I'm a student and I wait tables at night. I'm not sure which is the real job.
+trade tailor
+  Terziyim. Ceketinin omzu düşmüş, söylemeden edemeyeceğim. | I'm a tailor. Your shoulder seam has dropped. I had to say it.
+trade electrician
+  Elektrikçiyim. Sigortan atarsa önce ocağı kapat, sonra beni ara. | I'm an electrician. If your fuse blows, turn off the hob first, then call me.
+trade sailor
+  Feribotta tayfayım. Karada başım dönüyor. | I'm a deckhand on the ferry. It's dry land that makes me dizzy.
+trade cook
+  Aşçıyım. Evde makarna yiyorum. | I'm a cook. At home I eat pasta.
+trade gardener
+  Parkların bahçıvanıyım. O çınarı ben budadım. | I look after the parks. I pruned that plane tree myself.
+trade nightguard
+  Gece bekçisiyim. Gündüz kimseyi tanımam, gece herkesi. | I'm a night watchman. By day I know nobody, by night I know everyone.
+trade farmer
+  Çiftçiyim. Yağmur yağarsa söylenirim, yağmazsa da. | I farm. I grumble when it rains and I grumble when it doesn't.
+trade beekeeper
+  Arıcıyım. Balın iyisini marketten değil benden alırsın. | I keep bees. You'll get better honey from me than from any shop.
+trade keeper market
+  Bakkal işte. Mahallenin anahtarları da bende durur. | It's the corner shop. I look after half the street's spare keys too.
+trade keeper cafe
+  Çay ocağı. Günde dört yüz bardak yıkarım. | It's a tea house. I wash four hundred glasses a day.
+trade keeper clinic
+  Sağlık ocağı burası. Şikâyetin varsa anlat, yoksa sıradakini alalım. | This is a clinic. Tell me what hurts, or let the next one in.
+trade keeper garage
+  Motorun sesinden derdini anlarım. İnsanlarda o kadar iyi değilim. | I can tell what's wrong with an engine by its sound. I'm not as good with people.
+trade keeper grill
+  Izgara başındayım. Yazın kimse yerimde olmak istemez. | I stand at the grill. In summer nobody wants my job.
+trade keeper sweets
+  Baklava açıyorum. Kırk kat, sayanı da oldu. | I roll baklava. Forty layers, and yes, someone counted.
+trade keeper police
+  Görev başındayım. Şikâyet için form var. | I'm on duty. There's a form for complaints.
+trade keeper !market !cafe !clinic !garage !grill !sweets !police
+  Bu dükkân babamdan kaldı. Tabelayı bile değiştirmedim. | I got this shop from my father. I haven't even changed the sign.
+
+# Talk of the place
+
+area
+  Aynı sokak, aynı insanlar. Şikâyetim yok. | Same street, same people. No complaints from me.
+  Yukarıdaki boş daireye taşınan varmış, daha görmedim. | Someone's moved into the empty flat upstairs. I haven't seen them yet.
+  Kaldırımı üç kez söktüler, dördüncüyü bekliyoruz. | They've dug up the pavement three times. We're waiting for the fourth.
+area city
+  Akşamüstü {district} tarafında park yeri arama, bulamazsın. | Don't look for a parking space around {district} late in the afternoon. You won't find one.
+  Gürültüsü var ama her şey elinin altında. | It's noisy, but everything's close by.
+area village
+  Burada haber dolaşmaz, zaten herkes bilir. | News doesn't travel here. Everyone knows already.
+  Gençler şehre gitti. Akşamları ışığı yanan ev azaldı. | The young ones left for the city. Fewer windows light up at night now.
+area sea
+  Balıkçılar sabah beşte döner. Taze balık o saatte alınır. | The boats come back at five in the morning. That's when you buy fresh fish.
+area night
+  Gece sakindir. Köpekler bile sessizleşir. | It's quiet at night. Even the dogs settle down.
+area shots
+  Az önce silah sesi geldi, sen de fazla dolaşma. | There were shots just now. Don't hang about out here.
+area rain
+  Yağınca alt sokakta su birikir, oradan geçme. | When it rains, the lower street floods. Don't go that way.
+area fond
+  Sana bir şey söyleyeyim: Rıhtım İlan'da pazarlık yapmadan alma, hepsi payını koyuyor. | Let me tell you something. Never pay the asking price on Rıhtım Listings. They all leave room to haggle.
+  Muhtarların işi her gün değişir. Sabahtan uğrayan iyisini alır. | The headmen have different work every day. Whoever comes early gets the good one.
+
+# Football
+
+match won
+  {club} kazandı ya, bu hafta kimse keyfimi kaçıramaz. {score}. | {club} won! Nobody can spoil my week. {score}.
+  {score}. Son dakikaya kadar oturamadım. | {score}. I couldn't sit down until the last minute.
+match lost
+  Hiç açma o konuyu. {score}. | Don't even bring it up. {score}.
+  {score}. Hakeme bir şey demiyorum, kendimize kızıyorum. | {score}. I don't blame the referee, I blame us.
+match drew
+  {score}. Kazanabilirdik de kaybedebilirdik de. | {score}. We could have won it, and we could have lost it.
+match neutral
+  Ben futbola bakmam ama bağırışlardan sonucu anladım. | I don't follow football, but I could tell the result from the shouting.
+
+# Names
+
+name
+  Ben de {name}. Memnun oldum. | I'm {name}. Pleased to meet you.
+  {name} derler. Tanıştığımıza sevindim. | They call me {name}. Glad we've met.
+name reserved
+  {name}. Memnun oldum Selim Bey. | {name}. Pleased to meet you, Mr Karaca.
+name warm friendly
+  {name}! Artık yabancı sayılmayız. | {name}! So we're not strangers any more.
+name short reserved
+  Böyle mi sorulur? Neyse, {name}. | Is that how you ask? Never mind. {name}.
+noname
+  Adımı ne yapacaksın? | What do you need my name for?
+
+# After an apology
+
+sorry
+  Unuttum gitti. | It's forgotten.
+  Olur öyle, insan hâli. | It happens. We're only human.
+sorry warm
+  Bunu söylemen yeter. Kapatalım o defteri. | It's enough that you said so. Let's close that book.
+sorry short
+  Peki. Bakalım. | All right. We'll see.
+
+# Goodbyes
+
+bye
+  Görüşürüz. | See you.
+  Haydi, kolay gelsin. | All right, take it easy.
+  İyi günler. | Have a good day.
+bye night
+  İyi geceler, dikkatli git. | Good night. Mind how you go.
+bye rain
+  Islanmadan git. | Get home before you're soaked.
+bye fond
+  Yine uğra Selim. Defne'ye selam söyle. | Come by again, Selim. Say hello to Defne.
+bye named
+  Görüşürüz Selim. | See you, Selim.
+bye coldtie
+  Güle güle. | Goodbye.
+bye keeper
+  Yine bekleriz. | Come again.
+bye bus
+  Otobüsüm geldi, kusura bakma! | That's my bus, sorry!
+
+# Passing by without stopping
+
+refuse
+  Kusura bakma, acelem var. | Sorry, I'm in a hurry.
+  Şimdi olmaz, yetişmem lazım. | Not now, I have to be somewhere.
+refuse rain
+  Bu yağmurda duramam, kusura bakma. | I can't stop in this rain, sorry.
+refuse night
+  Bu saatte durmam, iyi geceler. | I don't stop at this hour. Good night.
+refuse coldtie
+  Seninle konuşacak bir şeyim yok. | I have nothing to say to you.
+  Yolumdan çekilir misin? | Would you get out of my way?
+  Geçen seferi unutmadım. | I haven't forgotten last time.
+refuse armed
+  Elindekini görünce konuşasım kaçtı. | I lost interest when I saw what you're holding.
+  Önce onu ortadan kaldır, sonra konuşuruz. | Put that away first, then we'll talk.
+refuse wanted
+  Seni arıyorlar. Beni bu işe karıştırma. | They're looking for you. Leave me out of it.
+  Polis peşindeyken benimle görünme. | Don't be seen with me while the police are after you.
+refuse shots
+  Silah sesleri var, burada durulmaz! | There's shooting. This is no place to stand!
+  Eve gir, dışarısı güvenli değil. | Get indoors, it isn't safe out here.
+
+# Neighbours: at their door, in their rooms, on the stairs
+
+hello tenant
+  Merhaba komşu, hayırdır? | Hello, neighbour. Is everything all right?
+  Buyur komşu. | Yes, neighbour?
+hello tenant morning
+  Günaydın komşu. Merdivenleri yeni sildiler, dikkat et. | Good morning, neighbour. They've just washed the stairs, so mind your step.
+hello tenant evening
+  İyi akşamlar. Ben de şimdi oturmuştum. | Good evening. I'd only just sat down.
+hello tenant named fond
+  Selim! Senin zilini sesinden tanıyorum artık. | Selim! I know it's you by the way you ring.
+hello tenant stairs
+  Merdivende karşılaşmasak yüzünü göremeyeceğiz. | If we didn't meet on the stairs I'd never see you.
+  Asansör beni sevmiyor, merdivenle barıştım. | The lift doesn't like me, so I've made peace with the stairs.
+hello tenant inside
+  Hoş geldin, geç otur. | Welcome. Come in and sit down.
+how tenant
+  İyiyiz komşu, ev işi bitmiyor. | We're fine, neighbour. The housework never ends.
+  Üst kattan ses gelmediği günler daha iyiyim. | Better on the days when nothing's banging upstairs.
+area tenant
+  Apartman sakin. Tek derdimiz asansörün keyfi. | The building's quiet. Our only trouble is the lift's moods.
+  Girişteki ampulü kim değiştiriyor, hâlâ bilmiyorum. | I still don't know who changes the bulb in the entrance.
+bye tenant
+  Kapımız açık, yine beklerim. | Our door's open. Come again.
+  Haydi komşu, iyi günler. | All right, neighbour. Have a good day.
+
+me.tea warm
+  Bir çayını içerim. | I wouldn't say no to a cup of tea.
+me.tea formal
+  Müsaitseniz bir çay içelim mi? | If it isn't a bad time, shall we have some tea?
+me.tea short
+  Çay var mı? | Got any tea?
+tea doorway
+  Demlik ocakta, geç içeri. | The pot's on. Come in.
+  Tam zamanında geldin, yeni demledim. | Good timing, I've just made some.
+tea inside
+  Buyur, tavşan kanı. Şekeri yanında. | Here you are, nice and dark. Sugar's on the side.
+  Afiyet olsun. Kurabiye dünden kaldı ama güzeldir. | Enjoy. The biscuits are from yesterday, but they're good.
+tea stairs
+  Şimdi çıkıyorum, akşama zili çal. | I'm on my way out. Ring the bell this evening.
+teanot
+  Bugünlük çayımız bitti, yarın yine demlerim. | That's all the tea for today. I'll make more tomorrow.
+
+me.help warm
+  Yapabileceğim bir şey var mı? | Is there anything I can do for you?
+me.help formal
+  Size bir konuda yardımcı olabilir miyim? | May I help you with anything?
+me.help short
+  Bir ihtiyacın var mı? | Need anything?
+helpnone
+  Sağ ol, şimdilik yok. Sorman yeter. | Thanks, not right now. It's enough that you asked.
+  Bir şey olursa kapını çalarım. | If something comes up, I'll knock on your door.
+
+ask key
+  Birkaç gün yokum. Anahtarı sana bıraksam, çiçekleri sular mısın? | I'm away for a few days. If I left you the key, would you water the plants?
+ask parcel
+  Bana bir koli gelecek ama ben evde olmayacağım. Girişten alıp getirir misin? Acelesi yok. | A parcel's coming for me and I won't be in. Would you bring it up from the entrance? There's no hurry.
+ask boxes
+  Girişte üç kolim kaldı, belim tutuldu. Vaktin olunca yukarı taşımama yardım eder misin? | I've still got three boxes in the entrance and my back's gone. Could you help me carry them up when you have time?
+ask ashure
+  Aşure kaynattım, komşu hakkıdır. Bir kâse de size getirdim. | I've made ashure, and neighbours get their share. Here's a bowl for you.
+ask noise
+  Bu saatte müzik duvardan geçiyor. Biraz kısabilir misin? | At this hour the music comes straight through the wall. Could you turn it down a little?
+me.yes key
+  Tabii, gözün arkada kalmasın. | Of course. Don't worry about a thing.
+me.yes parcel
+  Getiririm, merak etme. | I'll bring it. Don't worry.
+me.yes boxes
+  Hallederiz. | We'll sort it out.
+me.yes ashure
+  Ellerine sağlık, çok sevindim. | Bless your hands. That's lovely of you.
+me.yes noise
+  Haklısın, hemen kapatıyorum. | You're right. I'll switch it off now.
+me.no key
+  Bu ara evde pek yokum. | I'm hardly home these days.
+me.no parcel
+  Bu hafta zor. | It's difficult this week.
+me.no boxes
+  Şu an olmaz. | I can't right now.
+me.no ashure
+  Teşekkür ederim, çok tokum. | Thank you, but I'm quite full.
+me.no noise
+  Kendi evimde dinliyorum. | I'm listening in my own home.
+okay key
+  İçim rahatladı. Al, bu anahtar. Dönünce senden alırım. | That's a weight off my mind. Here's the key. I'll get it back from you when I return.
+okay parcel
+  Çok makbule geçer. Gelince haber veririm. | That would be a great help. I'll let you know when it's here.
+okay boxes
+  Allah razı olsun. Kapının önüne bıraksan yeter. | Bless you. Just leave them at my door.
+okay ashure
+  Afiyet olsun. Kâse için acele etme, bir gün getirirsin. | Enjoy it. No hurry with the bowl, bring it back some day.
+okay noise
+  Sağ ol komşu, iyi geceler. | Thank you, neighbour. Good night.
+pity !noise
+  Canın sağ olsun, sormuş olayım dedim. | No matter. I just thought I'd ask.
+pity noise
+  Peki. Yönetici toplantısında konuşuruz. | Fine. We'll discuss it at the residents' meeting.
+
+me.hand key
+  Anahtarını getirdim. | I've brought your key.
+me.hand parcel
+  Kolini getirdim. | I've brought your parcel.
+me.hand boxes
+  Kolilerin hepsi yukarıda. | All your boxes are upstairs.
+hand key
+  Sağ ol komşu. Yolculuk uzun sürdü. | Thank you, neighbour. It was a long trip.
+hand key watered
+  Çiçekler benden iyi görünüyor. Eline sağlık. | The plants look better than I do. Thank you.
+hand parcel
+  Ayağına sağlık. Kışlık kazaklarım gelmiş. | Thank you for bringing it up. It's my winter jumpers.
+hand boxes
+  Kitapları taşımak kimsenin işi değil, biliyorum. Çok sağ ol. | I know nobody likes carrying books. Thank you so much.
+
+me.vote warm
+  Girişi hangi renge boyayalım, konuşalım mı? | Shall we talk about what colour to paint the hall?
+me.vote formal
+  Oyumu kullanmak istiyorum. | I'd like to cast my vote.
+me.vote short
+  Boya işi ne oldu? | What about the painting?
+votes
+  Üç renk var. Hangisini yazayım? | There are three colours. Which shall I put you down for?
+voted
+  Yazdım. Usta yarın başlar. | Noted. The painter starts tomorrow.

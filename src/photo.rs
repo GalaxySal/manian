@@ -1,5 +1,6 @@
 //! Photographs taken with the phone: plain PNG files that any viewer opens.
 use crate::ffi;
+use crate::math::*;
 use std::path::{Path, PathBuf};
 
 pub const FOLDER: &str = "save/photos";
@@ -126,11 +127,24 @@ pub struct Shot {
     pub path: PathBuf,
     pub texture: u32,
     pub size: [u32; 2],
+    /// A few coarse colours, row by row.
+    mood: Vec<[u8; 4]>,
 }
+/// Columns and rows of the coarse colours.
+const MOOD: [usize; 2] = [8, 5];
 impl Shot {
     fn new(path: PathBuf, p: Picture) -> Self {
         let p = shrink(p, 480);
-        Self { path, texture: ffi::texture(p.size[0], p.size[1], 0, 1, Some(&p.rgba)), size: p.size }
+        let [w, h] = p.size.map(|v| v as usize);
+        let pick = |i: usize, j: usize| p.rgba.as_chunks::<4>().0.get((j * 2 + 1) * h / (MOOD[1] * 2) * w + (i * 2 + 1) * w / (MOOD[0] * 2)).copied().unwrap_or_default();
+        let mood = (0..MOOD[1]).flat_map(|j| (0..MOOD[0]).map(move |i| (i, j))).map(|(i, j)| pick(i, j)).collect();
+        Self { path, texture: ffi::texture(p.size[0], p.size[1], 0, 1, Some(&p.rgba)), size: p.size, mood }
+    }
+    /// Rough colour of the picture at a point of its frame, both from 0 to 1.
+    pub fn colour(&self, u: f32, v: f32) -> V3 {
+        let cell = |t: f32, n: usize| ((t * n as f32) as usize).min(n - 1);
+        let c = self.mood.at(cell(v, MOOD[1]) * MOOD[0] + cell(u, MOOD[0]));
+        v3(f32::from(c[0]), f32::from(c[1]), f32::from(c[2])) * (1.0 / 255.0)
     }
     pub fn name(&self) -> String {
         self.path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()

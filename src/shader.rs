@@ -52,7 +52,7 @@ pub fn build(source: &str, layout: usize, dialect: Dialect, defines: &[&str]) ->
     let common = part("common");
     if dialect == Dialect::Glsl {
         let mut vs = format!("{GLSL}{defs}uniform vec4 vc[24];\nuniform vec4 vb[214];\nvec4 o_pos;\n");
-        let mut ps = format!("{GLSL}{defs}uniform vec4 pc[48];\nout vec4 o_col;\n");
+        let mut ps = format!("{GLSL}{defs}uniform vec4 pc[52];\nout vec4 o_col;\n");
         for i in 0..8 {
             let _ = writeln!(ps, "uniform sampler2D tex{i};");
         }
@@ -77,10 +77,10 @@ pub fn build(source: &str, layout: usize, dialect: Dialect, defines: &[&str]) ->
     let mut ps = format!("{head}{defs}");
     if sm4 {
         vs += "cbuffer A:register(b0){float4 vc[24];}\ncbuffer B:register(b1){float4 vb[214];}\n";
-        ps += "cbuffer P:register(b0){float4 pc[48];}\n";
+        ps += "cbuffer P:register(b0){float4 pc[52];}\n";
     } else {
         vs += "float4 vc[24]:register(c0);\nfloat4 vb[214]:register(c24);\n";
-        ps += "float4 pc[48]:register(c0);\n";
+        ps += "float4 pc[52]:register(c0);\n";
     }
     for i in 0..8 {
         let _ = if sm4 { writeln!(ps, "Texture2D tex{i}:register(t{i});SamplerState s_tex{i}:register(s{i});") } else { writeln!(ps, "sampler2D tex{i}:register(s{i});") };

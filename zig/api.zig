@@ -11,11 +11,11 @@ pub const Draw = extern struct {
 
 pub const max_buffers = 24576;
 pub const max_textures = 512;
-pub const max_targets = 16;
+pub const max_targets = 96;
 pub const max_programs = 32;
 pub const low_regs = 24;
 pub const high_regs = 214;
-pub const pixel_regs = 48;
+pub const pixel_regs = 52;
 pub const fix_reg = 23;
 
 pub const Backend = struct {

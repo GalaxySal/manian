@@ -6,7 +6,7 @@ use crate::game::Game;
 use crate::league::{self, CLUBS, Card, Change, Goal, Phase, STYLES, Style, clock, crest, fixture, goals, kickoff, on_day, phase, player};
 use crate::math::*;
 use crate::mesh::{Mesh, Shared};
-use crate::mike::{Talk, words};
+use crate::mike::{SHOUT, Talk, words};
 use crate::people::{self, Anim, Dress};
 use crate::render::{Lamp, Object, Scene, Trees};
 use crate::tally::{self, Sheet, Tally};
@@ -1085,6 +1085,8 @@ pub struct Arena {
     pub lift: f32,
     /// What the commentator is saying, for how long yet, and how much it matters.
     pub call: (String, f32, u32),
+    /// What follows the shout once it is over.
+    then: Option<String>,
     /// Whoever sells the tickets, the way they face, and seconds before they greet him again.
     clerk: Option<(Anim, f32)>,
     greet: f32,
@@ -1187,6 +1189,11 @@ impl Game {
             self.visit(k, f, input, set, dt);
         }
         self.arena.call.1 = (self.arena.call.1 - dt).max(0.0);
+        if self.arena.call.1 <= 0.0
+            && let Some(text) = self.arena.then.take()
+        {
+            self.arena.call = (text, 4.2, 3);
+        }
         let goal = self.match_minute().unwrap_or(0.0);
         let heard = self.arena.live.as_mut().map(|l| l.follow(goal, dt)).unwrap_or_default();
         self.hear(heard, f, cast.is_some());
@@ -1289,6 +1296,13 @@ impl Game {
                             let (shirt, headed) = (g.shirt, l.headed);
                             if cast {
                                 self.speak(if headed { Talk::Head } else { Talk::Goal }, s, shirt);
+                                let shout = tr(SHOUT[0], SHOUT[1]);
+                                let take = crate::voice::find(crate::onair::HOST, shout);
+                                let now = (shout.into(), take.as_ref().map_or(1.8, |t| t.secs() + 0.2), 3);
+                                self.arena.then = Some(std::mem::replace(&mut self.arena.call, now).0);
+                                if let Some(t) = take {
+                                    audio::voice_at(t.pcm, ear(V2::default()), 1.5 * self.telly.speaker()[1]);
+                                }
                             } else {
                                 self.note(text);
                             }
@@ -1301,10 +1315,11 @@ impl Game {
     fn speak(&mut self, t: Talk, s: usize, shirt: usize) {
         let Some(l) = &mut self.arena.live else { return };
         let (_, left, weight) = &self.arena.call;
-        if *left > 0.6 && t.weight() <= *weight && t.weight() < 3 {
+        if (*left > 0.6 && t.weight() <= *weight || self.arena.then.is_some()) && t.weight() < 3 {
             return;
         }
         l.quiet = 0.0;
+        self.arena.then = None;
         let (home, away) = fixture(l.n, l.ground);
         let text = words(t, if s == 0 { home } else { away }, shirt, l.r.u32());
         self.arena.call = (text, 4.2, t.weight());
@@ -1586,6 +1601,13 @@ impl Game {
         let (f, l) = self.arena.near.map(|n| n.1).zip(self.arena.live.as_ref())?;
         let m = l.men.get(i)?;
         (m.anim.raise > 0.95).then(|| (f.point(m.pos.at(0.0)), yaw_of(f.dir(heading(m.yaw)))))
+    }
+    /// Winds the watched match on to just before its next goal.
+    #[cfg(feature = "probe")]
+    pub fn probe_goal(&mut self) {
+        let Some((n, m)) = self.arena.live.as_ref().and_then(|l| l.list.get(l.next).map(|g| (l.n, g.minute as f32))) else { return println!("  no goal to come") };
+        self.hour = kickoff(n) + (m - 3.0 + if m > 45.0 { 15.0 } else { 0.0 }) / 60.0;
+        println!("  goal due in minute {m}");
     }
     #[cfg(feature = "probe")]
     pub fn probe_score(&self) {

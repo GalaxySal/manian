@@ -421,6 +421,14 @@ impl Race {
         Xf { x, y: z.cross(x), z, t: q.p + right * c.x }
     }
     /// Draws the race into its own picture.
+    fn light(&self, age: f32) -> Env {
+        Env::at(if self.course.docks { 9.4 } else { 17.35 }, 0.22, 0.0, 0.0, age)
+    }
+    /// Colours of the race from the top of the picture to its foot.
+    pub fn sky(&self) -> [V3; 3] {
+        let e = self.light(0.0);
+        [e.zenith, e.horizon, e.bounce].map(|c| v3(c.x.min(1.0), c.y.min(1.0), c.z.min(1.0)))
+    }
     pub fn shoot(&mut self, models: &[Model], age: f32, shadow: bool, r: &mut Renderer) {
         if self.target == 0 {
             self.target = ffi::target(PICTURE[0], PICTURE[1], 0);
@@ -429,8 +437,9 @@ impl Race {
         r.view(&s, self.target, PICTURE, if shadow { 60.0 } else { 0.0 });
     }
     pub fn scene(&mut self, models: &[Model], age: f32, eye: Eye) -> Scene {
+        let env = self.light(age);
         let g = self.ground.get_or_insert_with(|| lay(&self.course));
-        let mut s = Scene { env: Env::at(if self.course.docks { 9.4 } else { 17.35 }, 0.22, 0.0, 0.0, age), ..Scene::default() };
+        let mut s = Scene { env, ..Scene::default() };
         s.env.fog *= 3.0;
         let solid = |mesh: &Shared, emissive: f32| Object { mesh: mesh.clone(), xf: Xf::ID, tint: [1.0; 4], shadow: false, emissive };
         s.objects.push(solid(&g.land, 0.0));

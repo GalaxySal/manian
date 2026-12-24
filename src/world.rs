@@ -113,6 +113,8 @@ pub struct World {
     /// The headman's office of each settlement, and the feet of the tall flagpoles.
     pub offices: Vec<(u32, &'static str)>,
     pub posts: Vec<(u32, &'static str)>,
+    /// Branches of the two marketplaces: building, brand and door.
+    pub hubs: Vec<(u32, crate::city::Use, V2)>,
     pub flags: Vec<V3>,
     pub schools: Vec<crate::school::School>,
 }
@@ -207,6 +209,7 @@ impl World {
             farms: Vec::new(),
             offices: Vec::new(),
             posts: Vec::new(),
+            hubs: Vec::new(),
             flags: Vec::new(),
             schools: Vec::new(),
         };
@@ -232,6 +235,10 @@ impl World {
         let poles: Vec<V3> = w.schools.iter().map(|s| s.yard(&w).at(-0.82, 0.8)).map(|p| p.at(w.height(p))).collect();
         w.flags.extend(poles);
         w.posts = crate::mail::branches(&w);
+        w.hubs = crate::mall::branches(&w);
+        let taken: Vec<u32> = w.hubs.iter().map(|h| h.0).chain(w.posts.iter().map(|p| p.0)).chain(w.offices.iter().map(|o| o.0)).collect();
+        let clubs = crate::club::clubs(&w, &taken);
+        w.hubs.extend(clubs);
         w
     }
 

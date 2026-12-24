@@ -37,13 +37,13 @@ pub const ACTS: [(Act, [&str; 2], i32, u32); 21] = [
     (Act::Left, ["Sol", "Left"], 0x41, 0),
     (Act::Right, ["Sağ", "Right"], 0x44, 0),
     (Act::Sprint, ["Koş", "Sprint"], 0x10, 0x1000),
-    (Act::Jump, ["Zıpla / el freni", "Jump / handbrake"], 0x20, 0x4000),
+    (Act::Jump, ["Zıpla / tekme / el freni", "Jump / kick / handbrake"], 0x20, 0x4000),
     (Act::Crouch, ["Çömel", "Crouch"], 0x11, 0x40),
     (Act::Use, ["Kullan", "Use"], 0x45, 0x2000),
     (Act::Enter, ["Araca bin / in", "Enter / leave vehicle"], 0x46, 0x8000),
     (Act::Fire, ["Ateş / vur", "Fire / hit"], MOUSE, 0x20000),
-    (Act::Aim, ["Nişan al", "Aim"], MOUSE + 1, 0x10000),
-    (Act::Reload, ["Şarjör değiştir", "Reload"], 0x52, 0x200),
+    (Act::Aim, ["Nişan al / savun", "Aim / guard"], MOUSE + 1, 0x10000),
+    (Act::Reload, ["Şarjör değiştir / tut", "Reload / grapple"], 0x52, 0x200),
     (Act::Next, ["Silah değiştir / çark", "Change weapon / wheel"], 0x51, 0x100),
     (Act::View, ["Bakış değiştir", "Change view"], 0x56, 0x20),
     (Act::Map, ["Harita", "Map"], 0x4D, 0x1),
@@ -118,6 +118,8 @@ pub struct Settings {
     pub fov: f32,
     pub mouse: f32,
     pub invert: bool,
+    /// Guide lines and gentler steering when backing a trailer.
+    pub assist: bool,
     pub volume: [f32; 3],
     pub keys: [i32; ACTS.len()],
 }
@@ -147,6 +149,7 @@ impl Settings {
             fov: f("fov", 62.0, 50.0, 90.0),
             mouse: f("mouse", 1.0, 0.2, 3.0),
             invert: f("invert", 0.0, 0.0, 1.0) > 0.5,
+            assist: f("assist", 1.0, 0.0, 1.0) > 0.5,
             volume: [f("vol_all", 0.9, 0.0, 1.0), f("vol_fx", 0.9, 0.0, 1.0), f("vol_music", 0.6, 0.0, 1.0)],
             keys: std::array::from_fn(|i| ACTS.get(i).map_or(0, |a| num(&m, &format!("key_{:?}", a.0), a.2 as f32) as i32)),
         }
@@ -165,6 +168,7 @@ impl Settings {
         put("shadow", self.shadow.to_string());
         put("filter", self.filter.to_string());
         put("invert", u8::from(self.invert).to_string());
+        put("assist", u8::from(self.assist).to_string());
         for (k, v) in [
             ("target", self.target),
             ("reach", self.reach),
@@ -301,6 +305,10 @@ impl Input {
     }
     pub fn key(&self, k: i32) -> bool {
         !self.asleep && self.hit.contains(&k)
+    }
+    /// Anything at all was pressed.
+    pub fn any(&self) -> bool {
+        !self.asleep && (!self.hit.is_empty() || self.pad_hit != 0)
     }
     pub fn pad_key(&self, bit: u32) -> bool {
         !self.asleep && self.pad_hit & bit != 0

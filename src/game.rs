@@ -1,5 +1,5 @@
 //! World state, the player, combat, interaction, missions and scene assembly.
-use crate::agents::{Mind, Person, Rider, Role, Unit, limit, road_node, route};
+use crate::agents::{Mind, Person, Rider, Role, Unit, limit, road_node, route_by};
 use crate::audio::{self, Engine, Loop, Snd};
 use crate::brew::{Brew, Drink};
 use crate::cargo::Load;
@@ -9,6 +9,7 @@ use crate::chunk::Streamer;
 use crate::city::{Building, Use};
 use crate::config::{self, Act, Input, Settings};
 use crate::den::Den;
+use crate::drapes::Drapes;
 use crate::face;
 use crate::farm::Fields;
 use crate::fauna::Herd;
@@ -16,6 +17,7 @@ use crate::film::Film;
 use crate::flag::Flags;
 use crate::hair::{Groom, Hair};
 use crate::interior::{Fit, Interior};
+use crate::lorry::Form;
 use crate::math::*;
 use crate::mesh::Shared;
 use crate::mirror::{Mirror, Place};
@@ -29,6 +31,7 @@ use crate::render::{Env, Lamp, Object, Puff, Scene};
 use crate::rig::{Kit, Rig};
 use crate::script::{self, Machine, Program, Reply, State, Val};
 use crate::shore::Shore;
+use crate::skill::Skill;
 use crate::sleep::Sleep;
 use crate::spouse::Mate;
 use crate::stock::Stock;
@@ -82,8 +85,8 @@ pub struct Me {
     pub hurt: f32,
     step: f32,
     cool: f32,
-    reload: f32,
-    ground: f32,
+    pub reload: f32,
+    pub ground: f32,
     kind: u8,
     /// Seconds left lying on the ground after coming off a bike.
     pub daze: f32,
@@ -200,6 +203,8 @@ pub enum JobKind {
     Taxi,
     /// A shift with one of the haulage firms.
     Cargo(usize),
+    /// Learning to drive a rig.
+    Course,
 }
 pub struct Job {
     pub kind: JobKind,
@@ -231,7 +236,22 @@ pub enum Buy {
     Ammo(usize),
     Vest,
     Repair,
+    /// A word with whoever keeps the shop.
+    Chat,
+    /// A bell in the entrance, and a vacant flat: rented, or bought.
+    Buzz(u32),
+    Lease(u32, bool),
+    /// Ten rounds on the shooting lane.
+    Lane,
+    // At a sports club
+    Enrol,
+    Lesson(crate::fight::Blow),
+    Exam(usize),
+    Spar,
     Paint(u32),
+    Wash,
+    /// A plate with a number of his own choosing.
+    Plate,
     Fine,
     Talk,
     Hug,
@@ -255,10 +275,21 @@ pub enum Buy {
     Handset(usize),
     Cover(usize),
     Quick,
+    Disc,
+    Clip(usize),
+    /// A new battery for the phone or the laptop.
+    Renew(usize),
     Bank,
     Fill,
     Gear(usize),
     Fitting(usize),
+    // At a branch of the marketplaces
+    Collect(u32),
+    Browse,
+    Track,
+    /// The day's vehicles, and a place at the top for his own listings.
+    Advice,
+    Promote,
 }
 pub struct Fx {
     pub p: Puff,
@@ -303,7 +334,7 @@ pub struct Game {
     pub hair: Hair,
     /// Defne's hair.
     pub waves: crate::hair::Tresses,
-    extras: Extras,
+    pub extras: Extras,
     pub herd: Herd,
     pub wild: Wild,
     /// Times one car has overtaken another.
@@ -319,7 +350,7 @@ pub struct Game {
     pub pocket: crate::gadgets::Pocket,
     pub rotor: Shared,
     /// The parcel, and the firms' boards by vehicle and firm.
-    parcel: Shared,
+    pub parcel: Shared,
     boards: [Vec<Shared>; 2],
     pub me: Me,
     pub people: Vec<Person>,
@@ -366,6 +397,18 @@ pub struct Game {
     pub radio: usize,
     /// Seconds the stations have been on the air.
     pub air: f64,
+    /// The music of the games room.
+    pub deck: crate::lofi::Deck,
+    pub mains: crate::power::Mains,
+    pub plates: crate::plates::Plates,
+    pub folk: crate::folk::Folk,
+    pub block: crate::neighbours::Block,
+    pub skills: crate::skill::Skills,
+    pub duel: crate::fight::Duel,
+    pub club: crate::club::Club,
+    pub gym_kit: [Shared; 3],
+    pub guide: Shared,
+    pub clips: crate::clips::Clips,
     /// What the nearest set is playing, and how long its card stays up.
     pub heard: Option<OnAir>,
     pub dial: f32,
@@ -391,6 +434,7 @@ pub struct Game {
     pub kit: Kit,
     pub den: Den,
     pub sleep: Sleep,
+    pub drapes: Drapes,
     pub mate: Mate,
     pub shore: Shore,
     pub arena: crate::derby::Arena,
@@ -404,6 +448,19 @@ pub struct Game {
     pub errands: BTreeMap<&'static str, u32>,
     pub utility: Utility,
     pub mail: crate::mail::Mail,
+    pub mall: crate::mall::Mall,
+    pub visit: Option<crate::courier::Visit>,
+    pub patrol: crate::patrol::Patrol,
+    pub semi: crate::semi::Kit,
+    pub office: crate::typist::Office,
+    pub road: crate::longhaul::Road,
+    /// Bodies and goods of light lorries, and the place where one is being loaded.
+    pub rack: crate::lorry::Rack,
+    pub yard: Option<crate::haul::Yard>,
+    pub dropped: Vec<crate::haul::Dropped>,
+    /// A piece of goods in Selim's arms, and how it looks.
+    pub arms_full: Option<(crate::lorry::Goods, usize)>,
+    pub door: Option<crate::doors::Door>,
     /// Hour the meters were last read.
     pub utility_clock: f32,
     pub telly: Telly,
@@ -457,6 +514,11 @@ pub enum After {
     Cab,
     /// Asleep in the bus until the terminus.
     Doze,
+    /// Opening to the courier, and closing after them.
+    Answer,
+    Shut,
+    /// Taking places on the mat.
+    Drill,
 }
 
 const STORY: &str = include_str!("../assets/story.mn");
@@ -465,7 +527,7 @@ pub const HOSTS: [&str; 31] = [
     "inside", "home", "kill_car", "news", "letter", "title", "shot", "credit",
 ];
 pub const HERO: &str = "Selim";
-const HOME: (i32, i32) = (24, 336);
+pub const HOME: (i32, i32) = (24, 336);
 
 pub fn usage_name(u: Use) -> [&'static str; 2] {
     match u {
@@ -481,6 +543,9 @@ pub fn usage_name(u: Use) -> [&'static str; 2] {
         Use::Sweets => ["Tatlıcı", "Pastry shop"],
         Use::Headman => ["Muhtarlık", "Headman's office"],
         Use::Post => [crate::mail::NAME; 2],
+        Use::Kervan => crate::mall::front(crate::mall::KERVAN).name,
+        Use::Mandal => crate::mall::front(crate::mall::MANDAL).name,
+        Use::Rihtim => crate::mall::front(crate::mall::RIHTIM).name,
         Use::School => ["İlkokul", "Primary school"],
         Use::Studio => ["Lodos Yazılım", "Lodos Software"],
         Use::Phones => ["Telefoncu", "Phone shop"],
@@ -489,6 +554,7 @@ pub fn usage_name(u: Use) -> [&'static str; 2] {
         Use::Hall => ["Ambar", "Warehouse"],
         Use::Office => ["Büro", "Office"],
         Use::Home => ["Konut", "Residence"],
+        Use::Club => ["Spor Kulübü", "Sports club"],
     }
 }
 pub fn flat_price(id: u32) -> i64 {
@@ -525,13 +591,14 @@ impl Game {
             grown: 0.0,
             guns,
             pocket: crate::gadgets::Pocket::default(),
-            handset: [props::handset(crate::gadgets::HANDSETS[0].shell), props::old_handset(), props::handset(crate::gadgets::HANDSETS[0].shell)].map(|m| Rc::new(m.upload())),
+            handset: [props::handset(crate::gadgets::HANDSETS[0].shell, false), props::old_handset(), props::handset(crate::gadgets::HANDSETS[0].shell, false)].map(|m| Rc::new(m.upload())),
             rotor: Rc::new(crate::sites::rotor().upload()),
             parcel: Rc::new(props::parcel().upload()),
             rig: Rig::default(),
             kit: Kit::new(),
             den: Den::new(),
             sleep: Sleep::default(),
+            drapes: Drapes::default(),
             mate: Mate::default(),
             shore: Shore::new(),
             arena: Default::default(),
@@ -543,6 +610,17 @@ impl Game {
             errands: BTreeMap::new(),
             utility: Utility::default(),
             mail: crate::mail::Mail::new(),
+            visit: None,
+            patrol: Default::default(),
+            semi: crate::semi::Kit::new(),
+            office: crate::typist::Office::new(),
+            road: Default::default(),
+            rack: crate::lorry::Rack::new(),
+            yard: None,
+            dropped: Vec::new(),
+            arms_full: None,
+            door: None,
+            mall: crate::mall::Mall::new(crate::stall::parcels(), crate::stall::models()),
             utility_clock: 0.0,
             telly: Telly::default(),
             net: Net::new(),
@@ -595,6 +673,17 @@ impl Game {
             ring: Ring::default(),
             tuner: Ring::default(),
             by_radio: false,
+            deck: Default::default(),
+            mains: crate::power::Mains::new(),
+            plates: Default::default(),
+            folk: Default::default(),
+            block: Default::default(),
+            skills: Default::default(),
+            duel: crate::fight::Duel::fresh(0),
+            club: Default::default(),
+            gym_kit: crate::club::kit(),
+            guide: crate::skill::block(),
+            clips: crate::clips::Clips::new(),
             crowd: 1.0,
             cheer: 0.0,
             #[cfg(feature = "probe")]
@@ -658,6 +747,7 @@ impl Game {
         self.people.clear();
         self.cars.clear();
         self.bays.clear();
+        self.road = Default::default();
         self.riding = None;
         self.room = None;
         self.script = None;
@@ -675,6 +765,11 @@ impl Game {
         self.film = None;
         self.after = None;
         self.shop = None;
+        self.plates = Default::default();
+        self.folk = Default::default();
+        self.block = Default::default();
+        self.skills = Default::default();
+        (self.duel, self.club) = (crate::fight::Duel::fresh(0), Default::default());
         self.mirror = None;
         self.herd.clear();
         self.grown = self.hours();
@@ -687,6 +782,8 @@ impl Game {
         self.errands.clear();
         self.utility = Utility::default();
         self.mail = crate::mail::Mail::new();
+        self.mall.fresh();
+        self.visit = None;
         self.cell = Cell::default();
         self.rig = Rig::default();
         self.net = Net::new();
@@ -759,7 +856,7 @@ impl Game {
     pub fn earn(&mut self, n: i64) {
         self.me.money += n;
         self.stats.earned += n.max(0);
-        self.note(format!("{}₺{n}", if n > 0 { "+" } else { "" }));
+        self.note(format!("{}₺{}", if n > 0 { "+" } else { "-" }, n.abs()));
         audio::ui(Snd::Cash);
     }
     pub fn riding_car(&self) -> Option<&Unit> {
@@ -844,12 +941,13 @@ impl Game {
 
     pub fn hurt(&mut self, id: u32, amount: f32, dir: V3, mine: bool) {
         let Some(p) = self.people.iter_mut().find(|p| p.id == id) else { return };
-        if !p.alive() || p.inside && p.mind == Mind::Keeper && !mine || matches!(p.dress, Dress::Wife | Dress::Pupil) {
+        if !p.alive() || p.tenant || p.inside && p.mind == Mind::Keeper && !mine || matches!(p.dress, Dress::Wife | Dress::Pupil) {
             return;
         }
         p.hp -= amount;
         p.anim.face.pain = 1.0;
-        let (pos, dead, cop) = (p.pos, p.hp <= 0.0, p.mind == Mind::Cop);
+        let (pos, dead, cop) = (p.pos, p.hp <= 0.0, p.mind == Mind::Cop || p.mind == Mind::Warden && crate::patrol::on_duty(p.dress));
+        let soul = p.soul;
         if dead {
             p.mind = Mind::Dead;
             p.timer = 45.0;
@@ -857,7 +955,7 @@ impl Game {
             p.anim.phone = 0.0;
             p.anim.fear = 0.0;
             p.vel += dir.xz().at(0.0) * 1.2;
-        } else if matches!(p.mind, Mind::Walk | Mind::Stand | Mind::Queue | Mind::Reap | Mind::Crew) {
+        } else if matches!(p.mind, Mind::Walk | Mind::Stand | Mind::Queue | Mind::Reap | Mind::Crew | Mind::Courier | Mind::Loader) {
             if p.mind == Mind::Reap {
                 p.drop_tools(&self.world);
             }
@@ -869,6 +967,10 @@ impl Game {
         for _ in 0..4 {
             let v = dir * self.rng.range(0.5, 2.0) + v3(self.rng.range(-0.6, 0.6), self.rng.range(0.0, 1.0), self.rng.range(-0.6, 0.6));
             self.spark(pos + UP * 1.2, v, 0.05, 0.25, 0.45, red, false, 5.0);
+        }
+        if mine || dead {
+            let hours = self.hours();
+            self.folk.struck(soul, dead, hours);
         }
         if mine {
             self.hit_mark = 0.18;
@@ -903,14 +1005,24 @@ impl Game {
         self.flash.push((o + d * 0.3, 0.05));
         self.spark(o + d * 0.15, d * 2.0, 0.1, 0.9, 0.05, [1.0, 0.75, 0.35, 0.9], true, 0.0);
         self.spark(o + d * 0.2, d * 1.2 + UP * 0.3, 0.05, 0.5, 0.7, [0.6, 0.6, 0.6, 0.25], false, -0.4);
+        let steady = 1.0 - self.edge(Skill::Aim);
+        let mut paper = false;
         for _ in 0..w.pellets {
-            let s = if mine { w.spread * if self.me.anim.aim > 0.8 { 0.6 } else { 1.6 } * (1.0 + self.me.vel.len() * 0.2) } else { 0.0 };
+            let s = if mine { w.spread * steady * if self.me.anim.aim > 0.8 { 0.6 } else { 1.6 } * (1.0 + self.me.vel.len() * 0.2) } else { 0.0 };
             let j = |r: &mut Rng| r.range(-s, s);
             let dir = (d + v3(j(&mut self.rng), j(&mut self.rng), j(&mut self.rng))).norm();
+            if mine && self.on_lane(o, dir) {
+                paper = true;
+                continue;
+            }
             self.bullet(o, dir, &w, owner);
+        }
+        if paper {
+            return;
         }
         if self.tick.is_multiple_of(3) {
             self.alarm(o, 60.0);
+            self.folk.shots = 90.0;
         }
         if mine && self.people.iter().any(|p| p.alive() && !p.script && (p.pos - o).len() < 55.0) {
             self.crime(0.12);
@@ -1057,7 +1169,7 @@ impl Game {
         let id = self.next_id();
         let mut p = Person::new(id, r.dress, r.seed, at, self.bodies.len());
         (p.from, p.to) = (from, to);
-        p.mind = if matches!(r.dress, Dress::Civil | Dress::Driver) { Mind::Flee } else { Mind::Cop };
+        p.mind = if matches!(r.dress, Dress::Civil | Dress::Driver | Dress::Courier | Dress::Medic | Dress::Tow) { Mind::Flee } else { Mind::Cop };
         p.weapon = usize::from(p.mind == Mind::Cop);
         p.timer = 16.0;
         self.people.push(p);
@@ -1099,6 +1211,7 @@ impl Game {
         self.crowd = set.crowd;
         self.tick = self.tick.wrapping_add(1);
         self.air += f64::from(dt);
+        self.run_deck(dt);
         self.dial = (self.dial - dt).max(0.0);
         self.pick_weapon(input, set, dt);
         self.pick_station(input, set, dt);
@@ -1130,14 +1243,24 @@ impl Game {
         self.me.anim.hug = 0.0;
         self.run_mate(dt);
         self.run_utility(dt);
+        self.run_plates();
+        self.run_folk(input, set, dt);
+        self.run_block(dt);
+        self.run_lane(dt);
+        self.run_duel(input, set, dt);
+        self.run_club(input, set, dt);
         self.run_shore(dt);
         self.run_school(dt);
+        self.run_office(dt);
         self.run_rollout(dt);
         self.run_bed(input, set, dt);
+        self.run_drapes(input, set, dt);
         if self.sleep.on || self.embracing() {
             self.me.anim.step(V2::default(), dt);
         } else if self.mirror.is_some() {
             self.fitting(input, set, dt);
+        } else if self.folk.talking() {
+            self.me.anim.pull = 0.0;
         } else if self.shop.is_some() {
             self.shopping(input, set);
         } else if self.rig.on || self.telly.on {
@@ -1153,7 +1276,9 @@ impl Game {
             if input.pressed(set, Act::View) {
                 self.view = if self.view == View::Third { View::First } else { View::Third };
             }
-            if self.bus.step.is_some() {
+            if self.hanging() {
+                self.run_bar(input, set, dt);
+            } else if self.bus.step.is_some() {
                 self.climb(dt);
             } else if self.bus.aboard {
                 self.commute(input, set, dt);
@@ -1174,6 +1299,13 @@ impl Game {
         }
         self.run_league();
         self.run_mail();
+        self.run_courier(dt);
+        self.run_patrol(dt);
+        self.run_beds(dt);
+        self.run_dropped(dt);
+        self.run_road(set, dt);
+        self.run_door(dt);
+        self.run_mall();
         self.run_arena(input, set, dt);
         self.focus = self.me.pos;
         self.bus_sign();
@@ -1211,6 +1343,18 @@ impl Game {
         self.run_film(input, set, dt);
     }
 
+    /// How much the camera of the best phone lifts the dark.
+    pub fn night_eye(&self) -> f32 {
+        let dark = 1.0 - ((self.hour - 12.0).abs() - 6.0).mul_add(-0.5, 1.0).clamp(0.0, 1.0);
+        if self.cell.lens.is_some() && self.pocket.model == crate::gadgets::FLAGSHIP { 1.0 + 0.45 * dark } else { 1.0 }
+    }
+    /// Sun on the glass of any phone but the best.
+    pub fn glare(&self) -> f32 {
+        if self.room.is_some() || self.me.under || self.pocket.model == crate::gadgets::FLAGSHIP {
+            return 0.0;
+        }
+        (((self.hour - 6.0) / 12.0 * PI).sin().max(0.0) * 1.4).min(1.0) * (1.0 - self.weather.cloud.max(self.weather.rain))
+    }
     pub fn temperature(&self) -> f32 {
         let sun = ((self.hour - 9.0) / 12.0 * PI).sin();
         19.0 + sun * 7.0 - self.weather.cloud * 3.0 - self.weather.rain * 3.0 - self.me.pos.y.max(0.0) * 0.0065
@@ -1303,11 +1447,16 @@ impl Game {
     #[cfg(feature = "probe")]
     pub fn probe_near(&mut self, what: &str) -> bool {
         let Some(r) = &self.room else { return false };
-        let Some(f) = r.fixtures.iter().find(|f| format!("{:?}", f.kind).eq_ignore_ascii_case(what)) else { return false };
+        let Some(f) = r.fixtures.iter().find(|f| if what == "deskplug" { f.kind == Fit::Charger && f.pos.y > 0.65 } else { format!("{:?}", f.kind).eq_ignore_ascii_case(what) }) else { return false };
         let t = r.frame.point(f.pos);
-        let q = if f.kind == Fit::Tv { t + r.frame.dir(heading(f.yaw)) * 1.8 } else { t + r.frame.z * 0.7 };
+        let ahead = r.frame.dir(heading(f.yaw));
+        let q = match f.kind {
+            Fit::Tv => t + ahead * 1.8,
+            Fit::Laptop | Fit::Charger | Fit::Socket => t + ahead * 0.62,
+            _ => t + r.frame.z * 0.7,
+        };
         self.me.pos = q.xz().at(r.frame.t.y);
-        self.me.look = v2(yaw_of(t - q), -0.1);
+        self.me.look = v2(yaw_of(t - q), if matches!(f.kind, Fit::Laptop | Fit::Charger | Fit::Socket) { -0.8 } else { -0.1 });
         true
     }
     /// Goes up to a flat, switches everything on and faces one kind of fixture.
@@ -1516,8 +1665,12 @@ impl Game {
             "sweets" => Use::Sweets,
             "headman" => Use::Headman,
             "post" => Use::Post,
+            "kervan" => Use::Kervan,
+            "mandal" => Use::Mandal,
+            "rihtim" => Use::Rihtim,
             "school" => Use::School,
             "studio" => Use::Studio,
+            "club" => Use::Club,
             "phones" => Use::Phones,
             "computers" => Use::Computers,
             "garage" => Use::Garage,
@@ -1547,6 +1700,11 @@ impl Game {
         }
     }
 
+    /// The list of a shop, without going to its counter.
+    #[cfg(feature = "probe")]
+    pub fn probe_list(&mut self, name: &str) {
+        self.open_shop(Self::probe_use(name));
+    }
     pub fn hours(&self) -> f32 {
         self.day as f32 * 24.0 + self.hour
     }
@@ -1562,6 +1720,7 @@ impl Game {
         if self.hour >= 24.0 {
             self.hour -= 24.0;
             self.day += 1;
+            self.new_day_block();
         }
         // However the time went by, asleep or in a cell, hair grew with it.
         let passed = self.hours() - self.grown;
@@ -1690,6 +1849,7 @@ impl Game {
                 }
             }
             After::Leave => {
+                self.leave_drapes();
                 if let Some(b) = self.room.as_ref().map(|r| r.building) {
                     let p = b.door_pos() + b.frame().z * 0.5;
                     self.me.pos = v3(p.x, self.world.ground(p.xz()).0, p.z);
@@ -1704,16 +1864,24 @@ impl Game {
             After::Doze => self.doze_off(),
             After::Sleep => self.lie_down(),
             After::Rise => self.get_up(),
+            After::Answer => self.answer_door(),
+            After::Shut => self.shut_door(),
+            After::Drill => self.begin_drill(),
         }
     }
     /// Fits out one floor and brings in whoever works there; Selim stays where he is.
-    fn furnish(&mut self, b: &Building, floor: u32) -> Interior {
-        let r = Interior::build(b, floor, self.homes.first() == Some(&b.id), &|f, i| {
+    pub fn furnish(&mut self, b: &Building, floor: u32, unit: Option<usize>) -> Interior {
+        self.leave_drapes();
+        self.know_block(b);
+        let mut r = Interior::build(b, floor, &self.setup(b, floor, unit), &|f, i| {
             let bits = self.fixtures.get(&(b.id, f)).copied().unwrap_or_default();
             (i < 64 && bits.at(1) >> i & 1 == 1).then_some(bits.at(0) >> i & 1 == 1)
         });
+        r.home = self.home_id(&r);
+        self.hang_drapes(&mut r);
         let along = self.mate.with;
-        self.people.retain(|p| !p.inside || along && p.mind == Mind::Mate);
+        let kept: Vec<u32> = self.people.iter().filter(|p| self.stays(p)).map(|p| p.id).collect();
+        self.people.retain(|p| !p.inside || along && p.mind == Mind::Mate || kept.contains(&p.id));
         self.brew.clear();
         if let Some((p, yaw)) = r.keeper {
             let id = self.next_id();
@@ -1721,13 +1889,14 @@ impl Game {
             let mut k = Person::new(id, dress, b.id ^ 0x3131, r.frame.point(p), self.bodies.len());
             k.mind = Mind::Keeper;
             k.inside = true;
+            k.soul = (b.id ^ 0x3131) | 1;
             k.yaw = wrap_angle(yaw_of(r.frame.dir(heading(yaw))));
             self.people.push(k);
         }
         r
     }
     pub fn open_floor(&mut self, b: &Building, floor: u32, landing: bool) {
-        let r = self.furnish(b, floor);
+        let r = self.furnish(b, floor, None);
         let at = if landing { r.landing } else { r.entry };
         self.me.pos = r.frame.point(at);
         self.me.look = v2(yaw_of(r.frame.dir(v3(0.0, 0.0, -1.0))), -0.08);
@@ -1735,17 +1904,19 @@ impl Game {
         self.me.yaw = self.me.look.x;
         self.room = Some(r);
         self.fill_desks();
+        self.fill_club();
         audio::play(Snd::Door, self.me.pos, 0.8);
     }
     /// Steps over to another floor of the building he is in, on the stairs or in the lift.
     fn change_floor(&mut self, floor: u32) {
         let Some((b, lift)) = self.room.as_mut().map(|r| (r.building, r.way.as_mut().and_then(|w| w.lift.take()))) else { return };
-        let mut r = self.furnish(&b, floor);
+        let mut r = self.furnish(&b, floor, None);
         if let Some(w) = &mut r.way {
             w.lift = lift;
         }
         self.room = Some(r);
         self.fill_desks();
+        self.fill_club();
     }
     /// Lets the building follow where he has climbed or ridden to.
     fn run_floors(&mut self) {
@@ -1780,7 +1951,7 @@ impl Game {
 
     fn walk(&mut self, input: &Input, set: &Settings, dt: f32) {
         self.me.daze = (self.me.daze - dt).max(0.0);
-        let stick = if self.me.daze > 0.0 || self.fields.busy() || self.stock.busy() { V2::default() } else { input.walk(set) };
+        let stick = if self.me.daze > 0.0 || self.rooted() || self.fields.busy() || self.stock.busy() { V2::default() } else { input.walk(set) };
         let look = self.me.look;
         let w = ALL.get(self.me.weapon).copied().unwrap_or(ALL[0]);
         let armed = self.me.weapon > 0;
@@ -1793,7 +1964,16 @@ impl Game {
         let low = self.me.anim.crouch > 0.5;
         self.me.anim.crouch = if low { approach(self.me.anim.crouch, 1.0, dt * 4.0) } else { approach(self.me.anim.crouch, 0.0, dt * 4.0) };
         let sprint = input.held(set, Act::Sprint) && !aiming && !low && self.me.breath > 0.02 && stick.len() > 0.4;
-        self.me.breath = if sprint { (self.me.breath - dt * 0.055).max(0.0) } else { (self.me.breath + dt * 0.11).min(self.sleep.wind()) };
+        self.me.breath = if sprint { (self.me.breath - dt * 0.055 / (1.0 + self.edge(Skill::Wind))).max(0.0) } else { (self.me.breath + dt * 0.11).min(self.sleep.wind()) };
+        let laden = self.me.anim.carry > 0.5;
+        if self.me.vel.xz().len() > 1.0 {
+            if sprint || self.me.swim {
+                self.learn(Skill::Wind, dt * if sprint { 0.8 } else { 0.4 });
+            }
+            if laden {
+                self.learn(Skill::Power, dt * 0.5);
+            }
+        }
         let depth = if self.room.is_some() { 0.0 } else { (SEA - self.me.ground).max(0.0) };
         let wade = 1.0 - 0.5 * smooth(0.1, 1.3, depth);
         let pace = if self.me.swim {
@@ -1802,13 +1982,16 @@ impl Game {
             1.5
         } else if aiming {
             1.7
+        } else if self.duel.me.guard {
+            1.5
         } else if sprint {
             6.6
         } else if self.room.is_some() {
             2.1
         } else {
             3.1
-        } * if self.me.swim { 1.0 } else { wade };
+        } * if self.me.swim { 1.0 } else { wade }
+            * if laden { 0.84 + 0.6 * self.edge(Skill::Power) } else { 1.0 };
         let (f, r) = (heading(look.x), v3(look.x.cos(), 0.0, look.x.sin()));
         let mut want = (r * stick.x + f * stick.y) * pace;
         let lift = f32::from(input.held(set, Act::Jump)) - f32::from(input.held(set, Act::Crouch));
@@ -1828,7 +2011,7 @@ impl Game {
         let k = 1.0 - (-grip * dt).exp();
         self.me.vel.x += (want.x - self.me.vel.x) * k;
         self.me.vel.z += (want.z - self.me.vel.z) * k;
-        if floor && input.pressed(set, Act::Jump) && self.room.is_none() && !self.me.swim {
+        if floor && input.pressed(set, Act::Jump) && self.room.is_none() && !self.me.swim && !self.duel.me.guard && !self.kicks() {
             self.me.vel.y = 4.6;
             self.me.breath = (self.me.breath - 0.05).max(0.0);
         }
@@ -1838,7 +2021,7 @@ impl Game {
             let steep = room.on_stairs(p);
             p = room.slide(if steep { self.me.pos + self.me.vel * (dt * 0.72) } else { p }, 0.26);
             let y = room.ground(p.xz().at(was));
-            for q in self.people.iter().filter(|q| q.inside && !steep) {
+            for q in self.people.iter().filter(|q| q.inside && !steep && !self.tied(q.id)) {
                 let d = (p - q.pos).xz();
                 if d.len() < 0.6 && d.len() > 1e-3 {
                     p += (d.norm() * (0.6 - d.len())).at(0.0);
@@ -1862,7 +2045,7 @@ impl Game {
                     }
                 }
             }
-            for q in self.people.iter().filter(|q| q.alive() && !q.inside) {
+            for q in self.people.iter().filter(|q| q.alive() && !q.inside && !self.tied(q.id)) {
                 let d = (p - q.pos).xz();
                 if d.len() < 0.55 && d.len() > 1e-3 {
                     p += (d.norm() * (0.55 - d.len())).at(0.0);
@@ -1894,7 +2077,9 @@ impl Game {
             self.me.under = false;
         }
         let speed = self.me.vel.xz().len();
-        let turn = if aiming || self.eye() == View::First {
+        let turn = if let Some(y) = self.facing() {
+            y
+        } else if aiming || self.eye() == View::First {
             look.x
         } else if speed > 0.3 {
             yaw_of(self.me.vel)
@@ -2055,8 +2240,8 @@ impl Game {
         self.mouth = None;
         let mine = self.line.as_ref().is_some_and(|l| l.who == HERO);
         let me = self.me.pos;
-        let hot = self.wanted > 1 || self.me.anim.aim > 0.5 || self.me.anim.punch > 0.0;
-        let (up, held) = (self.cell.on && self.riding.is_none(), self.job.as_ref().is_some_and(|j| j.load.held));
+        let hot = self.wanted > 1 || self.me.anim.aim > 0.5 || self.brawling();
+        let (up, held) = (self.cell.on && self.riding.is_none(), self.job.as_ref().is_some_and(|j| j.load.held) || self.block.carrying() || self.arms_full.is_some());
         self.me.anim.phone = approach(self.me.anim.phone, f32::from(up && !held), dt * 5.0);
         self.me.anim.carry = approach(self.me.anim.carry, f32::from(held), dt * 5.0);
         let f = &mut self.me.anim.face;
@@ -2080,7 +2265,8 @@ impl Game {
             return;
         }
         let near = |p: &&mut Person| p.alive() && (p.pos - me).len() < 9.0;
-        if let Some(p) = self.people.iter_mut().filter(near).min_by(|a, b| (a.pos - me).len2().total_cmp(&(b.pos - me).len2())) {
+        let partner = self.folk.partner();
+        if let Some(p) = self.people.iter_mut().filter(near).filter(|p| partner.is_none_or(|id| p.id == id)).min_by(|a, b| (a.pos - me).len2().total_cmp(&(b.pos - me).len2())) {
             p.anim.face.say = lips;
             self.mouth = Some(p.pos + UP * 1.6);
         }
@@ -2097,7 +2283,7 @@ impl Game {
             foes: self.people.iter().any(|p| p.mind == Mind::Foe && p.alive() && (p.pos - me).len() < 70.0),
             night: self.hour > 20.5 || self.hour < 5.5,
             urban: self.world.owner.at(ci(i, j)) > 0,
-            busy: self.cell.tune > 0 || self.riding.is_some() && self.radio > 0 || self.room.as_ref().is_some_and(playing) || self.me.hp <= 0.0,
+            busy: self.cell.tune > 0 || self.lofi().is_some() || self.riding.is_some() && self.radio > 0 || self.room.as_ref().is_some_and(playing) || self.me.hp <= 0.0,
             quiet: self.room.is_some() || self.me.under,
         };
         self.score.step(mood, dt);
@@ -2187,22 +2373,9 @@ impl Game {
             }
             return;
         }
-        if self.me.anim.punch > 0.0 {
-            let before = self.me.anim.punch;
-            self.me.anim.punch += dt * 2.4;
-            if before < 0.42 && self.me.anim.punch >= 0.42 {
-                self.punch();
-            }
-            if self.me.anim.punch >= 1.0 {
-                self.me.anim.punch = 0.0;
-            }
-        }
         let pull = input.pressed(set, Act::Fire);
         if k == 0 {
-            if pull && self.me.anim.punch <= 0.0 && !self.me.swim {
-                self.me.anim.punch = 0.01;
-            }
-            return;
+            return self.fists(input, set, dt);
         }
         let empty = self.me.clip.at(k) == 0;
         if (input.pressed(set, Act::Reload) && self.me.clip.at(k) < w.clip || (pull && empty)) && self.me.ammo.at(k) > 0 {
@@ -2235,7 +2408,7 @@ impl Game {
             let from = self.muzzle(w);
             let to = (start + d * near - from).norm();
             self.me.anim.recoil = w.kick;
-            self.me.look.y += w.kick * 0.012;
+            self.me.look.y += w.kick * 0.012 * (1.0 - self.edge(Skill::Aim));
             self.me.look.x += self.rng.range(-0.004, 0.004) * w.kick;
             self.shake = self.shake.max(w.kick * 0.05);
             self.shoot(from, to, k, 0);
@@ -2246,27 +2419,6 @@ impl Game {
         let h = Xf::yaw(self.me.yaw, self.me.pos).then(b.pose(&self.me.anim).hand);
         h.point(w.muzzle)
     }
-    fn punch(&mut self) {
-        let f = heading(self.me.yaw);
-        let at = self.me.pos;
-        let indoor = self.room.is_some();
-        let target = self
-            .people
-            .iter()
-            .filter(|p| p.alive() && p.inside == indoor && p.dress != Dress::Pupil)
-            .filter(|p| {
-                let d = p.pos - at;
-                d.len() < 1.6 && d.norm().dot(f) > 0.35
-            })
-            .map(|p| p.id)
-            .next();
-        if let Some(id) = target {
-            audio::play(Snd::Punch, at + f + UP, 0.9);
-            self.hurt(id, 24.0, f, true);
-            self.shake = self.shake.max(0.12);
-        }
-    }
-
     fn reach(&mut self, input: &Input, set: &Settings, dt: f32) {
         let use_key = config::key_name(set.key(Act::Use));
         let hit = input.pressed(set, Act::Use);
@@ -2288,10 +2440,23 @@ impl Game {
             }
             return;
         }
+        if !calls && self.meet_courier(&use_key, hit) {
+            return;
+        }
+        if !calls && self.read_parcel(&use_key, hit) {
+            return;
+        }
         if !calls && self.read_mail(&use_key, hit) {
             return;
         }
+        if !calls && self.room.is_some() && (self.lift_box(&use_key, hit) || self.accost(&use_key, hit)) {
+            return;
+        }
         if !calls && self.room.is_some() && self.chat(&use_key, hit) {
+            return;
+        }
+        if !calls && self.draw_curtain(&use_key, hit) {
+            self.change_cloth(input, set);
             return;
         }
         if let Some(room) = &self.room {
@@ -2299,7 +2464,8 @@ impl Game {
             let Some(f) = room.fixtures.get(i).cloned() else { return };
             let b = room.building;
             let floor = room.floor;
-            let owned = self.homes.contains(&b.id);
+            let owned = self.homes.contains(&room.home);
+            let switches = room.switches(i);
             let price = flat_price(b.id);
             let label: String = match f.kind {
                 Fit::Exit => tr("Dışarı çık", "Go outside").into(),
@@ -2318,14 +2484,24 @@ impl Game {
                     }
                 }
                 Fit::Bed if owned => tr("Yatağa uzan", "Lie down").into(),
-                Fit::Charger if self.cell.plug.is_some() => format!("{} %{:.0}", tr("Telefonu al, şarj", "Take the phone, charge"), self.cell.charge * 100.0),
-                Fit::Charger => format!("{} %{:.0}", tr("Telefonu şarja tak, şarj", "Charge the phone, now at"), self.cell.charge * 100.0),
+                Fit::Socket if self.cell.plug.is_none() && !self.clips.bag => return,
+                Fit::Charger if self.clips.bag && self.desk_charger(i) => tr("Şarj aletini yerine tak", "Put the charger back").into(),
+                Fit::Charger | Fit::Socket if self.cell.plug.is_some() => format!("{} %{:.0}", tr("Telefonu al, şarj", "Take the phone, charge"), self.mains.phone.charge * 100.0),
+                Fit::Charger | Fit::Socket => format!("{} %{:.0}", tr("Telefonu kabloya tak, şarj", "Plug the phone in, now at"), self.mains.phone.charge * 100.0),
+                Fit::Bed if crate::flats::block(&b) => return,
+                Fit::Doorbell => {
+                    let Some(l) = self.doorbell_label(i) else { return };
+                    l
+                }
+                Fit::Names => tr("Ziller ve posta kutuları", "Bells and letter boxes").into(),
+                Fit::Lane if self.on_range() => return,
+                Fit::Lane => format!("{}  ₺{}", tr("Atış hattı, 10 mermi", "Shooting lane, 10 rounds"), crate::skill::LANE_FEE),
                 Fit::Bed => format!("{} ₺{price}", tr("Daireyi satın al", "Buy this home")),
                 Fit::Wardrobe if b.usage != Use::Clothes && !owned => return,
                 Fit::Wardrobe => tr("Üstünü değiştir", "Change clothes").into(),
                 Fit::Barber => tr("Koltuğa otur", "Take a seat").into(),
                 Fit::Toilet => tr("Sifon", "Flush").into(),
-                Fit::Counter if matches!(b.usage, Use::School | Use::Studio | Use::Headman | Use::Post) => tr("Konuş", "Talk").into(),
+                Fit::Counter if matches!(b.usage, Use::School | Use::Studio | Use::Headman | Use::Post | Use::Kervan | Use::Mandal | Use::Rihtim | Use::Club) => tr("Konuş", "Talk").into(),
                 Fit::Counter => tr("Alışveriş", "Shop").into(),
                 Fit::Radio => tr("Radyo", "Radio").into(),
                 Fit::Laptop => self.laptop_label().into(),
@@ -2342,6 +2518,36 @@ impl Game {
             let at = room.frame.point(f.pos);
             let facing = yaw_of(room.frame.dir(heading(f.yaw)));
             self.by_radio = f.kind == Fit::Radio && f.on;
+            let beside = match f.kind {
+                Fit::Laptop if owned => Some(self.lead_label()),
+                Fit::Charger if self.cell.plug.is_none() && self.plate_at(i) => Some(if self.stands(i) { tr("Standa koy", "Put it on the stand") } else { tr("Diske koy", "Lay it on the disc") }),
+                _ => None,
+            };
+            if let Some(what) = beside {
+                let key = config::key_name(set.key(Act::Radio));
+                self.prompt = self.prompt.take().map(|p| format!("{p}   {key}  {what}"));
+                if self.pressed_beside(input.held(set, Act::Radio) || input.pressed(set, Act::Radio), dt) {
+                    if f.kind == Fit::Laptop {
+                        self.turn_lead(self.fixture_frame(Fit::Laptop).map_or(at, |f| f.point(v3(-0.19, 0.01, -0.085))))
+                    } else {
+                        self.plug_phone(i, true, at)
+                    }
+                    return;
+                }
+            }
+            if self.desk_charger(i) && self.cell.plug.is_none() && !self.clips.bag {
+                self.prompt = self.prompt.take().map(|p| format!("{p}   {}  {}", config::key_name(set.key(Act::Reload)), tr("Çantaya al", "Take it along")));
+                if input.pressed(set, Act::Reload) {
+                    self.pack_charger(at);
+                    return;
+                }
+            }
+            if f.kind == Fit::Tower {
+                let key = config::key_name(set.key(Act::Radio));
+                let what = if self.deck.on { tr("Sonraki parça, basılı tut: kapat", "Next piece, hold to stop") } else { tr("Müziği aç", "Play music") };
+                self.prompt = self.prompt.take().map(|p| format!("{p}   {key}  {what}"));
+                self.press_speaker(input.held(set, Act::Radio) || input.pressed(set, Act::Radio), dt);
+            }
             if !hit {
                 return;
             }
@@ -2352,7 +2558,7 @@ impl Game {
                     state = x.on;
                 }
                 if i < 64 {
-                    let e = g.fixtures.entry((b.id, floor)).or_default();
+                    let e = g.fixtures.entry((b.id, switches)).or_default();
                     let [on, set] = e;
                     *on = *on & !(1 << i) | u64::from(state) << i;
                     *set |= 1 << i;
@@ -2365,6 +2571,7 @@ impl Game {
                 return;
             }
             match f.kind {
+                Fit::Lane => self.pay_lane(),
                 Fit::Cooler | Fit::Fan | Fit::Washer | Fit::Dryer | Fit::Boiler | Fit::Fuse | Fit::Meter => {
                     if self.use_supply(f.kind, at) {
                         flip(self);
@@ -2373,8 +2580,13 @@ impl Game {
                 Fit::Tea | Fit::Coffee | Fit::Seat => self.use_brew(f.kind, at, facing),
                 Fit::Exit => self.after = Some(After::Leave),
                 Fit::Up | Fit::Down => {}
+                Fit::Doorbell => self.ring_bell(i),
+                Fit::Names => self.open_names(),
                 Fit::Lift => self.send_lift(floor),
                 Fit::Light | Fit::Tap | Fit::Shower | Fit::Stove | Fit::Radio | Fit::Modem => {
+                    if f.kind == Fit::Tap {
+                        self.water_plants();
+                    }
                     audio::play(Snd::Switch, at, 0.7);
                     flip(self);
                 }
@@ -2392,9 +2604,9 @@ impl Game {
                         flip(self);
                     }
                 }
-                Fit::Charger => {
-                    self.cell.plug = if self.cell.plug.is_some() { None } else { Some(i) };
-                    audio::play(Snd::Click, at, 0.6);
+                Fit::Charger if self.clips.bag && self.desk_charger(i) => self.pack_charger(at),
+                Fit::Charger | Fit::Socket => {
+                    self.plug_phone(i, false, at);
                 }
                 Fit::Bed if owned => self.after = Some(After::Sleep),
                 Fit::Bed => {
@@ -2416,6 +2628,8 @@ impl Game {
                 Fit::Counter if b.usage == Use::Clothes => self.face_mirror(Place::Tailor, at, facing + PI),
                 Fit::Counter if b.usage == Use::Headman => self.open_office(),
                 Fit::Counter if b.usage == Use::Post => self.open_mail(),
+                Fit::Counter if b.usage == Use::Club => self.open_club(),
+                Fit::Counter if matches!(b.usage, Use::Kervan | Use::Mandal | Use::Rihtim) => self.open_hub(),
                 Fit::Counter if b.usage == Use::School => self.open_school(),
                 Fit::Counter if b.usage == Use::Studio => self.open_studio(),
                 Fit::Counter => self.open_shop(b.usage),
@@ -2443,12 +2657,19 @@ impl Game {
         if self.at_stop(input, set, dt) {
             return;
         }
+        let turn_key = config::key_name(set.key(Act::Reload));
+        if self.at_hitch(&use_key, &turn_key, [hit, input.pressed(set, Act::Reload)]) {
+            return;
+        }
+        if self.at_dropped(&use_key, hit) || self.at_bar(&use_key, hit) || self.mend(&use_key, hit, dt) {
+            return;
+        }
         let enter_key = config::key_name(set.key(Act::Enter));
         let me = self.me.pos;
         let near = self
             .cars
             .iter()
-            .filter(|c| !c.car.dead())
+            .filter(|c| !c.car.dead() && c.tow.is_none())
             .filter_map(|c| {
                 let s = SPECS.get(c.car.kind)?;
                 c.car.contains(s, me, 1.5).map(|_| (c.car.id, (c.car.pos - me).len(), s.name))
@@ -2461,6 +2682,9 @@ impl Game {
                 return;
             }
         }
+        if self.at_bed(&use_key, hit) {
+            return;
+        }
         let door = self.streamer.around(me.xz(), 1).flat_map(|t| &t.buildings).map(|b| (b, (b.door_pos() - me).xz().len())).filter(|x| x.1 < 1.8).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| *x.0);
         if let Some(b) = door {
             let shut = b.usage.is_shop() && !matches!(b.usage, Use::Clinic | Use::Police | Use::Cafe) && !(7.0..22.0).contains(&self.hour);
@@ -2470,14 +2694,14 @@ impl Game {
             } else if shut {
                 self.prompt = Some(format!("{}: {}", building_name(&b), tr("kapalı, 07:00'de açılır", "closed, opens at 07:00")));
             } else {
-                let name = if self.homes.contains(&b.id) { tr("Evine gir", "Enter your home") } else { building_name(&b) };
+                let name = if self.homes.contains(&b.id) || self.block.owned_in(b.id) { tr("Evine gir", "Enter your home") } else { building_name(&b) };
                 self.prompt = Some(format!("{use_key}  {name}"));
                 if hit {
                     self.after = Some(After::Enter(b.id));
                 }
             }
         }
-        if door.is_none() && (self.flash(&use_key, input.held(set, Act::Use), dt) || near.is_none() && self.chat(&use_key, hit)) {
+        if door.is_none() && (self.flash(&use_key, input.held(set, Act::Use), dt) || self.accost(&use_key, hit) || near.is_none() && self.chat(&use_key, hit)) {
             return;
         }
         if near.is_none() && door.is_none() {
@@ -2529,7 +2753,9 @@ impl Game {
         if u.car.kind == cars::BIKE {
             u.car.rpm = 0.0;
         }
-        audio::play(if two { Snd::Switch } else { Snd::CarDoor }, at, 0.9);
+        if !self.swing_door(id) {
+            audio::play(if two { Snd::Switch } else { Snd::CarDoor }, at, 0.9);
+        }
         self.riding = Some(id);
         self.last_car = id;
         self.me.anim = Anim::new(1);
@@ -2551,8 +2777,8 @@ impl Game {
         u.car.ridden = false;
         // Stepping off at speed lets the machine slide away on its side.
         u.car.fallen |= two && u.car.vel.len() > 3.0;
-        let half = SPECS.get(u.car.kind).map_or(1.0, |s| s.w * 0.5);
-        let (pos, right, vel, yaw) = (u.car.pos, u.car.right(), u.car.vel, u.car.yaw);
+        let (half, seat) = SPECS.get(u.car.kind).map_or((1.0, 0.0), |s| (s.w * 0.5, if two { 0.0 } else { s.seat.z }));
+        let (pos, right, vel, yaw) = (u.car.pos - u.car.forward() * seat, u.car.right(), u.car.vel, u.car.yaw);
         let mut p = pos - right * (half + 0.5);
         for side in [-1.0, 1.0] {
             let q = pos + right * (side * (half + 0.5));
@@ -2566,7 +2792,9 @@ impl Game {
         self.me.vel = vel * 0.6;
         self.me.yaw = yaw;
         self.me.anim = Anim::new(1);
-        audio::play(if two { Snd::Switch } else { Snd::CarDoor }, p, 0.9);
+        if !self.swing_door(id) {
+            audio::play(if two { Snd::Switch } else { Snd::CarDoor }, p, 0.9);
+        }
         if two && vel.len() > 4.0 {
             self.me.daze = 1.6;
         }
@@ -2577,12 +2805,24 @@ impl Game {
 
     fn ride(&mut self, input: &Input, set: &Settings, dt: f32) {
         let id = self.riding;
+        if self.road.nap.is_some() {
+            if let Some(c) = self.cars.iter_mut().find(|c| Some(c.car.id) == id) {
+                c.car.ctrl = Controls { brake: 1.0, hand: true, ..Controls::default() };
+            }
+            return;
+        }
         if input.pressed(set, Act::Enter) {
             self.alight();
             return;
         }
+        self.work_bed(input, set);
+        self.bunk(input, set);
         let stick = input.walk(set);
         let view = self.eye();
+        let wind = self.edge(Skill::Wind);
+        let kind = self.riding_car().map_or(0, |c| c.car.kind);
+        let hold = self.hold_of(kind);
+        let slow = self.slow_hand();
         let Some(u) = self.cars.iter_mut().find(|c| Some(c.car.id) == id) else {
             self.riding = None;
             return;
@@ -2597,7 +2837,7 @@ impl Game {
         if c.kind == cars::BIKE {
             // Standing on the pedals costs breath, just like running.
             let hard = gas > 0.05 && input.held(set, Act::Sprint) && self.me.breath > 0.02;
-            self.me.breath = (self.me.breath + dt * if hard { -0.06 } else { 0.09 }).clamp(0.0, 1.0);
+            self.me.breath = (self.me.breath + dt * if hard { -0.06 / (1.0 + wind) } else { 0.09 }).clamp(0.0, 1.0);
             gas *= if hard { 2.6 } else { 1.0 };
         }
         let mut k = Controls { steer: stick.x, hand: input.held(set, Act::Jump), ..Controls::default() };
@@ -2607,7 +2847,11 @@ impl Game {
         if gas > 0.05 {
             if v < -0.8 { k.brake = gas } else { k.throttle = gas }
         }
+        if v < 0.3 && k.throttle < 0.0 || v < -0.3 {
+            k.steer *= slow;
+        }
         c.ctrl = k;
+        c.skill = hold;
         let special = matches!(c.kind, cars::POLICE | cars::GENDARME);
         if special {
             if input.pressed(set, Act::Horn) {
@@ -2627,6 +2871,7 @@ impl Game {
         let (pos, yaw, steer, dead) = (c.pos, c.yaw, c.steer, c.dead());
         let saddle = SPECS.get(c.kind).filter(|s| s.two()).map(|s| c.saddle(s));
         self.stats.km += v.abs() * dt / 1000.0;
+        self.drove(kind, v.abs() * dt);
         self.me.pos = pos;
         self.me.vel = V3::default();
         let turning = input.mouse.len() > 0.5 || input.pad.is_some_and(|p| p.rx.unsigned_abs() > 9000);
@@ -2655,7 +2900,7 @@ impl Game {
         let mut events: Vec<(usize, f32, V3, V3)> = Vec::new();
         let here = self.focus;
         for (i, u) in self.cars.iter_mut().enumerate() {
-            let Some(s) = SPECS.get(u.car.kind) else { continue };
+            let Some(s) = SPECS.get(u.car.kind).filter(|_| u.tow.is_none()) else { continue };
             let asleep = matches!(u.role, Role::Parked | Role::Loose | Role::Script) && u.car.vel.len2() < 0.02 && u.car.spin.abs() < 0.02 && u.car.id != 0;
             if asleep {
                 u.car.vel = V3::default();
@@ -2668,6 +2913,11 @@ impl Game {
                 u.car.lights = night;
             }
             u.car.step(s, &self.world, dt, wet, mine || u.role == Role::Loose);
+            if mine {
+                let soft = matches!(self.world.ground(u.car.pos.xz()).1, 0 | 3);
+                let rate = if soft { 0.0011 * (1.0 + wet * 1.5) } else { 0.00002 + wet * 0.00012 };
+                u.car.mud = (u.car.mud + (u.car.vel.len() * rate - self.weather.rain * 0.004) * dt).clamp(0.0, 1.0);
+            }
             if (mine || u.role != Role::Traffic || u.car.vel.len() > u.limit + 2.0 || u.car.spin.abs() > 1.6 || self.tick as usize % 5 == i % 5)
                 && (u.car.pos - here).len() < 180.0
                 && let Some((v, at, n)) = u.car.collide(s, &self.streamer)
@@ -2680,7 +2930,7 @@ impl Game {
             let (head, tail) = self.cars.split_at_mut(i + 1);
             let Some(a) = head.last_mut() else { continue };
             for (k, b) in tail.iter_mut().enumerate() {
-                if a.car.vel.len2() + b.car.vel.len2() < 0.01 {
+                if a.car.vel.len2() + b.car.vel.len2() < 0.01 || crate::semi::joined(a, b) {
                     continue;
                 }
                 let (Some(sa), Some(sb)) = (SPECS.get(a.car.kind), SPECS.get(b.car.kind)) else { continue };
@@ -2707,12 +2957,14 @@ impl Game {
         for (i, v, at, d) in events {
             self.impact(i, v, at, d);
         }
+        self.run_trailers(dt);
         self.wrecks(dt);
     }
-    fn impact(&mut self, i: usize, v: f32, at: V3, d: V3) {
+    pub fn impact(&mut self, i: usize, v: f32, at: V3, d: V3) {
         let Some(u) = self.cars.get_mut(i) else { return };
         u.touched = true;
         let mine = u.role == Role::Player;
+        self.patrol.knock(at.xz(), u.car.id, v);
         if v > 2.2 {
             audio::vary(if v > 7.0 { Snd::Crash } else { Snd::Metal }, at, (v * 0.09).min(1.0), 0.9 + unit(hash(self.tick)) * 0.25);
         }
@@ -2722,7 +2974,7 @@ impl Game {
             if u.car.kind == cars::BIKE {
                 u.car.health = u.car.health.max(5.0);
             }
-            if let Some(m) = self.models.get(u.car.kind).filter(|_| !two) {
+            if let Some(m) = self.models.get(u.car.kind).filter(|_| !two && u.tow.is_none()) {
                 u.car.crumple(m, at, d, v);
             }
             if v > 11.0 && !two {
@@ -2734,6 +2986,9 @@ impl Game {
             }
         }
         if mine {
+            if v > 2.2 {
+                self.knocked();
+            }
             self.shake = self.shake.max((v * 0.05).min(0.8));
             if v > 9.0 {
                 self.wound((v - 8.0) * 2.2);
@@ -2748,7 +3003,7 @@ impl Game {
         let mut smoke = Vec::new();
         for (i, u) in self.cars.iter_mut().enumerate() {
             let h = u.car.health;
-            if h > 38.0 || u.car.kind == cars::BIKE {
+            if h > 38.0 || u.car.kind == cars::BIKE || u.tow.is_some() {
                 continue;
             }
             let bonnet = u.car.xf().point(v3(0.0, 0.8, -SPECS.get(u.car.kind).map_or(1.5, |s| s.l * 0.36)));
@@ -2819,6 +3074,8 @@ impl Game {
         if self.after.is_none() {
             let two: Vec<V3> = [self.me.pos].into_iter().chain(self.people.iter().filter(|p| p.mind == Mind::Mate).map(|p| p.pos)).collect();
             room.update(&two, self.mate.with, dt);
+            let draught = if self.weather.rain > 0.5 { 0.0025 } else { 0.0 };
+            room.stir(&two, draught, dt);
         }
         let mut drops = Vec::new();
         for f in room.fixtures.iter().filter(|f| f.on) {
@@ -2855,9 +3112,11 @@ impl Game {
                 self.cam = c;
                 return;
             }
-            let long = s.l * 0.95 + if s.two() { 1.5 } else { 2.1 } + (v.abs() * 0.03).min(1.6);
+            // Behind a trailer the eye goes further back and looks over its roof.
+            let tow = self.trailer_of(self.riding.unwrap_or(0)).and_then(|t| SPECS.get(t.car.kind)).map_or((0.0, 0.0), |t| (t.l * 0.62, (t.h - 1.4).max(0.6) * 0.7));
+            let long = s.l * 0.95 + if s.two() { 1.5 } else { 2.1 } + (v.abs() * 0.03).min(1.6) + tow.0;
             self.orbit = damp(self.orbit, long, 5.0, dt);
-            let pivot = xf.t + UP * if s.two() { 1.45 } else { s.h * 0.72 + 0.35 };
+            let pivot = xf.t + UP * if s.two() { 1.45 } else { s.h * 0.72 + 0.35 + tow.1 };
             self.cam = self.clear(pivot, Xf::from_yp(yaw, pitch, pivot), self.orbit, dt);
             self.fov *= 1.0 + (v.abs() / 60.0).min(1.0) * 0.16;
             return;
@@ -2865,6 +3124,7 @@ impl Game {
         let a = self.me.anim.aim;
         let (wet, flat) = (self.me.anim.swim, self.me.anim.flat * self.me.anim.swim);
         let tall = lerp(lerp(lerp(1.62, 1.12, self.me.anim.crouch), 1.55, wet), 0.74, smooth(0.0, 1.0, self.me.anim.sit));
+        let tall = lerp(tall, 0.4, self.me.anim.bout.low.min(1.0));
         if self.eye() == View::First && self.me.hp > 0.0 {
             let f = heading(self.me.yaw);
             let bob = (self.me.anim.phase * TAU * 2.0).sin() * 0.012 * self.me.anim.speed.min(5.0) * 0.4;
@@ -2874,9 +3134,9 @@ impl Game {
             return;
         }
         let indoor = self.room.is_some();
-        let dist = lerp(if indoor { 1.9 } else { 3.3 }, 1.8, a) + 0.7 * wet;
+        let dist = lerp(if indoor { 1.9 } else { 3.3 }, 1.8, a) + 0.7 * wet + if self.squared() { 0.6 } else { 0.0 };
         self.orbit = damp(self.orbit, dist, 9.0, dt);
-        let side = lerp(if indoor { 0.25 } else { 0.38 }, 0.62, a);
+        let side = lerp(if indoor { 0.25 } else { 0.38 }, 0.62, a.max(f32::from(self.squared())));
         let r = v3(yaw.cos(), 0.0, yaw.sin());
         self.arena.lift = damp(self.arena.lift, if self.over_seats(self.me.pos).is_some() { 0.95 } else { 0.0 }, 5.0, dt);
         let tall = tall + self.arena.lift;
@@ -2906,7 +3166,7 @@ impl Game {
         let mut far = self.free(pivot, c.z, dist + 0.25);
         if self.room.is_none() {
             let within = self.bus.step.as_ref().map(|_| self.bus.id).or(self.riding);
-            for u in self.cars.iter().filter(|u| Some(u.car.id) != within && (u.car.pos - pivot).len2() < 220.0) {
+            for u in self.cars.iter().filter(|u| Some(u.car.id) != within && u.tow.as_ref().is_none_or(|t| Some(t.by) != within) && (u.car.pos - pivot).len2() < 220.0) {
                 if let Some(t) = SPECS.get(u.car.kind).and_then(|s| u.car.ray(s, pivot, c.z)) {
                     far = far.min(t.max(0.4));
                 }
@@ -2920,7 +3180,7 @@ impl Game {
             // Beside something tall, like a bus at its stop, it steps aside instead of looking through the panels.
             let eye = c.t;
             let within = self.bus.step.as_ref().map(|_| self.bus.id).or(self.riding);
-            for u in self.cars.iter().filter(|u| Some(u.car.id) != within && (u.car.pos - eye).len2() < 80.0) {
+            for u in self.cars.iter().filter(|u| Some(u.car.id) != within && u.tow.as_ref().is_none_or(|t| Some(t.by) != within) && (u.car.pos - eye).len2() < 80.0) {
                 if let Some(out) = SPECS.get(u.car.kind).and_then(|s| u.car.contains(s, eye, 0.32)) {
                     c.t += out;
                 }
@@ -2976,7 +3236,11 @@ impl Game {
             self.path_timer = 2.5;
             let target = self.way.or_else(|| self.goal_mark().filter(|m| m.kind != MarkKind::Story).map(|m| m.pos));
             self.path = match target {
-                Some(t) if (t - here).len() > 60.0 => route(&self.world, road_node(&self.world, here), road_node(&self.world, t)).iter().map(|n| self.world.node(*n)).chain([t]).collect(),
+                Some(t) if (t - here).len() > 60.0 => route_by(&self.world, road_node(&self.world, here), road_node(&self.world, t), self.riding_car().is_some_and(|u| u.car.kind == cars::RIG))
+                    .iter()
+                    .map(|n| self.world.node(*n))
+                    .chain([t])
+                    .collect(),
                 _ => Vec::new(),
             };
         }
@@ -3014,6 +3278,15 @@ impl Game {
             self.missions.push(Mission { id, title, letter, at, pay, story, entry, program: program.clone(), top: top.clone() });
         }
         Ok(())
+    }
+    /// The mission whose mark he stands on.
+    pub fn mission_near(&self) -> Option<(usize, [String; 2])> {
+        if self.script.is_some() || self.after.is_some() || self.room.is_some() || self.riding.is_some() || self.wanted > 0 {
+            return None;
+        }
+        let (here, next) = (self.me.pos.xz(), self.next_story());
+        let open = |(i, m): &(usize, &Mission)| (Some(*i) == next || !m.story && !self.done.contains(&m.id)) && (m.at - here).len() < 2.4;
+        self.missions.iter().enumerate().find(open).map(|(i, m)| (i, m.title.clone()))
     }
     pub fn begin(&mut self, index: usize) {
         self.mate.awaits = false;
@@ -3066,15 +3339,12 @@ impl Game {
             }
         }
         if self.script.is_none() {
-            if self.after.is_none() && self.room.is_none() && self.riding.is_none() && self.wanted == 0 {
-                let here = self.me.pos.xz();
-                let next = self.next_story();
-                let near = self.missions.iter().enumerate().find(|(i, m)| (Some(*i) == next || !m.story && !self.done.contains(&m.id)) && (m.at - here).len() < 2.4).map(|(i, m)| (i, m.title.clone()));
-                if let Some((i, t)) = near {
-                    self.prompt = Some(format!("{}  {}", config::key_name(set.key(Act::Use)), tr(&t[0], &t[1])));
-                    if input.pressed(set, Act::Use) {
-                        self.begin(i);
-                    }
+            if !self.folk.talking()
+                && let Some((i, t)) = self.mission_near()
+            {
+                self.prompt = Some(format!("{}  {}", config::key_name(set.key(Act::Use)), tr(&t[0], &t[1])));
+                if input.pressed(set, Act::Use) {
+                    self.begin(i);
                 }
             }
             return;
@@ -3183,6 +3453,7 @@ impl Game {
                 let kind = match t(0).as_str() {
                     "van" => cars::VAN,
                     "truck" => cars::TRUCK,
+                    "lorry" => cars::LIGHT,
                     "coupe" => cars::COUPE,
                     "suv" => cars::SUV,
                     "classic" => cars::CLASSIC,
@@ -3199,6 +3470,10 @@ impl Game {
                 if let Some(u) = self.cars.get_mut(k) {
                     u.touched = true;
                     s.car = u.car.id;
+                }
+                // A fifth number has the car described, so it can be told by its plate.
+                if let Some(u) = self.cars.get(k).filter(|_| n(4) > 0.0) {
+                    self.note(format!("{} {}", tr("Aranan araç:", "Looking for:"), self.describe(u)));
                 }
                 nil
             }
@@ -3360,13 +3635,14 @@ impl Game {
     }
 
     fn run_job(&mut self, input: &Input, set: &Settings, dt: f32) {
-        let kind = self.riding_car().map(|u| u.car.kind);
+        let ride = self.riding_car().map(|u| (u.car.kind, u.car.bed.form));
+        let kind = ride.map(|r| r.0);
         let key = config::key_name(set.key(Act::Job));
         let speed = self.riding_car().map_or(0.0, |u| u.car.vel.len());
         if self.job.is_none() {
             let offer = match kind {
                 Some(cars::TAXI) => Some((JobKind::Taxi, tr("Taksiye çık", "Drive a shift"))),
-                Some(k) => Self::firm_for(k).map(|f| (JobKind::Cargo(f), tr("Kargo vardiyası", "Haulage shift"))),
+                Some(k) => Self::firm_for(k, ride.map_or(Form::None, |r| r.1)).map(|f| (JobKind::Cargo(f), tr("Kargo vardiyası", "Haulage shift"))),
                 None => None,
             };
             if let Some((k, label)) = offer
@@ -3374,7 +3650,9 @@ impl Game {
                 && self.wanted == 0
             {
                 if speed < 2.0 {
-                    self.prompt = Some(format!("{key}  {label}"));
+                    let bunk = self.prompt.take().filter(|_| k == JobKind::Cargo(crate::longhaul::LONG)).map(|p| format!("     {p}"));
+                    let bed = bunk.or_else(|| Some(format!("     {}  {}", config::key_name(set.key(Act::Reload)), self.bed_hint()?))).unwrap_or_default();
+                    self.prompt = Some(format!("{key}  {label}{bed}"));
                 }
                 if input.pressed(set, Act::Job) {
                     if let JobKind::Cargo(f) = k {
@@ -3396,6 +3674,9 @@ impl Game {
         if input.pressed(set, Act::Job) && right_car {
             self.fail(["", ""]);
             return;
+        }
+        if self.job.as_ref().is_some_and(|j| j.kind == JobKind::Course) {
+            return self.run_course(dt);
         }
         if let Some(JobKind::Cargo(f)) = self.job.as_ref().map(|j| j.kind) {
             self.run_shift(f, input, set, dt);
@@ -3448,7 +3729,7 @@ impl Game {
                 }
                 self.path_timer = 0.0;
             }
-            JobKind::Cargo(_) => {}
+            JobKind::Cargo(_) | JobKind::Course => {}
         }
     }
     fn job_stop(&mut self, near: f32, far: f32) -> V2 {
@@ -3518,13 +3799,17 @@ impl Game {
                 .flatten()
                 .chain([item("Çelik yelek", "Ballistic vest", 850, Buy::Vest)])
                 .collect(),
-            Use::Garage => [item("Kaporta ve motor onarımı", "Body and engine repair", self.repair_cost(), Buy::Repair)]
-                .into_iter()
-                .chain(
-                    [("Beyaz", "White", 0), ("Siyah", "Black", 1), ("Bordo", "Maroon", 4), ("Lacivert", "Navy", 5), ("Çam yeşili", "Pine green", 7), ("Toprak", "Earth", 10)]
-                        .map(|(t, e, k)| item(&format!("Boya: {t}"), &format!("Respray: {e}"), 180, Buy::Paint(k))),
-                )
-                .collect(),
+            Use::Garage => [
+                item("Kaporta ve motor onarımı", "Body and engine repair", self.repair_cost(), Buy::Repair),
+                item("Yıkama", "Car wash", crate::plates::WASH, Buy::Wash),
+                item("Özel plaka", "Your own plate", crate::plates::CUSTOM, Buy::Plate),
+            ]
+            .into_iter()
+            .chain(
+                [("Beyaz", "White", 0), ("Siyah", "Black", 1), ("Bordo", "Maroon", 4), ("Lacivert", "Navy", 5), ("Çam yeşili", "Pine green", 7), ("Toprak", "Earth", 10)]
+                    .map(|(t, e, k)| item(&format!("Boya: {t}"), &format!("Respray: {e}"), 180, Buy::Paint(k))),
+            )
+            .collect(),
             Use::Phones => self.phone_goods(),
             Use::Computers => self.computer_goods(),
             Use::Police => vec![item("Cezayı öde, dosyayı kapat", "Pay the fine, close the file", 400, Buy::Fine)],
@@ -3534,16 +3819,29 @@ impl Game {
     /// Repairs scale with what the car at the door is worth and how badly it is hurt.
     fn repair_cost(&self) -> i64 {
         let near = self.cars.iter().filter(|c| c.touched && !c.car.dead()).min_by(|a, b| (a.car.pos - self.me.pos).len2().total_cmp(&(b.car.pos - self.me.pos).len2()));
-        near.map_or(120, |c| 120 + (SPECS.get(c.car.kind).map_or(0, |s| s.price) as f32 * 0.04 * (1.0 - c.car.health.clamp(0.0, 100.0) / 100.0)) as i64)
+        let less = 1.0 - self.edge(Skill::Repair);
+        near.map_or(120, |c| 120 + (less * SPECS.get(c.car.kind).map_or(0, |s| s.price) as f32 * 0.04 * (1.0 - c.car.health.clamp(0.0, 100.0) / 100.0)) as i64)
+    }
+    pub fn shopkeeper(&self) -> Option<u32> {
+        self.people.iter().find(|p| p.mind == Mind::Keeper && p.inside && p.alive() && (p.pos - self.me.pos).len() < 3.2).map(|p| p.id)
     }
     fn open_shop(&mut self, usage: Use) {
-        let items = self.stock(usage);
+        let mut items = self.stock(usage);
         if !items.is_empty() {
+            if usage == Use::Arms {
+                items.extend(self.lane_offer());
+            }
+            if self.shopkeeper().is_some() {
+                items.push(Item { name: ["Sohbet et".into(), "Have a chat".into()], price: 0, act: Buy::Chat });
+            }
             self.shop = Some(Shop { usage, title: None, cursor: 0, items });
             audio::ui(Snd::Click);
         }
     }
     fn shopping(&mut self, input: &Input, set: &Settings) {
+        if self.plates.slate.is_some() {
+            return self.choosing(input);
+        }
         let Some(s) = &mut self.shop else { return };
         let n = s.items.len();
         let up = input.pressed(set, Act::Forward) || input.key(0x26) || input.pad_key(1) || input.wheel > 0;
@@ -3569,10 +3867,27 @@ impl Game {
             Buy::Talk | Buy::Hug | Buy::Join | Buy::Part => return self.answer_mate(item.act),
             Buy::Errand | Buy::Estate => return self.answer_office(item.act),
             Buy::Bills | Buy::Standing | Buy::Card | Buy::Parcel => return self.answer_mail(item.act),
+            Buy::Collect(_) | Buy::Browse | Buy::Track | Buy::Advice | Buy::Promote => return self.answer_hub(item.act),
             Buy::Fetch | Buy::Books => return self.answer_school(item.act),
             Buy::Floor(f) => return self.send_lift(f),
+            Buy::Buzz(no) => return self.buzz(no),
+            Buy::Lane => return self.pay_lane(),
+            Buy::Lease(no, buy) => {
+                self.me.money -= item.price;
+                audio::ui(Snd::Cash);
+                return self.sign_lease(no, buy, item.price);
+            }
+            Buy::Plate => return self.open_slate(),
+            Buy::Chat => {
+                self.shop = None;
+                return if let Some(id) = self.shopkeeper() {
+                    self.greet(id)
+                };
+            }
+            Buy::Wash => self.wash_car(),
+            Buy::Enrol | Buy::Lesson(_) | Buy::Exam(_) | Buy::Spar => return self.answer_club(item.act),
             Buy::Plans | Buy::Round => return self.answer_studio(item.act),
-            Buy::Handset(_) | Buy::Cover(_) | Buy::Quick | Buy::Bank | Buy::Fill | Buy::Gear(_) | Buy::Fitting(_) => self.take_gadget(item.act),
+            Buy::Handset(_) | Buy::Cover(_) | Buy::Quick | Buy::Disc | Buy::Clip(_) | Buy::Renew(_) | Buy::Bank | Buy::Fill | Buy::Gear(_) | Buy::Fitting(_) => self.take_gadget(item.act),
             Buy::Heal(k) => {
                 let need = self.me.hp < 100.0;
                 self.me.hp = (self.me.hp + k as f32).min(100.0);
@@ -3602,11 +3917,13 @@ impl Game {
                     if let Buy::Paint(k) = item.act {
                         let h = cars::COLORS.at(k as usize);
                         c.car.livery = 0;
+                        c.car.mud = 0.0;
                         c.car.tint = [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 0.86];
                     } else {
                         c.car.health = 100.0;
                         c.car.burning = 0.0;
                         c.car.damage = None;
+                        c.car.bent = Default::default();
                         c.car.fuel_out = false;
                     }
                     true
@@ -3714,16 +4031,32 @@ impl Game {
         self.film_lamps(&mut lamps);
         let forward = -self.cam.z;
         let visible = |p: V3, r: f32| (p - eye).dot(forward) > -r - 4.0;
+        self.draw_plates(&mut s.objects, night);
         for u in &self.cars {
             let Some(m) = self.models.get(u.car.kind) else { continue };
             let d = (u.car.pos - eye).len();
             let xf = u.car.xf();
             let seen = visible(u.car.pos, m.spec.l);
-            let mut push = |mesh: &Shared, xf: Xf, shadow: bool, emissive: f32| s.objects.push(Object { mesh: mesh.clone(), xf, tint: u.car.tint, shadow, emissive });
+            let coat = crate::plates::dusty(u.car.tint, u.car.mud);
             let near = d < if u.role == Role::Parked { 30.0 } else { 46.0 };
+            if u.car.bed.form != Form::None && (seen || d < 60.0) {
+                self.draw_body(s, u, near && seen);
+            }
+            if let Some(t) = u.tow.as_ref().filter(|_| seen || d < 60.0) {
+                let front = self.cars.iter().find(|c| t.by != 0 && c.car.id == t.by).map(|c| &c.car);
+                self.semi.draw(&u.car, t, near && seen, front, &self.models, &mut |m, xf, tint| {
+                    s.objects.push(Object { mesh: m.clone(), xf, tint: tint.unwrap_or(coat), shadow: false, emissive: 0.0 });
+                });
+            }
+            let mut push = |mesh: &Shared, xf: Xf, shadow: bool, emissive: f32| s.objects.push(Object { mesh: mesh.clone(), xf, tint: coat, shadow, emissive });
             if near && seen {
-                let body = u.car.damage.as_ref().map_or_else(|| m.body[0].clone(), |x| x.1.clone());
+                let open = self.door.as_ref().filter(|o| o.id == u.car.id);
+                let body = open.map(|o| o.body.clone()).or_else(|| u.car.damage.as_ref().map(|x| x.1.clone())).unwrap_or_else(|| m.body[0].clone());
                 push(&body, xf, false, 0.0);
+                if let Some(o) = open {
+                    push(&o.leaf[0], xf.then(o.at()), true, 0.0);
+                    s.glass.push(Object { mesh: o.leaf[1].clone(), xf: xf.then(o.at()), tint: [1.0; 4], shadow: false, emissive: 0.0 });
+                }
                 let shade = &m.body[1];
                 s.shades.push(Object { mesh: shade.clone(), xf: xf.scaled(v3(0.9, 0.94, 0.95)), tint: u.car.tint, shadow: true, emissive: 0.0 });
                 m.wheels(&u.car, xf, d > 22.0, &mut |mesh, xf| s.objects.push(Object { mesh: mesh.clone(), xf, tint: u.car.tint, shadow: false, emissive: 0.0 }));
@@ -3735,7 +4068,7 @@ impl Game {
                     s.glass.push(Object { mesh: pane.clone(), xf: at, tint: [1.0; 4], shadow: false, emissive: 0.0 });
                 }
                 if u.car.health > -50.0 && !within && !m.spec.two() {
-                    s.glass.push(Object { mesh: m.glass.clone(), xf, tint: [1.0; 4], shadow: false, emissive: 0.0 });
+                    s.glass.push(Object { mesh: open.map_or(&m.glass, |o| &o.glass).clone(), xf, tint: [1.0; 4], shadow: false, emissive: 0.0 });
                 }
             } else {
                 push(&m.body[1], xf, true, 0.0);
@@ -3767,8 +4100,9 @@ impl Game {
                     let tint = cars::paint(cars::HATCH, r.seed);
                     s.objects.push(Object { mesh: self.helmet(u.car.kind), xf: seat.then(pose.crown), tint, shadow: false, emissive: 0.0 });
                 }
-                self.uniform(s, r.dress, &pose, seat, d);
-                s.skins.push(b.skin(seat, pose.bones, people::palette(r.dress, r.seed), d + if m.spec.two() { 4.0 } else { 9.0 }));
+                let pal = people::palette(r.dress, r.seed);
+                self.uniform(s, (r.dress, &pal), &pose, seat, d);
+                s.skins.push(b.skin(seat, pose.bones, pal, d + if m.spec.two() { 4.0 } else { 9.0 }));
             }
             if !seen || d > 260.0 {
                 continue;
@@ -3781,7 +4115,8 @@ impl Game {
             if m.spec.l > 11.0 && d < 24.0 {
                 self.draw_riders(s, u, xf, d);
             }
-            if u.car.livery > 0
+            if matches!(u.car.kind, cars::VAN | cars::TRUCK)
+                && u.car.livery > 0
                 && d < 150.0
                 && let Some(b) = self.boards.get(usize::from(u.car.kind == cars::TRUCK)).and_then(|b| b.get(usize::from(u.car.livery) - 1))
             {
@@ -3795,13 +4130,20 @@ impl Game {
             if u.car.lights || u.car.braking && !u.car.dead() {
                 glow(&m.lights[1], xf, if u.car.braking { 1.2 } else { 0.5 });
             }
-            if u.car.siren {
+            if u.car.siren || u.blink {
                 let k = (self.age * 3.2).fract() < 0.5;
-                if let Some(b) = m.beacons.get(usize::from(k)) {
+                let own = self.flasher(u.car.kind, k);
+                if let Some(b) = own.as_ref().or(m.beacons.get(usize::from(k))) {
                     glow(b, xf, 1.2);
                 }
                 if d < 60.0 {
-                    lamps.push(Lamp { pos: u.car.pos + UP * 2.2, color: if k { v3(1.6, 0.12, 0.08) } else { v3(0.1, 0.25, 1.8) }, range: 15.0, spot: None });
+                    let color = match u.car.kind {
+                        cars::PICKUP => v3(1.5, 0.75, 0.1) * f32::from(k),
+                        cars::VAN => v3(0.1, 0.25, 1.8),
+                        _ if k => v3(1.6, 0.12, 0.08),
+                        _ => v3(0.1, 0.25, 1.8),
+                    };
+                    lamps.push(Lamp { pos: u.car.pos + UP * 2.2, color, range: 15.0, spot: None });
                 }
             }
             if u.car.lights && night && d < 45.0 {
@@ -3845,7 +4187,17 @@ impl Game {
             if p.anim.phone > 0.5 && d < 20.0 {
                 s.objects.push(Object { mesh: self.handset[0].clone(), xf: xf.then(pose.hand), tint: [1.0; 4], shadow: false, emissive: 0.0 });
             }
-            self.uniform(s, p.dress, &pose, xf, d);
+            if p.inside && p.mind == Mind::Act && p.anim.cup > 0.3 {
+                s.objects.push(Object { mesh: self.fields.glass.clone(), xf: xf.then(pose.cup), tint: [1.0; 4], shadow: false, emissive: 0.0 });
+            }
+            if p.mind == Mind::Courier && p.anim.carry > 0.5 {
+                let bag = self.visit.as_ref().and_then(|v| self.mall.orders.iter().find(|o| v.orders.contains(&o.no))).is_some_and(|o| o.store == crate::mall::MANDAL);
+                if let Some(m) = self.mall.parcels.get(usize::from(bag)) {
+                    s.objects.push(Object { mesh: m.clone(), xf: xf.then(Xf::at(v3(0.0, 0.9, -0.4))), tint: [1.0; 4], shadow: false, emissive: 0.0 });
+                }
+            }
+            self.uniform(s, (p.dress, &p.palette), &pose, xf, d);
+            self.draw_gear(s, p.id, &pose, xf);
             if let Some(tint) = self.satchel(p).filter(|_| d < 70.0) {
                 s.objects.push(Object { mesh: self.satchels[0].clone(), xf: xf.then(pose.chest), tint, shadow: false, emissive: 0.0 });
             }
@@ -3875,16 +4227,21 @@ impl Game {
         }
         if indoor {
             self.draw_brew(s);
+            self.draw_office(s);
             self.draw_bed(s);
         } else {
+            self.draw_track(&mut s.objects);
             self.draw_animals(s);
             self.draw_farm(s);
             self.draw_wild(s);
             self.draw_sites(s);
             self.draw_flags(s);
+            self.draw_fronts(s);
             self.draw_towels(s);
             self.draw_school(s);
             self.draw_arena(s, &mut lamps);
+            self.draw_patrol(&mut s.objects, night);
+            self.draw_yard(s);
         }
         let score = |l: &Lamp| (l.pos - eye).len() - if l.spot.is_some() { 25.0 } else { 0.0 } - l.range * 0.5;
         lamps.sort_by(|a, b| score(a).total_cmp(&score(b)));
@@ -3893,8 +4250,13 @@ impl Game {
             lamps.clear();
             r.draw(&mut s.indoor, &mut lamps, eye, (self.age, self.hour));
             s.opening = r.opening(eye);
-            self.draw_charging(s);
+            self.draw_windows(s);
+            self.draw_chargers(s);
             self.draw_mail(&mut s.indoor);
+            self.draw_block(&mut s.indoor);
+            self.draw_holes(&mut s.indoor);
+            self.draw_bags(&mut s.indoor);
+            self.draw_parcels(&mut s.indoor);
             if let Some(m) = &self.mirror {
                 // Mirror lights, just above the eye.
                 lamps.insert(0, Lamp { pos: self.cam.t + UP * 0.35 - self.cam.x * 0.25, color: v3(1.0, 0.94, 0.86) * if m.seated() { 0.55 } else { 0.8 }, range: 4.5, spot: None });
@@ -3941,7 +4303,7 @@ impl Game {
             }
         }
     }
-    fn uniform(&self, s: &mut Scene, dress: Dress, pose: &people::Posed, xf: Xf, d: f32) {
+    fn uniform(&self, s: &mut Scene, (dress, pal): (Dress, &[[f32; 4]; 16]), pose: &people::Posed, xf: Xf, d: f32) {
         if dress == Dress::Driver
             && d < 30.0
             && let Some((frame, pads)) = self.extras.glasses.get(1)
@@ -3954,9 +4316,23 @@ impl Game {
             Dress::Police => (0, [0.1, 0.13, 0.22, 0.12]),
             Dress::Gendarme => (1, [0.27, 0.31, 0.2, 0.12]),
             Dress::Tech => (2, [0.9, 0.88, 0.82, 0.2]),
+            Dress::Warden => (6, [0.93, 0.93, 0.91, 0.2]),
+            Dress::Ranger => (6, [0.33, 0.34, 0.22, 0.12]),
+            Dress::Medic => (7, [0.0; 4]),
+            Dress::Tow => (8, [0.17, 0.19, 0.22, 0.2]),
+            Dress::Courier => {
+                let cloth = pal.at(9);
+                let firm = (0..crate::courier::CREWS).find(|k| crate::courier::cloth(*k) == cloth).unwrap_or(0);
+                (firm + if firm < 3 { 3 } else { 6 }, cloth)
+            }
             _ => return,
         };
-        let cap = Some((&self.extras.duty, pose.crown, cloth));
+        let cap = match dress {
+            Dress::Medic => None,
+            Dress::Courier | Dress::Tow => self.extras.hats.first(),
+            _ => Some(&self.extras.duty),
+        }
+        .map(|m| (m, pose.crown, cloth));
         let word = self.extras.badges.get(k).filter(|_| d < 45.0).map(|m| (m, pose.chest, [1.0; 4]));
         for (mesh, at, tint) in [cap, word].into_iter().flatten() {
             s.objects.push(Object { mesh: mesh.clone(), xf: xf.then(at), tint, shadow: false, emissive: 0.0 });
@@ -3980,6 +4356,7 @@ impl Game {
         put(pal, 11, faint);
     }
     fn draw_me(&self, s: &mut Scene) {
+        self.draw_dock(&mut s.objects);
         if self.sleep.on {
             return self.draw_sleeper(s);
         }
@@ -4025,7 +4402,7 @@ impl Game {
             anim.aim = anim.aim.max(0.8 - (anim.speed * 0.05).min(0.3));
         }
         let mut pose = b.pose(&anim);
-        if self.eye() == View::First && (anim.swim > 0.2 || anim.hug > 0.05 || anim.sit > 0.05 || anim.cup > 0.05 || anim.crouch > 0.05) {
+        if self.eye() == View::First && (anim.swim > 0.2 || anim.hug > 0.05 || anim.sit > 0.05 || anim.cup > 0.05 || anim.crouch > 0.05 || anim.bout.guard > 0.05 || anim.bout.tumble != 0.0) {
             b.headless(&mut pose.bones);
         }
         let mut xf = Xf::yaw(self.mirror.as_ref().map_or(self.me.yaw, |m| m.yaw), self.me.pos);
@@ -4049,13 +4426,19 @@ impl Game {
             && self.eye() == View::Third
             && let Some(m) = self.handset.get(if self.film.is_some() { 1 } else { 2 })
         {
-            s.objects.push(Object { mesh: m.clone(), xf: xf.then(pose.hand), tint: [1.0; 4], shadow: false, emissive: 0.0 });
+            let h = xf.then(pose.hand);
+            s.objects.push(Object { mesh: m.clone(), xf: h, tint: [1.0; 4], shadow: false, emissive: 0.0 });
+            let body = h.then(Xf::axis(v3(1.0, 0.0, 0.0), 0.9).then(Xf::at(v3(0.0, 0.045, -0.035))));
+            self.draw_back(&mut s.objects, body);
+            self.draw_held_lead(s, body.point(v3(0.0, -0.077, 0.0)), body.y);
         }
         if anim.carry > 0.5 {
             let dip = anim.crouch * 0.35;
-            s.objects.push(Object { mesh: self.parcel.clone(), xf: xf.then(Xf::at(v3(0.0, 1.12 - dip, -0.42 - dip * 0.4))), tint: [1.0; 4], shadow: false, emissive: 0.0 });
+            let thing = self.arms_full.and_then(|(goods, look)| self.rack.item(goods, look)).unwrap_or(&self.parcel);
+            s.objects.push(Object { mesh: thing.clone(), xf: xf.then(Xf::at(v3(0.0, 1.12 - dip, -0.42 - dip * 0.4))), tint: [1.0; 4], shadow: false, emissive: 0.0 });
         }
         self.wear(s, xf.then(pose.crown), true);
+        self.draw_gear(s, crate::fight::ME, &pose, xf);
         s.skins.extend(hair(&pose.bones, xf, hat));
         s.skins.push(b.skin(xf, pose.bones, pal, 1.0));
     }
@@ -4146,6 +4529,9 @@ impl Game {
         set(Loop::Insects, (1.0 - urban) * 0.4 * hush * (1.0 - self.weather.rain) * smooth(9.0, 2.0, self.world.normal(p).y));
         let coast = self.riding_car().filter(|c| c.car.kind == cars::BIKE).map_or(0.0, |c| smooth(1.0, 5.0, c.car.vel.len()) * if c.car.ctrl.throttle > 0.05 { 0.12 } else { 0.5 });
         set(Loop::Freewheel, coast * 0.3);
+        set(Loop::Reefer, self.chill() * 0.3 * hush);
+        let whirr = self.fixture_frame(Fit::Tower).map_or(0.0, |f| self.rig.air / (1.0 + (f.t - self.me.pos).len().powi(2) * 0.35));
+        set(Loop::Blades, whirr * 0.16);
         set(Loop::Skid, self.riding_car().map_or(0.0, |c| (c.car.slip * 0.4).min(0.5)));
         let fire = self.cars.iter().filter(|c| c.car.burning > 0.0).map(|c| 1.0 / (1.0 + (c.car.pos - self.cam.t).len() * 0.12)).fold(self.film.as_ref().map_or(0.0, Film::roar), f32::max);
         set(Loop::Fire, fire * 0.6);
@@ -4164,8 +4550,8 @@ impl Game {
                     Fit::Tea if self.brew.heating() => set(Loop::Stove, g * 0.3),
                     Fit::Stove => set(Loop::Stove, g * 0.3),
                     Fit::Boiler => set(Loop::Stove, g * 0.12),
-                    Fit::Fan => set(Loop::Blades, g * 0.35),
-                    Fit::Cooler => set(Loop::Blades, g * 0.2),
+                    Fit::Fan => set(Loop::Blades, (g * 0.35).max(whirr * 0.16)),
+                    Fit::Cooler => set(Loop::Blades, (g * 0.2).max(whirr * 0.16)),
                     Fit::Washer | Fit::Dryer => set(Loop::Drum, g * 0.4),
                     Fit::Tv if (self.telly.tune.is_some() || self.telly.news) && g > set_at.2 => {
                         let [thin, gain] = self.telly.speaker();
@@ -4189,6 +4575,30 @@ impl Game {
             };
             set_at = (Some(self.cell.tune - 1), thin, gain);
         }
+        let mut from = None;
+        let mut dull = 0.0;
+        let mut piece = None;
+        if let Some((on, at)) = self.lofi() {
+            let (g, wall) = if self.rig.worn { (1.0, 0.0) } else { self.through(at) };
+            // It steps back for people talking and for the racing game.
+            let g = g * if self.line.is_some() {
+                0.35
+            } else if self.rig.motor.is_some() {
+                0.25
+            } else {
+                1.0
+            };
+            if g > set_at.2 {
+                (from, dull, piece) = ((!self.rig.worn).then_some(at), wall, Some(on));
+                set_at = (None, 0.1, g);
+            }
+        }
+        if piece.is_none()
+            && set_at.2 <= 0.0
+            && let Some((at, s)) = self.through_wall()
+        {
+            (from, dull, set_at) = (Some(at), 0.85, (Some(s), 0.6, 0.22));
+        }
         if menu {
             put(&mut f.score, Track::Theme as usize, 0.75);
         } else if self.riding.is_some() && !self.bus.aboard && self.radio > 0 {
@@ -4197,9 +4607,9 @@ impl Game {
         }
         if !menu {
             f.score = self.score.level;
-            let on = set_at.0.map(|s| radio::on_air(s, self.air));
+            let on = piece.or_else(|| set_at.0.map(|s| radio::on_air(s, self.air)));
             let news = on.is_none() && set_at.2 > 0.0;
-            f.radio = audio::Radio { on, thin: set_at.1, gain: set_at.2, news };
+            f.radio = audio::Radio { on, thin: set_at.1, gain: set_at.2, news, from, dull };
             if let Some(b) = self.bulletin.as_ref().filter(|_| news && !self.watching) {
                 audio::flash(b.clone());
             }
@@ -4208,7 +4618,7 @@ impl Game {
                 && !self.heard.is_some_and(|h| h.same(o))
             {
                 audio::tune(o);
-                self.dial = 5.0;
+                self.dial = if o.station == radio::LOFI || dull > 0.8 { 0.0 } else { 5.0 };
             }
             self.heard = on;
         }
@@ -4224,14 +4634,15 @@ impl Game {
         put("pos", join(&p.arr()));
         put("look", join(&[self.me.look.x, self.me.look.y]));
         put("money", self.me.money.to_string());
-        put("body", join(&[self.me.hp, self.me.armor, 0.0, self.me.weapon as f32]));
+        put("body", join(&[self.me.hp, self.me.armor, 0.0, self.own_weapon() as f32]));
+        let (owned, clip, ammo) = self.own_arms();
         put("groom", join(&self.me.groom.save()));
-        let [owned, on] = self.me.closet.save();
-        put("closet", owned);
+        let [clothes, on] = self.me.closet.save();
+        put("closet", clothes);
         put("wearing", on);
-        put("owned", join(&self.me.owned.map(f32::from)));
-        put("clip", join(&self.me.clip.map(|v| v as f32)));
-        put("ammo", join(&self.me.ammo.map(|v| v as f32)));
+        put("owned", join(&owned.map(f32::from)));
+        put("clip", join(&clip.map(|v| v as f32)));
+        put("ammo", join(&ammo.map(|v| v as f32)));
         put("time", join(&[self.day as f32, self.hour, self.weather.cloud, self.weather.rain, self.weather.wet]));
         put("sleep", join(&[self.sleep.awake, self.sleep.pose as f32, self.sleep.open.map_or(0.0, |o| if o { 1.0 } else { 2.0 })]));
         put("done", self.done.iter().cloned().collect::<Vec<_>>().join(" "));
@@ -4239,23 +4650,36 @@ impl Game {
         put("stats", join(&[self.stats.km, self.stats.earned as f32, self.stats.arrests as f32, self.stats.deaths as f32, self.stats.jobs as f32]));
         put("rooms", self.fixtures.iter().map(|((b, f), [a, s])| format!("{b},{f},{a},{s}")).collect::<Vec<_>>().join(" "));
         if let Some(c) = self.cars.iter().find(|c| c.car.id == self.last_car && !c.car.dead()) {
+            put("car_plate", format!("{} {}", c.car.plate, c.car.mud));
+            put("car_bed", c.car.bed.words());
             put("car", join(&[c.car.kind as f32, c.car.pos.x, c.car.pos.z, c.car.yaw, c.car.health, c.car.tint[0], c.car.tint[1], c.car.tint[2], f32::from(c.car.livery)]));
         }
+        self.save_job(&mut m);
+        self.save_tows(&mut m);
         self.save_cell(&mut m);
         self.save_rig(&mut m);
+        self.save_drapes(&mut m);
         self.save_telly(&mut m);
         self.save_net(&mut m);
         self.save_modem(&mut m);
         self.save_gadgets(&mut m);
         self.save_programs(&mut m);
         self.save_rollout(&mut m);
+        self.save_deck(&mut m);
+        self.save_mains(&mut m);
+        self.save_clips(&mut m);
         m.insert("school".into(), format!("{} {}", self.classes.gifts, self.classes.helped));
         self.save_farm(&mut m);
         self.save_mate(&mut m);
         self.save_utility(&mut m);
         self.save_towns(&mut m);
         self.save_mail(&mut m);
+        self.save_mall(&mut m);
         self.save_league(&mut m);
+        self.save_folk(&mut m);
+        self.save_block(&mut m);
+        self.save_skills(&mut m);
+        self.save_club(&mut m);
         m
     }
     pub fn load(&mut self, m: &BTreeMap<String, String>) -> bool {
@@ -4314,18 +4738,26 @@ impl Game {
                 u.car.health = c.at(4);
                 u.car.livery = c.get(8).copied().unwrap_or(0.0) as u8;
                 u.car.tint = [c.at(5), c.at(6), c.at(7), 0.86];
+                u.car.bed = crate::lorry::Bed::read(&get("car_bed"));
+                if let Some((p, d)) = m.get("car_plate").and_then(|v| v.split_once(' ')) {
+                    (u.car.plate, u.car.mud) = (p.parse().unwrap_or(u.car.plate), d.parse().unwrap_or(0.0));
+                }
                 self.last_car = u.car.id;
             }
         }
         self.focus = self.me.pos;
         self.load_cell(m);
         self.load_rig(m);
+        self.load_drapes(m);
         self.load_telly(m);
         self.load_net(m);
         self.load_modem(m);
         self.load_gadgets(m);
         self.load_programs(m);
         self.load_rollout(m);
+        self.load_deck(m);
+        self.load_mains(m);
+        self.load_clips(m);
         if let [gifts, helped] = config::list(m, "school")[..] {
             (self.classes.gifts, self.classes.helped) = (gifts as u32, helped as u32);
         }
@@ -4333,8 +4765,16 @@ impl Game {
         self.load_mate(m);
         self.load_utility(m);
         self.load_mail(m);
+        self.load_mall(m);
         self.load_towns(m);
         self.load_league(m);
+        self.load_folk(m);
+        self.load_block(m);
+        self.load_skills(m);
+        self.load_club(m);
+        self.load_job(m);
+        self.load_tows(m);
+        self.reroute();
         true
     }
     pub fn speed_limit(&self) -> f32 {
@@ -4343,7 +4783,7 @@ impl Game {
     }
 }
 
-fn two_wheels(kind: usize) -> bool {
+pub fn two_wheels(kind: usize) -> bool {
     SPECS.get(kind).is_some_and(|s| s.two())
 }
 

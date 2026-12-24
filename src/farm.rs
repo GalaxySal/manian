@@ -331,7 +331,7 @@ pub struct Fields {
     wagon: Shared,
     heap: Shared,
     bale: Shared,
-    glass: Shared,
+    pub glass: Shared,
     hat: Shared,
 }
 impl Fields {

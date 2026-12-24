@@ -195,6 +195,13 @@ impl Web {
             self.palette = false;
         }
     }
+    /// Back to the top of the page.
+    pub fn rewind(&mut self) {
+        let live = self.live;
+        if let Some(t) = self.tabs.iter_mut().find(|t| t.id == live) {
+            (t.scroll, t.aim) = (0.0, 0.0);
+        }
+    }
     pub fn look_at(&mut self, s: Site) {
         let mut t = self.make(s, self.space);
         t.reload();
@@ -704,6 +711,8 @@ impl Desk {
             &[Tap::Unpeek, Tap::Split, Tap::Compact],
             &[Tap::Palette],
             &[Tap::Space(1)],
+            &[],
+            &[Tap::Go(Site::Cars)],
         ]
         .get(k)
         .copied()

@@ -4,6 +4,7 @@ mod apps;
 mod arena;
 mod audio;
 mod bikes;
+mod boot;
 mod brew;
 mod bus;
 mod cargo;
@@ -12,24 +13,41 @@ mod cell;
 mod chat;
 mod chunk;
 mod city;
+mod clips;
+mod club;
+mod coders;
 mod config;
+mod courier;
 mod den;
 mod derby;
 mod desk;
+mod doors;
+mod drapes;
 mod face;
 mod farm;
 mod fauna;
 mod ffi;
+mod fight;
 mod film;
 mod flag;
+mod flats;
+mod folk;
 mod frost;
 mod gadgets;
 mod game;
 mod hair;
+mod halo;
+mod haul;
 mod hud;
+mod icons;
 mod interior;
 mod league;
+mod lofi;
+mod longhaul;
+mod lorry;
 mod mail;
+mod mall;
+mod manager;
 mod math;
 mod menu;
 mod mesh;
@@ -37,13 +55,19 @@ mod mike;
 mod mirror;
 mod modem;
 mod music;
+mod neighbours;
 mod net;
 mod onair;
+mod opinions;
+mod patrol;
 mod people;
 mod phone;
 mod photo;
 mod phys;
+mod plates;
 mod plugin;
+mod pocketshop;
+mod power;
 #[cfg(feature = "probe")]
 mod probe;
 mod programs;
@@ -55,15 +79,19 @@ mod reel;
 mod render;
 mod rig;
 mod rollout;
+mod said;
 mod school;
 mod script;
+mod semi;
 mod shader;
 mod shore;
 mod showroom;
 mod sites;
+mod skill;
 mod sleep;
 mod spouse;
 mod stairs;
+mod stall;
 mod stock;
 mod suite;
 mod tally;
@@ -71,8 +99,10 @@ mod tex;
 mod town;
 mod tractor;
 mod tv;
+mod typist;
 mod ui;
 mod utility;
+mod vitals;
 mod voice;
 mod weapons;
 mod wear;
@@ -298,7 +328,7 @@ impl App {
             match self.screen {
                 Screen::Title => self.game.idle(dt),
                 Screen::Play => {
-                    let open = self.game.shop.is_some() || self.game.mirror.is_some() || self.game.sleep.on;
+                    let open = self.game.shop.is_some() || self.game.mirror.is_some() || self.game.sleep.on || self.game.folk.talking();
                     if self.game.film.is_none() {
                         self.tv.update(&mut self.game, &mut self.input, &self.set, &mut self.phone.album, dt);
                         self.desk.update(&mut self.game, &mut self.input, &mut self.set, &mut self.phone.album, dt);
@@ -371,6 +401,10 @@ impl App {
         if !full_map {
             self.tv.run(&mut self.game, &mut self.ui, &self.phone.album, &mut self.r, dt);
             self.laptop(dt);
+            self.game.paint_office(&mut self.ui, &mut self.r, dt);
+            if self.phone.shopping(&self.game) || self.desk.shopping(&self.game) {
+                self.game.shoot_mall(&mut self.r);
+            }
             // Behind the laptop's screen or a pause menu nothing moves much, so the view is redrawn less often.
             let still = match self.screen {
                 Screen::Pause => 8,
@@ -394,7 +428,14 @@ impl App {
             }
             self.r.frame(
                 fresh.then_some(&s),
-                Quality { shadow: self.set.shadow, filter: self.set.filter, smooth: self.set.smooth, bloom: self.set.bloom, gamma: self.set.gamma, sharpen: self.set.sharpen },
+                Quality {
+                    shadow: self.set.shadow,
+                    filter: self.set.filter,
+                    smooth: self.set.smooth,
+                    bloom: self.set.bloom,
+                    gamma: self.set.gamma * self.game.night_eye(),
+                    sharpen: if self.game.night_eye() > 1.0 { self.set.sharpen.max(0.5) } else { self.set.sharpen },
+                },
             );
             self.phone.expose(&mut self.game, self.r.size);
         } else {
@@ -424,6 +465,8 @@ impl App {
                     // Nothing covers the way to the screen.
                 } else if self.game.sleep.on {
                     sleep::draw(&mut self.ui, &self.game);
+                } else if let Some(t) = self.game.road.nap {
+                    sleep::veil(&mut self.ui, self.game.hour, t);
                 } else if self.game.mirror.is_some() {
                     mirror::draw(&mut self.ui, &self.game, &self.set);
                 } else if self.game.cell.lens.is_none() {

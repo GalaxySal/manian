@@ -38,6 +38,8 @@ impl Talk {
         }
     }
 }
+/// Shouted the moment the ball goes in; who scored comes after it.
+pub const SHOUT: [&str; 2] = ["Ve top ağlarda! Gol!", "And it's in the net! Goal!"];
 /// `@` stands for the player, `#` for the club and `&` for whoever goes off.
 const fn lines(t: Talk) -> &'static [[&'static str; 2]] {
     match t {

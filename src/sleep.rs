@@ -136,6 +136,9 @@ impl Sleep {
     pub fn ready(&self) -> bool {
         self.settle >= 1.0 && self.quilt >= 1.0 && !self.rising
     }
+    pub fn rested(&mut self) {
+        self.warned = 0;
+    }
     /// How much breath a tired body still has.
     pub fn wind(&self) -> f32 {
         lerp(1.0, 0.5, smooth(TIRED, TIRED + 13.0, self.awake))
@@ -353,6 +356,7 @@ impl Game {
         }
     }
     fn sleeping(&mut self, input: &Input, set: &Settings, dt: f32) {
+        let dark = self.darkness();
         let s = &mut self.sleep;
         s.roll.step(dt);
         s.anim.time += dt * if s.gone.is_some() { 0.55 } else { 0.8 };
@@ -379,17 +383,16 @@ impl Game {
             *t += step;
             let over = *t >= 0.9999;
             let h = step * s.hours as f32;
-            s.awake = (s.awake - h * 2.4).max(0.0);
-            self.hour += h;
-            self.weather.hold -= h * 120.0;
-            self.me.hp = (self.me.hp + h * 12.0 * self.utility.rest()).min(100.0);
-            if self.cell.plug.is_some() {
-                self.cell.charge = (self.cell.charge + h * 0.9).min(1.0);
-            }
+            self.doze(h, dark * self.utility.rest());
             if over {
+                let s = &mut self.sleep;
                 (s.warned, s.gone, s.rising) = (0, None, true);
                 self.save_now = true;
-                self.note(tr("Dinlendin. Oyun kaydedildi.", "Rested. Game saved."));
+                self.note(if dark > 1.0 {
+                    tr("Karanlıkta deliksiz uyudun. Oyun kaydedildi.", "A deep sleep in the dark. Game saved.")
+                } else {
+                    tr("Dinlendin. Oyun kaydedildi.", "Rested. Game saved.")
+                });
             }
             return;
         }
@@ -416,6 +419,14 @@ impl Game {
         } else if input.key(0x1B) || input.pad_key(0x2000) || input.pressed(set, Act::Pause) {
             s.rising = true;
         }
+    }
+    /// Lets hours pass asleep; `calm` is how good the rest is.
+    pub fn doze(&mut self, h: f32, calm: f32) {
+        self.sleep.awake = (self.sleep.awake - h * 2.4 * calm).max(0.0);
+        self.hour += h;
+        self.weather.hold -= h * 120.0;
+        self.me.hp = (self.me.hp + h * 12.0 * calm).min(100.0);
+        self.mains.slept = self.mains.slept.map(|x| x + h);
     }
     /// Counts the hours since the last sleep.
     pub fn tire(&mut self, dt: f32) {
@@ -493,12 +504,10 @@ impl Game {
             }
         }
     }
-    /// The phone lying at the end of its lead.
-    pub fn draw_charging(&self, scene: &mut Scene) {
-        let (Some(i), Some(r), Some(m)) = (self.cell.plug, &self.room, self.handset.get(2)) else { return };
-        let Some(f) = r.fixtures.get(i) else { return };
-        // The mesh is modelled tilted in a palm; here it lies flat, glass up.
-        let flat = r.frame.then(Xf::yaw(f.yaw, f.pos));
+    /// The phone lying flat, glass up.
+    pub fn lay_phone(&self, scene: &mut Scene, flat: Xf) {
+        let Some(m) = self.handset.get(2) else { return };
+        // The mesh is modelled tilted in a palm; here it lies.
         let turn = Xf { x: flat.x, y: flat.z * -1.0, z: UP, t: V3::default() }.then(Xf::axis(v3(1.0, 0.0, 0.0), -0.9));
         let middle = Xf::axis(v3(1.0, 0.0, 0.0), 0.9).point(v3(0.0, 0.045, -0.035));
         scene.indoor.push(Object { mesh: m.clone(), xf: Xf { t: flat.t + UP * 0.005 - turn.dir(middle), ..turn }, tint: [1.0; 4], shadow: false, emissive: 0.0 });
@@ -555,17 +564,23 @@ fn figure(u: &mut Ui, c: V2, pose: usize, col: Col) {
     }
     u.disc(p(-34.0, if pose == SIDE { 3.0 } else { 0.0 }), 8.0, col);
 }
+fn face(t: f32) -> String {
+    format!("{:02}:{:02}", t.rem_euclid(24.0) as u32, (t.fract() * 60.0) as u32)
+}
+/// Dark, the clock running, and how much of the night is gone.
+pub fn veil(u: &mut Ui, hour: f32, t: f32) {
+    let (w, h) = (u.w, u.h);
+    let dark = (smooth(0.0, 0.08, t) * (1.0 - smooth(0.9, 1.0, t))) * 0.45;
+    u.rect(0.0, 0.0, w, h, fade([8, 12, 22, 255], dark));
+    u.center(Font::Figure, w * 0.5, h * 0.12 + 40.0, &face(hour), PAPER);
+    u.rect(w * 0.5 - 120.0, h * 0.12 + 118.0, 240.0, 3.0, fade(PAPER, 0.25));
+    u.rect(w * 0.5 - 120.0, h * 0.12 + 118.0, 240.0 * t, 3.0, MUSTARD);
+}
 pub fn draw(u: &mut Ui, g: &Game) {
     let s = &g.sleep;
     let (w, h) = (u.w, u.h);
-    let face = |t: f32| format!("{:02}:{:02}", t.rem_euclid(24.0) as u32, (t.fract() * 60.0) as u32);
     if let Some(t) = s.gone {
-        let dark = (smooth(0.0, 0.08, t) * (1.0 - smooth(0.9, 1.0, t))) * 0.45;
-        u.rect(0.0, 0.0, w, h, fade([8, 12, 22, 255], dark));
-        u.center(Font::Figure, w * 0.5, h * 0.12 + 40.0, &face(g.hour), PAPER);
-        u.rect(w * 0.5 - 120.0, h * 0.12 + 118.0, 240.0, 3.0, fade(PAPER, 0.25));
-        u.rect(w * 0.5 - 120.0, h * 0.12 + 118.0, 240.0 * t, 3.0, MUSTARD);
-        return;
+        return veil(u, g.hour, t);
     }
     if !s.ready() {
         return;

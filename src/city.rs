@@ -29,6 +29,12 @@ pub enum Use {
     Phones,
     Computers,
     Post,
+    /// Branches of the marketplaces Kervansepet and Mandallı, and the office of the listings.
+    Kervan,
+    Mandal,
+    Rihtim,
+    /// A sports club.
+    Club,
 }
 impl Use {
     pub fn is_shop(self) -> bool {
@@ -48,6 +54,10 @@ impl Use {
                 | Self::Phones
                 | Self::Computers
                 | Self::Post
+                | Self::Kervan
+                | Self::Mandal
+                | Self::Rihtim
+                | Self::Club
         )
     }
 }
@@ -92,6 +102,20 @@ impl Building {
     }
     pub fn bays(&self) -> u32 {
         ((self.width() / 3.1).round() as u32).max(1)
+    }
+    /// Where the windows of the front lie across a bay, as shares of its width.
+    pub fn window_sides(&self) -> [f32; 2] {
+        if self.sheet == tex::FACADE_OLD { [0.31, 0.69] } else { [0.2, 0.8] }
+    }
+    /// Sill and lintel of the windows of a floor, above the foot of the building; work halls have no such rows.
+    pub fn window_rows(&self, floor: u32) -> Option<[f32; 2]> {
+        if self.sheet == tex::FACADE_WORK || floor >= self.floors {
+            return None;
+        }
+        let [t, b] = if self.sheet == tex::FACADE_OLD { [0.16, 0.8] } else { [0.2, 0.78] };
+        let Some(up) = floor.checked_sub(1) else { return Some([1.05, 2.5]) };
+        let y = self.ground + up as f32 * self.floor;
+        Some([y + self.floor * (1.0 - b), y + self.floor * (1.0 - t)])
     }
     pub fn door(&self) -> f32 {
         let n = self.bays();
@@ -415,6 +439,10 @@ fn board(u: Use) -> &'static str {
         Use::Phones => "TELEFON",
         Use::Computers => "BİLGİSAYAR",
         Use::Post => "KIRLANGIÇ POSTA",
+        Use::Kervan => "KERVANSEPET",
+        Use::Mandal => "MANDALLI",
+        Use::Rihtim => "RIHTIM İLAN",
+        Use::Club => "SPOR KULÜBÜ",
         _ => "",
     }
 }
@@ -483,6 +511,7 @@ fn front_detail(m: &mut Mesh, b: &Building, f: Xf) {
     }
     if b.usage.is_shop() {
         let col = r.pick(&sign);
+        let col = crate::stall::livery(b.usage).unwrap_or(col);
         if b.usage == Use::Barber {
             barber_pole(m, f, b.door() + 0.95);
         }
@@ -503,6 +532,7 @@ fn front_detail(m: &mut Mesh, b: &Building, f: Xf) {
         m.append(&name, Xf { t: f.point(v3(w * 0.5, 3.36 - 0.135 * k, 0.126)), ..f }.scaled(v3(k, k, 1.0)), None);
         if r.chance(0.65) {
             let awn = r.pick(&sign);
+            let awn = crate::stall::livery(b.usage).unwrap_or(awn);
             let p = |x: f32, y: f32, z: f32| f.point(v3(x, y, z));
             let (a, c) = (0.3, w - 0.3);
             m.quad(tex::FABRIC, [p(a, 2.62, 1.35), p(c, 2.62, 1.35), p(c, 3.12, 0.05), p(a, 3.12, 0.05)], [[0.0, 1.0], [w, 1.0], [w, 0.0], [0.0, 0.0]], awn);
@@ -616,9 +646,9 @@ pub fn emit(m: &mut Mesh, b: &Building, detail: u32) {
             let half = 2.6f32.min(w * 0.42);
             let (mid, y) = (b.door(), 4.36);
             let p = |x: f32, y: f32, z: f32| f.point(v3(mid + x, y, z));
-            let (_, uv) = crate::cargo::strip(crate::cargo::owner(b.id));
+            let (sheet, uv) = crate::cargo::strip(crate::cargo::owner(b.id));
             slab(m, f, tex::FLAT, v3(mid - half - 0.08, y - 0.08, 0.0), v3(mid + half + 0.08, y + half * 0.5 + 0.08, 0.14), rgb(0.2, 0.2, 0.21, 0.4));
-            m.quad(tex::LIVERY, [p(-half, y, 0.16), p(half, y, 0.16), p(half, y + half * 0.5, 0.16), p(-half, y + half * 0.5, 0.16)], uv, WHITE);
+            m.quad(sheet, [p(-half, y, 0.16), p(half, y, 0.16), p(half, y + half * 0.5, 0.16), p(-half, y + half * 0.5, 0.16)], uv, WHITE);
         }
     } else {
         if detail == 0 {

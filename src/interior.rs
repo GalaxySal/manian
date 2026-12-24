@@ -1,4 +1,6 @@
 use crate::city::{Building, Use};
+use crate::drapes::{Drape, Kind};
+use crate::flats::{self, Setup, Unit};
 use crate::math::*;
 use crate::mesh::{Mesh, Shared, WHITE, rgb, shade};
 use crate::render::{Lamp, Object};
@@ -22,6 +24,8 @@ pub enum Fit {
     Bed,
     /// Wall socket with a phone lead.
     Charger,
+    /// A socket away from home, for a charger out of the bag.
+    Socket,
     Wardrobe,
     Toilet,
     Counter,
@@ -41,6 +45,11 @@ pub enum Fit {
     Boiler,
     Fuse,
     Meter,
+    /// Beside the door of a flat, and all the bells of a block by the street door.
+    Doorbell,
+    Names,
+    /// Where one stands to shoot at the gun shop; `lamp` is the middle of the target.
+    Lane,
 }
 #[derive(Clone)]
 pub struct Fixture {
@@ -56,8 +65,15 @@ pub struct Door {
     yaw: f32,
     width: f32,
     open: f32,
+    /// Locked for whoever has no business there, and opened from within all the same.
+    pub shut: bool,
+    pub ajar: bool,
 }
 impl Door {
+    /// Middle of the doorway, in the frame of the building.
+    pub fn mid(&self) -> V3 {
+        self.hinge + v3(self.yaw.cos(), 0.0, self.yaw.sin()) * (self.width * 0.5)
+    }
     /// Where the leaf stands when it is so far open.
     pub fn at(&self, open: f32) -> Xf {
         Xf::yaw(self.yaw + open * 1.5, self.hinge).scaled(v3(self.width, 1.0, 1.0))
@@ -84,15 +100,28 @@ pub struct Interior {
     pub tables: Vec<V3>,
     /// Places at desks with the way they face; true for somebody on their feet.
     pub desks: Vec<(V3, f32, bool)>,
+    /// Where people stand in an office and the way they face: two places at the whiteboard, then one at the coffee machine.
+    pub spots: Vec<(V3, f32)>,
     /// Where a hallway parts the floor in two, if one does.
     pub hall: Option<(f32, f32)>,
+    /// Ring, mat and bags of a sports club.
+    pub gym: Option<crate::club::Gym>,
     /// Stairs and lift to the other floors.
     pub way: Option<Way>,
     /// Dials on the walls, and the short and the long hand they share.
     pub clocks: Vec<Xf>,
+    pub drapes: Vec<Drape>,
+    /// Where he stood a moment ago, to tell passing a curtain from standing by it.
+    pub stood: Option<V3>,
     hands: [Shared; 2],
     solid: Vec<[f32; 4]>,
-    doors: Vec<Door>,
+    pub doors: Vec<Door>,
+    /// Flats on this floor, the one he may walk into, and how many fixtures belong to the hall.
+    pub units: Vec<Unit>,
+    pub unit: Option<usize>,
+    pub common: usize,
+    /// The home he is in: the building itself for a house, or a flat of a block.
+    pub home: u32,
     mesh: Shared,
     leaf: Shared,
     screen: Shared,
@@ -105,7 +134,7 @@ pub struct Interior {
 
 pub struct Plan {
     pub m: Mesh,
-    solid: Vec<[f32; 4]>,
+    pub solid: Vec<[f32; 4]>,
     /// Banisters: in the way of feet, not of the eye.
     pub rails: Vec<[f32; 4]>,
     pub fix: Vec<Fixture>,
@@ -116,8 +145,11 @@ pub struct Plan {
     pub doors: Vec<Door>,
     tables: Vec<V3>,
     desks: Vec<(V3, f32, bool)>,
+    spots: Vec<(V3, f32)>,
     hall: Option<(f32, f32)>,
+    gym: Option<crate::club::Gym>,
     clocks: Vec<Xf>,
+    drapes: Vec<Drape>,
     pub h: f32,
     pub r: Rng,
 }
@@ -136,7 +168,7 @@ impl Rect {
     fn w(self) -> f32 {
         self.x1 - self.x0
     }
-    fn d(self) -> f32 {
+    pub fn d(self) -> f32 {
         self.z1 - self.z0
     }
 }
@@ -193,8 +225,11 @@ impl Plan {
             doors: Vec::new(),
             tables: Vec::new(),
             desks: Vec::new(),
+            spots: Vec::new(),
             hall: None,
+            gym: None,
             clocks: Vec::new(),
+            drapes: Vec::new(),
             h,
             r: Rng::new(seed),
         }
@@ -263,7 +298,7 @@ impl Plan {
             }
             self.m.boxed(tex::WOOD, Xf { x: dir.at(0.0), y: UP, z: dir.at(0.0).cross(UP), t: (a + dir * ((g.0 + g.1) * 0.5)).at(top + 0.02) }, v3((g.1 - g.0) * 0.5 + 0.035, 0.035, 0.102), 1.5, CREAM);
             if door {
-                self.doors.push(Door { hinge: (a + dir * (g.0 + 0.04)).at(0.0), yaw: -(-dir.y).atan2(dir.x), width: g.1 - g.0 - 0.08, open: 0.0 });
+                self.doors.push(Door { hinge: (a + dir * (g.0 + 0.04)).at(0.0), yaw: -(-dir.y).atan2(dir.x), width: g.1 - g.0 - 0.08, open: 0.0, shut: false, ajar: false });
             }
         }
         self.block(a + dir * x, b, 0.07);
@@ -292,7 +327,7 @@ impl Plan {
         self.m.tube(tex::FABRIC, &[(c.at(h - 0.38), 0.185), (c.at(h - 0.24), 0.115), (c.at(h - 0.2), 0.045)], 14, [250, 232, 200, 20], false);
         self.m.boxed(tex::FLAT, Xf::at(side.at(1.2)), if along { v3(0.045, 0.045, 0.008) } else { v3(0.008, 0.045, 0.045) }, 1.0, PORCELAIN);
     }
-    fn floor(&mut self, q: Rect, mat: usize, scale: f32, col: [u8; 4]) {
+    pub fn floor(&mut self, q: Rect, mat: usize, scale: f32, col: [u8; 4]) {
         self.pave(q, mat, scale, col);
         self.roof(q);
         self.lamp(q.mid(), v2(q.x0 + 0.075, q.mid().y), false);
@@ -373,7 +408,7 @@ impl Plan {
         self.add(Fit::Laptop, f.point(v3(0.0, 0.757, 0.22)), yaw_of(face.at(0.0)));
         self.chair(at + face * 0.98 + v2(face.y, -face.x) * -0.14, face * -1.0, col);
     }
-    fn chair(&mut self, c: V2, face: V2, col: [u8; 4]) {
+    pub fn chair(&mut self, c: V2, face: V2, col: [u8; 4]) {
         let f = self.piece(c - face * 0.2, face, v2(0.2, 0.2));
         self.part(f, tex::WOOD, v3(0.0, 0.45, 0.2), v3(0.21, 0.02, 0.2), 0.018, col);
         for (x, z) in [(-0.17, 0.03), (0.17, 0.03), (-0.17, 0.37), (0.17, 0.37)] {
@@ -549,6 +584,166 @@ impl Plan {
         self.picture(v2(q.x1 - 0.03, z), left, 0.6, 0.45);
         self.rug(guest.mid() + inward * 0.1, v2(0.9, 0.7));
     }
+    /// What shows of a flat past its open door: a coat rack, a lamp-lit wall and a rug.
+    fn vestibule(&mut self, x: f32, z: f32, seed: u32) {
+        let col = [[232, 222, 200, 20], [206, 214, 208, 20], [226, 208, 190, 20]].at(seed as usize % 3);
+        let (h, deep, half) = (self.h, 1.5, 0.75);
+        let z = z + 0.06;
+        for (c, s) in [
+            (v3(x - half - 0.03, h * 0.5, z + deep * 0.5), v3(0.03, h * 0.5, deep * 0.5)),
+            (v3(x + half + 0.03, h * 0.5, z + deep * 0.5), v3(0.03, h * 0.5, deep * 0.5)),
+            (v3(x, h * 0.5, z + deep + 0.03), v3(half + 0.06, h * 0.5, 0.03)),
+            (v3(x, h + 0.02, z + deep * 0.5), v3(half, 0.02, deep * 0.5)),
+        ] {
+            self.m.boxed(tex::PLASTER, Xf::at(c), s, 3.0, col);
+        }
+        self.pave(Rect { x0: x - half, x1: x + half, z0: z, z1: z + deep }, tex::WOOD, 1.8, [198, 176, 146, 70]);
+        let f = Xf::at(v3(x + 0.3, 1.62, z + deep)).then(Xf::yaw(PI, V3::default()));
+        self.part(f, tex::WOOD, v3(0.0, 0.0, 0.015), v3(0.34, 0.05, 0.015), 0.01, OAK);
+        for k in 0..3 {
+            let c = [[92, 70, 58, 10], [58, 72, 96, 10], [150, 132, 98, 10]].at((seed as usize / 3 + k) % 3);
+            self.part(f, tex::FABRIC, v3(k as f32 * 0.22 - 0.22, -0.42, 0.07), v3(0.09, 0.4, 0.045), 0.04, c);
+        }
+    }
+    /// The hall side of a flat's door: number, bell, mat, and shoes where people leave them.
+    pub fn doorstep(&mut self, u: &Unit, z: f32, bell: bool, room: (f32, f32), seed: u32) {
+        let back = Xf { x: v3(-1.0, 0.0, 0.0), y: UP, z: v3(0.0, 0.0, -1.0), t: V3::default() };
+        let at = |x: f32, y: f32| Xf { t: v3(x, y, z - 0.066), ..back };
+        self.part(at(u.door, 2.3), tex::FLAT, V3::default(), v3(0.1, 0.065, 0.006), 0.005, [186, 158, 98, 200]);
+        self.m.append(&crate::wear::sign(&u.no.to_string(), 0.085, BLACK), at(u.door, 2.3).then(Xf::at(v3(0.0, 0.0, 0.008))), None);
+        let b = at(u.door - 0.58, 1.28);
+        self.part(b, tex::FLAT, V3::default(), v3(0.032, 0.05, 0.007), 0.006, CREAM);
+        self.m.tube(tex::FLAT, &[(b.point(v3(0.0, 0.0, 0.006)), 0.015), (b.point(v3(0.0, 0.0, 0.013)), 0.013)], 12, STEEL, true);
+        if bell {
+            self.add(Fit::Doorbell, b.t, PI);
+        }
+        let mat = [[112, 84, 58, 10], [74, 82, 78, 10], [128, 58, 48, 10]].at(seed as usize % 3);
+        self.part(Xf::at(v3(u.door, 0.008, z - 0.4)), tex::FABRIC, V3::default(), v3(0.34, 0.008, 0.21), 0.006, mat);
+        let x = u.door + 0.9;
+        if seed % 4 < 3 && x + 0.35 < room.0 && !(x + 0.35 > room.1 && x - 0.35 < room.1 + 1.7) {
+            let f = self.piece(v2(x, z - 0.07), v2(0.0, -1.0), v2(0.32, 0.13));
+            for y in [0.06, 0.26, 0.46] {
+                self.part(f, tex::WOOD, v3(0.0, y, 0.13), v3(0.32, 0.012, 0.13), 0.006, OAK);
+            }
+            for s in [-0.31, 0.31] {
+                self.part(f, tex::WOOD, v3(s, 0.24, 0.13), v3(0.012, 0.24, 0.13), 0.006, OAK);
+            }
+            for k in 0..5u32 {
+                let h = hash(seed ^ (k * 31));
+                let c = [[38, 34, 32, 90], [116, 74, 46, 80], [206, 204, 198, 40], [64, 78, 104, 40]].at(h as usize % 4);
+                let o = v3(-0.2 + (k % 3) as f32 * 0.2, if k < 3 { 0.1 } else { 0.3 }, 0.14);
+                for s in [-0.045, 0.045] {
+                    self.part(f, tex::FABRIC, o + v3(s, 0.0, 0.0), v3(0.036, 0.032, 0.105), 0.03, c);
+                    self.part(f, tex::FABRIC, o + v3(s, 0.035, -0.055), v3(0.034, 0.03, 0.045), 0.026, c);
+                }
+            }
+        }
+    }
+    /// A flat of one to three bays: a passage from the door between bath and kitchen, the rooms by the windows.
+    fn unit(&mut self, q: Rect, u: &Unit, bw: f32, paint: [u8; 4]) {
+        let wood = self.r.pick(&[[198, 176, 146, 70], [170, 138, 104, 80], [150, 124, 100, 70]]);
+        let (tiles, damp) = ([222, 214, 200, 130], [186, 204, 206, 150]);
+        let (right, left, front, inward) = (v2(1.0, 0.0), v2(-1.0, 0.0), v2(0.0, 1.0), v2(0.0, -1.0));
+        let cool = [206, 222, 222, 60];
+        let back = q.z0 + 0.07;
+        if u.bays == 1 {
+            let (bx, zb) = (u.door + 0.52, q.z0 + 2.3);
+            let bath = Rect { x0: bx, z1: zb, ..q };
+            self.pave(Rect { x1: bx, z1: zb, ..q }, tex::WOOD, 1.8, wood);
+            self.roof(Rect { x1: bx, z1: zb, ..q });
+            self.floor(bath, tex::TILE, 0.9, damp);
+            self.floor(Rect { z0: zb, ..q }, tex::WOOD, 1.8, wood);
+            self.partition(v2(bx, zb), v2(bx, q.z0), [cool, paint], &[(0.3, 1.05)], true);
+            self.partition(v2(bx, zb), v2(q.x1, zb), [paint, cool], &[], false);
+            self.bath(Rect { x0: bx + 0.03, ..bath }, back, right);
+            self.kitchen(Rect { x0: bx - 0.05, z0: zb, ..q }, zb + 0.07);
+            let z = q.z1;
+            self.bed(v2(q.x1, z - 1.0), left, 0.95);
+            self.wardrobe(v2(q.x1 - 0.02, z - 2.7), left, 1.0);
+            self.desk(v2(q.x0 + 0.02, z - 1.3), right);
+            self.tv(v2(q.x0 + 0.02, zb + 2.7), right);
+            self.sofa(v2(q.x1 - 0.02, zb + 2.7), left, 1.5);
+            self.clock(v2(q.x0 + 0.02, zb + 0.9), right, 1.95);
+            self.picture(v2(q.x1 - 0.03, zb + 2.7), left, 0.8, 0.55);
+            self.boiler(v2(q.x0 + 0.02, q.z0 + 1.7), right, false);
+            return;
+        }
+        let zb = q.z0 + (q.d() * 0.4).clamp(2.7, 4.2);
+        let (c0, c1) = (u.door - 0.62, u.door + 0.62);
+        // The bath takes the narrower side.
+        let west = u.door - q.x0 < q.x1 - u.door;
+        let (a, b) = (Rect { x1: c0, z1: zb, ..q }, Rect { x0: c1, z1: zb, ..q });
+        let (bath, kit) = if west { (a, b) } else { (b, a) };
+        let passage = Rect { x0: c0, x1: c1, z1: zb, ..q };
+        self.pave(passage, tex::WOOD, 1.8, wood);
+        self.roof(passage);
+        self.lamp(passage.mid(), v2(c0 + 0.075, q.z0 + 0.7), false);
+        self.floor(bath, tex::TILE, 0.9, damp);
+        self.floor(kit, tex::TILE, 1.4, tiles);
+        // Drawn towards the hall, so the doors swing into the rooms on both sides.
+        let gap = [(0.3, 1.1)];
+        let side = |w: bool| if w { cool } else { paint };
+        self.partition(v2(c0, q.z0), v2(c0, zb), [side(west), paint], &gap.map(|g| (zb - q.z0 - g.1, zb - q.z0 - g.0)), true);
+        self.partition(v2(c1, zb), v2(c1, q.z0), [side(!west), paint], &gap, true);
+        let len = q.x1 - q.x0;
+        self.partition(v2(q.x0, zb), v2(q.x0 + len, zb), [paint, paint], &[(c0 - q.x0 + 0.04, c1 - q.x0 - 0.04)], false);
+        self.bath(Rect { x0: bath.x0 + 0.06, x1: bath.x1 - 0.06, ..bath }, back, right);
+        if bath.w() > 2.6 {
+            self.machine(v2(bath.x0 + 0.6, zb - 0.08), inward, Fit::Washer);
+        }
+        self.kitchen(Rect { x0: kit.x0 + 0.05, ..kit }, back);
+        let outer = if west { q.x1 } else { q.x0 };
+        let inwards = if west { left } else { right };
+        self.boiler(v2(outer, back + 1.3) + inwards * 0.02, inwards, false);
+        if kit.w() > 2.4 {
+            self.table(v2(outer + inwards.x * 1.0, zb - 0.95), v2(0.5, 0.34), 0.74, true);
+            self.clock(v2(outer, zb - 0.95) + inwards * 0.02, inwards, 1.95);
+        }
+        let edge = |k: u32| ((u.first + k) as f32 * bw).clamp(q.x0, q.x1);
+        let k = (0..u.bays).find(|k| u.door < edge(k + 1)).unwrap_or(0);
+        for i in 0..u.bays {
+            let r = Rect { x0: edge(i), x1: edge(i + 1), z0: zb, z1: q.z1 };
+            self.floor(Rect { x0: r.x0 + if i > 0 { 0.06 } else { 0.0 }, ..r }, tex::WOOD, 1.8, wood);
+            if i == k {
+                continue;
+            }
+            // Bedrooms on either side of the living room, their doors by the passage.
+            let lined = i < k;
+            let x = if lined { r.x1 } else { r.x0 };
+            let calm = self.r.pick(&[[206, 214, 210, 20], [222, 206, 184, 20], [214, 206, 218, 20]]);
+            let d = r.d();
+            if lined {
+                self.partition(v2(x, r.z0), v2(x, r.z1), [calm, paint], &[(0.25, 1.08)], true);
+            } else {
+                self.partition(v2(x, r.z1), v2(x, r.z0), [calm, paint], &[(d - 1.08, d - 0.25)], true);
+            }
+            let (far, face) = if lined { (r.x0 + if i > 0 { 0.06 } else { 0.0 }, right) } else { (r.x1 - if i + 1 < u.bays { 0.06 } else { 0.0 }, left) };
+            let wide = if i.abs_diff(k) == 1 && (i < k || u.bays == 2) { 1.45 } else { 0.95 };
+            let z = r.z1 - 0.75 - wide * 0.5;
+            self.bed(v2(far, z), face, wide);
+            self.picture(v2(far, z) + face * 0.03, face, 0.6, 0.45);
+            self.wardrobe(v2(far + face.x * 0.75, r.z0 + 0.08), front, 1.1);
+            if self.r.chance(0.5) {
+                self.desk(v2(far, r.z0 + 2.5) + face * 0.02, face);
+            } else {
+                self.shelf(v2(far, r.z0 + 2.4) + face * 0.02, face, 1.1, 1.7, 0);
+            }
+        }
+        let r = Rect { x0: edge(k) + 0.07, x1: edge(k + 1) - 0.07, z0: zb, z1: q.z1 };
+        let z = (r.z0 + 1.9).max(r.z1 - 2.6);
+        let (sofa, tv) = if west { (r.x0, r.x1) } else { (r.x1, r.x0) };
+        let face = v2((tv - sofa).signum(), 0.0);
+        self.sofa(v2(sofa, z), face, 1.9);
+        self.tv(v2(tv, z), -face);
+        self.rug(v2((sofa + tv) * 0.5, z), v2(0.7, 0.95));
+        self.picture(v2(sofa, z) + face * 0.03, face, 1.0, 0.62);
+        let col = self.r.pick(&[[176, 96, 58, 20], [74, 96, 104, 20], [120, 126, 84, 20]]);
+        self.armchair(v2(sofa + face.x * 0.55, r.z1 - 0.7), v2(face.x, -0.5).norm(), col);
+        self.plant(v2(tv - face.x * 0.4, r.z1 - 0.4));
+        if self.r.chance(0.6) {
+            self.shelf(v2(if west { r.x0 + 0.02 } else { r.x1 - 0.02 }, r.z0 + 1.2), face, 0.8, 1.9, 0);
+        }
+    }
     /// Games room: dark walls, the big desk across from the door, a corner to sit in.
     fn den(&mut self, q: Rect) {
         // Lamps on the desk light the room; the ceiling one stays off until asked for.
@@ -723,6 +918,9 @@ impl Plan {
         self.basin(Xf { t: g.point(v3(0.0, 0.85, 0.26)), ..g }, 0.16, PORCELAIN);
         self.part(g, tex::FLAT, v3(0.0, 1.55, 0.015), v3(0.27, 0.36, 0.01), 0.008, [168, 186, 196, 252]);
         self.add(Fit::Tap, g.point(v3(0.0, 1.04, 0.2)), yaw);
+        // Too narrow for a row of three: the shower goes across from the basin.
+        let (back, face) = if q.w() < 1.95 { (q.z0 + q.z1 - back, -face) } else { (back, face) };
+        let yaw = yaw_of(face.at(0.0));
         let s = v2(q.x1 - 0.42, back + face.y * 0.42);
         self.m.boxed(tex::TILE, Xf::at(s.at(0.03)), v3(0.42, 0.03, 0.42), 1.0, PORCELAIN);
         let head = v2(s.x, back + face.y * 0.04);
@@ -766,7 +964,7 @@ impl Plan {
         soft(&mut self.m, tex::WOOD, Xf { t: s + UP * 0.28, ..f }, v3(0.21, 0.26, 0.19), 0.015, wood);
         self.solid.push([s.x - 0.21, s.z - 0.21, s.x + 0.21, s.z + 0.21]);
         self.m.tube(tex::FLAT, &[(s + UP * 0.55, 0.06), (s + UP * 0.57, 0.02), (s + UP * 0.72, 0.015)], 10, STEEL, false);
-        self.m.tube(tex::FABRIC, &[(s + UP * 0.7, 0.12), (s + UP * 0.88, 0.075)], 12, [240, 214, 168, 10], false);
+        self.m.tube(tex::FABRIC, &[(s + UP * 0.7, 0.12), (s + UP * 0.88, 0.075), (s + UP * 0.88, 0.0735), (s + UP * 0.7, 0.1185)], 20, [240, 214, 168, 10], false);
         self.charger(f, v2(wide * 0.5 + 0.44, 0.7), v3(wide * 0.5 + 0.42, 0.5405, 0.24));
     }
     /// Double socket on the wall behind a piece.
@@ -784,21 +982,12 @@ impl Plan {
     /// A socket with a charger in it, its lead ending where the phone is put down.
     fn charger(&mut self, f: Xf, wall: V2, phone: V3) {
         self.socket(f, wall);
-        let plug = v3(wall.x + 0.036, wall.y, 0.036);
-        let white = [240, 240, 238, 190];
-        self.part(f, tex::FLAT, plug, v3(0.02, 0.021, 0.017), 0.005, white);
-        let end = phone + v3(0.0, 0.004, 0.085);
-        let low = v3(plug.x + 0.01, phone.y + 0.006, 0.09);
-        let path: Vec<(V3, f32)> = (0..=14)
-            .map(|k| {
-                let t = k as f32 / 14.0;
-                let (a, b) = (plug - UP * 0.02, low.lerp(end + v3(0.05, 0.0, 0.05), 0.5));
-                (f.point(a.lerp(b, t).lerp(b.lerp(end, t), t)), 0.0022)
-            })
-            .collect();
-        self.m.tube(tex::FLAT, &path, 6, white, true);
-        self.part(f, tex::FLAT, end - v3(0.0, 0.0, 0.004), v3(0.005, 0.0032, 0.01), 0.003, white);
-        self.late.push(Fixture { kind: Fit::Charger, pos: f.point(phone), yaw: yaw_of(f.z), on: false, lamp: V3::default(), amount: 0.0 });
+        self.outlet(Fit::Charger, f, wall, phone);
+    }
+    /// Plug and lead can be taken away, so they are drawn apart; the lead leaves from under the plug.
+    fn outlet(&mut self, kind: Fit, f: Xf, wall: V2, phone: V3) {
+        let from = f.point(v3(wall.x + 0.036, wall.y - 0.02, 0.036));
+        self.late.push(Fixture { kind, pos: f.point(phone), yaw: yaw_of(f.z), on: false, lamp: from, amount: 0.0 });
     }
     /// Frame at a wall for things that hang there and block nobody.
     pub fn hang(at: V2, face: V2) -> Xf {
@@ -806,7 +995,7 @@ impl Plan {
         Xf { x: v2(z.y, -z.x).at(0.0), y: UP, z: z.at(0.0), t: at.at(0.0) }
     }
     /// A round clock on the wall, high enough to be read across the room.
-    fn clock(&mut self, at: V2, face: V2, y: f32) {
+    pub fn clock(&mut self, at: V2, face: V2, y: f32) {
         let f = Self::hang(at, face);
         let f = Xf { t: f.point(v3(0.0, y.min(self.h - 0.26), 0.0)), ..f };
         let rim = self.r.pick(&[WALNUT, BLACK, STEEL, OAK]);
@@ -860,6 +1049,81 @@ impl Plan {
         );
         self.m.tube(tex::FLAT, &[ring(0.145, 0.0135), ring(0.0, 0.0132)], 30, dark, false);
         self.supply(kind, c + f.z * 0.02, face, false);
+    }
+    /// A board with a plan drawn on it: three boxes, what passes between them, and a list ticked off halfway.
+    fn whiteboard(&mut self, at: V2, face: V2) {
+        let f = Self::hang(at, face);
+        self.part(f, tex::METAL, v3(0.0, 1.45, 0.01), v3(0.86, 0.5, 0.012), 0.01, [168, 172, 174, 120]);
+        self.part(f, tex::FLAT, v3(0.0, 1.45, 0.022), v3(0.835, 0.475, 0.004), 0.003, [240, 242, 240, 190]);
+        self.part(f, tex::METAL, v3(0.0, 0.94, 0.05), v3(0.5, 0.008, 0.035), 0.006, [168, 172, 174, 120]);
+        let (blue, red, green) = ([36, 66, 132, 40], [176, 48, 40, 40], [38, 112, 66, 40]);
+        for (x, c) in [(-0.3, blue), (-0.18, red), (-0.06, green)] {
+            self.part(f, tex::FLAT, v3(x, 0.957, 0.05), v3(0.045, 0.008, 0.008), 0.006, c);
+        }
+        let on = |c: V2| move |q: V2| f.point(v3(c.x + q.x, c.y + q.y, 0.0275));
+        for (word, x, y, h, ink) in [
+            ("KUTU", -0.6, 1.62, 0.05, blue),
+            ("MODEM", -0.13, 1.62, 0.05, blue),
+            ("EV", 0.3, 1.62, 0.05, blue),
+            ("HAT", 0.62, 1.78, 0.055, red),
+            ("SINAMA", 0.6, 1.64, 0.04, green),
+            ("ÖLÇÜM", 0.6, 1.53, 0.04, green),
+            ("YAYIN", 0.6, 1.42, 0.04, blue),
+            ("41-46", -0.36, 1.2, 0.07, red),
+        ] {
+            self.m.append(&crate::wear::script(word, h, ink, on(v2(x, y))), Xf::ID, None);
+        }
+        let mut line = |a: (f32, f32), b: (f32, f32), ink: [u8; 4]| {
+            let (a, b) = (v2(a.0, a.1), v2(b.0, b.1));
+            let n = (b - a).norm().perp() * 0.0035;
+            self.m.quad(tex::FLAT, [a - n, b - n, b + n, a + n].map(|p| f.point(v3(p.x, p.y, 0.0275))), [[0.0; 2]; 4], ink);
+        };
+        for (x, w) in [(-0.6, 0.14), (-0.13, 0.17), (0.3, 0.1)] {
+            let (l, r, t, b) = (x - w, x + w, 1.71, 1.58);
+            for (p, q) in [((l, b), (r, b)), ((r, b), (r, t)), ((r, t), (l, t)), ((l, t), (l, b))] {
+                line(p, q, blue);
+            }
+        }
+        for (a, b) in [(-0.45, -0.31), (0.05, 0.19)] {
+            line((a, 1.645), (b, 1.645), red);
+            line((b, 1.645), (b - 0.03, 1.665), red);
+            line((b, 1.645), (b - 0.03, 1.625), red);
+        }
+        // A curve of measurements over its two axes.
+        line((-0.7, 1.07), (-0.05, 1.07), blue);
+        line((-0.7, 1.07), (-0.7, 1.45), blue);
+        for (a, b) in [((-0.68, 1.1), (-0.55, 1.14)), ((-0.55, 1.14), (-0.42, 1.31)), ((-0.42, 1.31), (-0.27, 1.38)), ((-0.27, 1.38), (-0.08, 1.4))] {
+            line(a, b, green);
+        }
+        for y in [1.65, 1.54] {
+            line((0.42, y + 0.01), (0.44, y - 0.01), green);
+            line((0.44, y - 0.01), (0.475, y + 0.035), green);
+        }
+        for dx in [-0.38, 0.38] {
+            let p = f.point(v3(dx, 0.0, 0.62));
+            self.spots.push((p, yaw_of((-face).at(0.0))));
+        }
+    }
+    /// A small cupboard with a coffee machine and clean glasses.
+    fn coffee(&mut self, at: V2, face: V2) {
+        let f = self.piece(at, face, v2(0.42, 0.17));
+        self.part(f, tex::WOOD, v3(0.0, 0.42, 0.17), v3(0.42, 0.42, 0.16), 0.012, WALNUT);
+        self.part(f, tex::STONE, v3(0.0, 0.855, 0.17), v3(0.44, 0.016, 0.175), 0.01, [214, 208, 198, 150]);
+        for x in [-0.205, 0.205] {
+            self.part(f, tex::WOOD, v3(x, 0.43, 0.332), v3(0.19, 0.36, 0.008), 0.006, OAK);
+            self.part(f, tex::METAL, v3(x * 0.25, 0.5, 0.346), v3(0.006, 0.05, 0.006), 0.005, [180, 182, 184, 160]);
+        }
+        let (dark, steel) = ([46, 48, 52, 140], [176, 180, 184, 170]);
+        self.part(f, tex::FLAT, v3(-0.16, 1.03, 0.1), v3(0.13, 0.16, 0.07), 0.02, dark);
+        self.part(f, tex::FLAT, v3(-0.16, 1.15, 0.18), v3(0.13, 0.045, 0.1), 0.02, dark);
+        self.part(f, tex::METAL, v3(-0.16, 0.884, 0.2), v3(0.12, 0.012, 0.09), 0.006, steel);
+        self.part(f, tex::METAL, v3(-0.16, 1.095, 0.22), v3(0.022, 0.018, 0.022), 0.01, steel);
+        self.part(f, tex::FLAT, v3(-0.08, 1.16, 0.281), v3(0.012, 0.012, 0.002), 0.002, [120, 196, 140, 255]);
+        let glass = crate::brew::tea_glass(0.0);
+        for (x, z) in [(0.1, 0.1), (0.2, 0.1), (0.3, 0.1), (0.15, 0.2), (0.25, 0.2)] {
+            self.m.append(&glass, Xf { t: f.point(v3(x, 0.871, z)), ..f }, None);
+        }
+        self.spots.push((f.point(v3(0.0, 0.0, 0.72)), yaw_of((-face).at(0.0))));
     }
     pub fn cooler(&mut self, at: V2, face: V2) {
         let f = Self::hang(at, face);
@@ -1061,7 +1325,7 @@ impl Plan {
             );
         }
     }
-    fn picture(&mut self, at: V2, face: V2, w: f32, h: f32) {
+    pub fn picture(&mut self, at: V2, face: V2, w: f32, h: f32) {
         let z = face.norm().at(0.0);
         let f = Xf { x: v2(z.z, -z.x).at(0.0), y: UP, z, t: at.at(1.6) + z * 0.02 };
         soft(&mut self.m, tex::WOOD, f, v3(w * 0.5, h * 0.5, 0.018), 0.012, WALNUT);
@@ -1158,21 +1422,6 @@ impl Plan {
         shape(&[(0.028, 0.078), (0.076, 0.078), (0.072, 0.1), (0.052, 0.107), (0.032, 0.1)], 6.0, [74, 52, 38, 90]);
         shape(&ring((0.02, -0.035), 0.017, 0.015), 7.0, [196, 82, 74, 80]);
     }
-    fn curtain(&mut self, x0: f32, x1: f32, z: f32, top: f32) {
-        let col = self.r.pick(&[[214, 204, 184, 10], [150, 92, 74, 10], [120, 134, 128, 10]]);
-        self.m.tube(tex::FLAT, &[(v3(x0 - 0.3, top, z - 0.09), 0.012), (v3(x1 + 0.3, top, z - 0.09), 0.012)], 6, WALNUT, true);
-        for (a, b) in [(x0 - 0.26, x0 + 0.1), (x1 - 0.1, x1 + 0.26)] {
-            let n = 14;
-            for i in 0..n {
-                let p = |i: i32, y: f32| {
-                    let t = i as f32 / n as f32;
-                    v3(lerp(a, b, t), y, z - 0.09 + (t * 22.0).sin() * 0.022)
-                };
-                let q = [p(i, 0.08), p(i + 1, 0.08), p(i + 1, top), p(i, top)];
-                self.m.quad(tex::FABRIC, [q[1], q[0], q[3], q[2]], [[0.0, 0.0], [0.1, 0.0], [0.1, 2.0], [0.0, 2.0]], col);
-            }
-        }
-    }
 }
 
 /// Parts that move by themselves, around the local z axis or hinged along x.
@@ -1213,6 +1462,10 @@ fn moving() -> [Mesh; 3] {
     soft(&mut louvre, tex::FLAT, Xf::at(v3(0.0, -0.012, 0.045)), v3(0.37, 0.004, 0.045), 0.003, [238, 239, 238, 170]);
     [blades, wash, louvre]
 }
+/// Key of the saved switches of a flat; those of the hall go by the floor alone.
+fn rooms(floor: u32, unit: Option<usize>) -> u32 {
+    unit.map_or(floor, |k| floor + (k as u32 + 1) * 100)
+}
 pub fn floor_y(b: &Building, floor: u32) -> f32 {
     b.y + if floor == 0 { 0.0 } else { b.ground + (floor - 1) as f32 * b.floor }
 }
@@ -1220,21 +1473,68 @@ pub fn floor_y(b: &Building, floor: u32) -> f32 {
 impl Plan {
     /// The way in from the street of a block of flats, with its letter boxes.
     pub fn lobby(&mut self, q: Rect, door: f32, paint: [u8; 4]) {
-        self.floor(q, tex::TILE, 1.2, [214, 206, 192, 140]);
+        self.pave(q, tex::TILE, 1.2, [214, 206, 192, 140]);
+        self.roof(q);
         let front = q.z1;
         let (a, c) = ((door - 1.9).max(q.x0 + 0.5), (door + 1.9).min(q.x1 - 0.5));
+        for z in [front - 2.4, lerp(q.z0, front, 0.25)] {
+            self.lamp(v2((a + c) * 0.5, z), v2(c - 0.075, z + 0.6), false);
+        }
         for (a, b) in [(v2(a, q.z0), v2(a, front)), (v2(c, q.z0), v2(c, front)), (v2(q.x0, q.z0), v2(a, q.z0)), (v2(c, q.z0), v2(q.x1, q.z0))] {
             self.partition(a, b, [paint; 2], &[], false);
         }
         let f = Xf { x: v3(0.0, 0.0, -1.0), y: UP, z: v3(1.0, 0.0, 0.0), t: v3(a + 0.08, 1.3, front - 2.2) };
         for i in 0..4 {
             for j in 0..4 {
-                soft(&mut self.m, tex::METAL, Xf { t: f.point(v3(i as f32 * 0.3 - 0.45, j as f32 * 0.2, 0.08)), ..f }, v3(0.145, 0.095, 0.08), 0.01, [142, 126, 96, 150]);
+                soft(&mut self.m, tex::METAL, Xf { t: f.point(v3(i as f32 * 0.3 - 0.45, j as f32 * 0.2, 0.08)), ..f }, v3(0.145, 0.095, 0.08), 0.01, [226, 214, 188, 60]);
             }
         }
+        // Bells and names of everybody upstairs.
+        let n = f.point(v3(-0.05, 0.92, 0.0)) + v3(0.01, 0.0, 1.25);
+        self.part(Xf { t: n, ..f }, tex::METAL, V3::default(), v3(0.16, 0.22, 0.012), 0.008, STEEL);
+        for i in 0..10 {
+            let o = Xf { t: n, ..f }.then(Xf::at(v3(if i % 2 == 0 { -0.075 } else { 0.075 }, 0.15 - (i / 2) as f32 * 0.075, 0.014)));
+            self.part(o, tex::FLAT, v3(-0.01, 0.0, 0.0), v3(0.042, 0.014, 0.003), 0.002, CREAM);
+            self.part(o, tex::FLAT, v3(0.05, 0.0, 0.0), v3(0.009, 0.009, 0.005), 0.004, BLACK);
+        }
+        self.last.push(Fixture { kind: Fit::Names, pos: n, yaw: 0.0, on: false, lamp: V3::default(), amount: 0.0 });
         self.plant(v2(c - 0.4, front - 0.6));
         self.rug(v2(door, front - 1.5), v2(0.7, 0.9));
         self.picture(v2(c - 0.07, front - 3.0), v2(-1.0, 0.0), 0.9, 0.6);
+    }
+    /// A narrow lane with a table at the near end and a paper target before a bank of sand at the far one.
+    fn lane(&mut self, main: Rect, side: f32) {
+        let (near, mid) = (main.z1 - 2.1, (main.x0 + side) * 0.5);
+        self.partition(v2(side, main.z0), v2(side, near), [[222, 218, 208, 30]; 2], &[], false);
+        let f = Xf::at(v3(mid, 0.0, near - 0.25));
+        let half = (side - main.x0) * 0.5 - 0.08;
+        self.part(f, tex::WOOD, v3(0.0, 0.94, 0.0), v3(half, 0.03, 0.24), 0.01, OAK);
+        for x in [-half + 0.05, half - 0.05] {
+            self.part(f, tex::WOOD, v3(x, 0.46, 0.0), v3(0.04, 0.46, 0.2), 0.01, WALNUT);
+        }
+        self.solid.push([main.x0, near - 0.5, side, near]);
+        let end = main.z0 + 0.5;
+        self.part(Xf::at(v3(mid, 0.0, main.z0 + 0.2)), tex::PLASTER, v3(0.0, 1.0, 0.0), v3(half + 0.04, 1.0, 0.16), 0.05, [176, 150, 106, 10]);
+        let mark = v3(mid, 1.5, end);
+        self.part(Xf::at(mark), tex::FLAT, v3(0.0, 0.0, -0.012), v3(0.27, 0.27, 0.008), 0.002, [150, 116, 78, 20]);
+        self.part(Xf::at(mark), tex::FLAT, v3(0.0, 0.0, -0.002), v3(0.26, 0.26, 0.002), 0.001, CREAM);
+        for k in (1..=10).rev() {
+            let r = k as f32 * 0.025;
+            let (line, fill) = if k <= 4 { (CREAM, BLACK) } else { (BLACK, CREAM) };
+            for (from, to, col) in [(r - 0.025, r - 0.0025, fill), (r - 0.0025, r, line)] {
+                for i in 0..28 {
+                    let at = |i: u32, r: f32| {
+                        let (s, c) = (i as f32 / 28.0 * TAU).sin_cos();
+                        mark + v3(c * r, s * r, 0.004)
+                    };
+                    self.m.quad(tex::FLAT, [at(i, from), at(i, to), at(i + 1, to), at(i + 1, from)], [[0.0; 2]; 4], col);
+                }
+            }
+        }
+        for x in [-0.2, 0.2] {
+            self.m.tube(tex::FLAT, &[(mark + v3(x, 0.27, -0.01), 0.006), (v3(mid + x, self.h, end - 0.01), 0.006)], 6, STEEL, false);
+        }
+        self.last.push(Fixture { kind: Fit::Lane, pos: v3(mid, 1.0, near + 0.35), yaw: 0.0, on: false, lamp: mark, amount: 0.0 });
     }
     pub fn street_door(&mut self, door: f32, front: f32) {
         self.m.boxed(tex::WOOD, Xf::at(v3(door, 1.15, front + 0.04)), v3(0.6, 1.15, 0.03), 1.6, [120, 78, 52, 90]);
@@ -1287,9 +1587,16 @@ impl Interior {
             Some((_, b)) if at.x > b => x0 = b,
             _ => {}
         }
-        (at.z < z - 0.15).then(|| [v3(x0, 0.0, z), v3(x1, 0.0, z), v3(x1, h, z), v3(x0, h, z)].map(|p| self.frame.point(p)))
+        let (mut y0, mut y1) = (0.0, h);
+        // Upstairs there is no shop front or door, only what the curtains leave free.
+        if self.floor > 0 {
+            let mut all = self.drapes.iter().filter_map(Drape::outlook).filter(|g| g[1] > x0 && g[0] < x1);
+            let first = all.next().unwrap_or([x0, x0, 0.0, 0.0]);
+            [x0, x1, y0, y1] = all.fold(first, |a, g| [a[0].min(g[0]), a[1].max(g[1]), a[2].min(g[2]), a[3].max(g[3])]);
+        }
+        (at.z < z - 0.15).then(|| [v3(x0, y0, z), v3(x1, y0, z), v3(x1, y1, z), v3(x0, y1, z)].map(|p| self.frame.point(p)))
     }
-    pub fn build(b: &Building, floor: u32, den: bool, on: &dyn Fn(u32, usize) -> Option<bool>) -> Self {
+    pub fn build(b: &Building, floor: u32, set: &Setup, on: &dyn Fn(u32, usize) -> Option<bool>) -> Self {
         let hall_like = matches!(b.usage, Use::Hall | Use::Mosque);
         let h = stairs::height(b, floor);
         let n = b.bays();
@@ -1298,13 +1605,18 @@ impl Interior {
         let axis = (left + w) * 0.5;
         let front = if floor > 0 { b.over } else { 0.0 } - 0.2;
         let mut p = Plan::new(h, b.id ^ floor.wrapping_mul(0x91));
+        let (shared, units) = (set.shared(b, floor), flats::units(b, floor, set.whole));
+        let flat = set.unit.filter(|_| shared).and_then(|k| units.get(k)).copied();
         let all = Rect { x0: left, z0: -d, x1: w, z1: front };
+        let all = flat.map_or(all, |u| Rect { x0: u.x0, x1: u.x1, ..all });
+        let shell = !shared || flat.is_some();
         let paint = p.r.pick(&[[232, 222, 200, 20], [206, 214, 208, 20], [226, 208, 190, 20], [214, 216, 222, 20], [236, 232, 224, 20], [208, 196, 172, 20]]);
         let paint = if b.usage == Use::School { [238, 230, 206, 40] } else { paint };
         let door = b.door();
         let shop = floor == 0 && b.usage.is_shop();
         let mut holes: Vec<Hole> = Vec::new();
-        for i in first..first + keep {
+        let (first, keep) = flat.map_or((first, keep), |u| (u.first, u.bays));
+        for i in (first..first + keep).filter(|_| shell) {
             let (a, c) = (i as f32 * bw, (i + 1) as f32 * bw);
             if floor == 0 && i == n / 2 {
                 holes.push((door - 0.62, door + 0.62, 0.0, 2.3));
@@ -1314,7 +1626,7 @@ impl Interior {
                 holes.push((a + bw * 0.24, a + bw * 0.76, if floor == 0 { 1.05 } else { 0.85 }, 2.4f32.min(h - 0.2)));
             }
         }
-        let front_holes: Vec<Hole> = holes.iter().map(|q| (w - q.1, w - q.0, q.2, q.3)).collect();
+        let front_holes: Vec<Hole> = holes.iter().map(|q| (all.x1 - q.1, all.x1 - q.0, q.2, q.3)).collect();
         for q in holes.iter().filter(|q| q.2 > 0.1) {
             let (cx, cy) = ((q.0 + q.1) * 0.5, (q.2 + q.3) * 0.5);
             let (hx, hy) = ((q.1 - q.0) * 0.5, (q.3 - q.2) * 0.5);
@@ -1327,17 +1639,32 @@ impl Interior {
             ] {
                 p.m.boxed(tex::FLAT, Xf::at(c), s, 1.0, CREAM);
             }
-            if b.usage == Use::Home {
-                p.curtain(q.0, q.1, front, (q.3 + 0.18).min(h - 0.05));
-            }
+        }
+        for (k, q) in holes.iter().enumerate().filter(|(_, q)| q.2 > 0.1) {
+            let (kind, own) = match b.usage {
+                Use::Home => (Kind::Heavy, p.r.pick(&[[214, 204, 184, 10], [150, 92, 74, 10], [120, 134, 128, 10]])),
+                Use::Office | Use::Studio | Use::School | Use::Police | Use::Headman | Use::Post => (Kind::Slats, CREAM),
+                _ if floor > 0 => (Kind::Slats, CREAM),
+                _ => (Kind::Bare, CREAM),
+            };
+            p.drapes.push(Drape::new(first + k as u32, [q.0, q.1, q.2, q.3.min(h - 0.24)], front, own, kind));
         }
         let mat = if hall_like && b.usage == Use::Hall { tex::CONCRETE } else { tex::PLASTER };
-        p.wall(v2(w, front), v2(all.x0, front), mat, paint, &front_holes);
+        if shell {
+            p.wall(v2(all.x1, front), v2(all.x0, front), mat, paint, &front_holes);
+        }
         // The hall behind the rooms draws its own walls.
         let well = stairs::joined(b).then(|| Well::of(b, Span::of(b, 1)));
         let back = well.map_or(-d, |w| w.z1);
-        p.wall(v2(all.x0, front), v2(all.x0, back), mat, paint, &[]);
-        p.wall(v2(w, back), v2(w, front), mat, paint, &[]);
+        if shell {
+            p.wall(v2(all.x0, front), v2(all.x0, back), mat, paint, &[]);
+            p.wall(v2(all.x1, back), v2(all.x1, front), mat, paint, &[]);
+        }
+        if flat.is_some() {
+            for x in [all.x0 - 0.07, all.x1 + 0.07] {
+                p.block(v2(x, back), v2(x, front), 0.07);
+            }
+        }
         if well.is_none() {
             p.wall(v2(all.x0, -d), v2(w, -d), mat, paint, &[]);
         }
@@ -1354,11 +1681,29 @@ impl Interior {
         let mut landing = entry;
         let main = if stairs { Rect { z0: strip, ..all } } else { all };
         if let Some(x) = &well {
-            p.hall(b, floor, x, w, paint);
+            p.hall(b, floor, x, w, set.paint.unwrap_or(paint), &units, shared);
             landing = v3(gap, 0.0, strip - 0.8);
         }
+        let common = p.fix.len();
+        if shared {
+            for (k, u) in units.iter().enumerate().filter(|(k, _)| Some(*k) != set.unit) {
+                p.vestibule(u.door, strip, hash(b.id ^ k as u32 ^ floor << 4));
+                if let Some(d) = p.doors.get_mut(k) {
+                    d.shut = true;
+                }
+            }
+            // What stands in a flat follows from who lives there, not from the hall.
+            p.r = Rng::new(set.taste);
+        }
+        let axis = (all.x0 + all.x1) * 0.5;
         let mid = main.mid();
         match (b.usage, floor) {
+            (Use::Home, _) if !shell => {}
+            (Use::Home, _) if units.len() > 1 && flat.is_some_and(|u| u.bays < 4) => {
+                if let Some(u) = flat {
+                    p.unit(main, &u, bw, paint);
+                }
+            }
             (Use::Mosque, _) => {
                 p.floor(main, tex::FABRIC, 1.0, [126, 38, 34, 10]);
                 let mut z = main.z0 + 1.6;
@@ -1424,7 +1769,7 @@ impl Interior {
             (Use::Home, 0) if b.floors > 2 => {
                 p.lobby(main, door, paint);
             }
-            (Use::Home, _) if main.w() > 12.6 && main.d() > 9.2 => p.flat(main, axis, stairs, paint, den),
+            (Use::Home, _) if main.w() > 12.6 && main.d() > 9.2 => p.flat(main, axis, stairs, paint, set.den),
             (Use::Home, _) => {
                 let flip = floor == 0 && door > lerp(left, w, 0.55);
                 let sx = if flip { main.x0 + main.w() * 0.38 } else { main.x0 + main.w() * 0.62 };
@@ -1508,6 +1853,10 @@ impl Interior {
                     crate::flag::stand(&mut p.m, v3(a + 0.35, 0.0, z - 1.0), 0.4);
                 }
             }
+            (Use::Club, 0) => {
+                let (gym, desk) = crate::club::fit(&mut p, main, door, paint);
+                (p.gym, keeper) = (Some(gym), Some(desk));
+            }
             (Use::Office | Use::Studio, _) | (_, 1..) => {
                 let studio = b.usage == Use::Studio;
                 p.floor(main, tex::FABRIC, 1.0, [112, 118, 126, 15]);
@@ -1533,23 +1882,38 @@ impl Interior {
                             let o = v3(x, 0.75, z - 0.12);
                             p.part(Xf::at(o), tex::FLAT, v3(0.0, 0.26, 0.0), v3(0.27, 0.16, 0.012), 0.01, BLACK);
                             p.part(Xf::at(o), tex::FLAT, v3(0.0, 0.05, 0.0), v3(0.02, 0.06, 0.02), 0.01, BLACK);
-                            p.part(Xf::at(o), tex::FLAT, v3(0.0, 0.01, 0.26), v3(0.2, 0.008, 0.06), 0.006, [60, 60, 62, 90]);
                             p.chair(v2(x, z + 0.62), v2(0.0, -1.0), BLACK);
+                            // A block of sockets at the back of the desk.
+                            let f = Xf::at(v3(x, 0.0, z - 0.33));
+                            p.part(f, tex::FLAT, v3(0.46, 0.8, -0.006), v3(0.085, 0.048, 0.012), 0.006, [70, 74, 80, 120]);
+                            p.socket(f, v2(0.46, 0.8));
+                            p.outlet(Fit::Socket, f, v2(0.46, 0.8), v3(0.46, 0.7565, 0.3));
                         }
                         x += 2.5;
                     }
                     z += 2.4;
                 }
                 p.shelf(v2(main.x1 - 0.02, main.mid().y), v2(-1.0, 0.0), 1.6, 1.9, 0);
-                p.picture(v2(main.x0 + 0.02, main.mid().y), v2(1.0, 0.0), 1.1, 0.7);
-                p.clock(v2(main.x0 + 0.02, main.mid().y + 1.3), v2(1.0, 0.0), 2.0);
+                // Boards and coffee stand at the ends of the strips between the rows of desks.
+                let strip = |k: usize| Some(main.z0 + 2.87 + 2.4 * k as f32).filter(|z| *z < main.z1 - 0.9);
+                if studio && let Some(z) = strip(0) {
+                    p.whiteboard(v2(main.x0 + 0.02, z), v2(1.0, 0.0));
+                } else {
+                    p.picture(v2(main.x0 + 0.02, main.mid().y), v2(1.0, 0.0), 1.1, 0.7);
+                }
+                if matches!(b.usage, Use::Studio | Use::Office)
+                    && let Some(z) = strip(1)
+                {
+                    p.coffee(v2(main.x0 + 0.02, z), v2(1.0, 0.0));
+                }
+                p.clock(v2(main.x0 + 0.02, main.mid().y + 1.3), v2(1.0, 0.0), 2.15);
                 p.cooler(v2(main.x1 - 0.02, main.mid().y - 1.8), v2(-1.0, 0.0));
                 p.plant(v2(main.x0 + 0.4, main.z1 - 0.5));
             }
             (kind, 0) => {
                 let mat = if matches!(kind, Use::Garage) {
                     (tex::CONCRETE, [150, 148, 144, 80])
-                } else if matches!(kind, Use::Cafe | Use::Clothes | Use::Arms | Use::Headman | Use::Post) {
+                } else if matches!(kind, Use::Cafe | Use::Clothes | Use::Arms | Use::Headman | Use::Post | Use::Mandal | Use::Rihtim) {
                     (tex::WOOD, wood)
                 } else {
                     (tex::TILE, [218, 216, 210, 150])
@@ -1576,6 +1940,9 @@ impl Interior {
                         let mut z = main.z0 + 1.6;
                         while z < main.z1 - 1.3 {
                             p.table(v2(main.x0 + 1.3, z), v2(0.42, 0.42), 0.74, true);
+                            let f = Plan::hang(v2(main.x0, z), v2(1.0, 0.0));
+                            p.socket(f, v2(0.0, 0.94));
+                            p.outlet(Fit::Socket, f, v2(0.0, 0.94), v3(0.0, 0.7665, 1.03));
                             if main.w() > 7.5 && z > cz + 1.8 {
                                 p.table(v2(main.x1 - 1.4, z), v2(0.42, 0.42), 0.74, true);
                             }
@@ -1610,8 +1977,13 @@ impl Interior {
                             p.m.append(&g, Xf { x: v3(0.0, 0.0, 1.0), y: UP, z: v3(-1.0, 0.0, 0.0), t: at }, None);
                         }
                         p.part(Xf::at(v3(cx, 0.0, main.z0 + 0.09)), tex::WOOD, v3(0.0, 1.5, 0.0), v3(len * 0.55, 0.6, 0.02), 0.01, OAK);
-                        p.shelf(v2(xs, mid.y), v2(1.0, 0.0), 2.0, 1.9, 1);
-                        p.wardrobe(v2(xs + 1.0, main.z0 + 0.08), v2(0.0, 1.0), 1.2);
+                        // A shooting lane along the side, behind a wall, where there is room for one.
+                        let side = if main.w() > 6.4 && main.d() > 6.0 { main.x0 + 1.75 } else { main.x0 };
+                        if side > main.x0 {
+                            p.lane(main, side);
+                        }
+                        p.shelf(v2(side + 0.08, mid.y), v2(1.0, 0.0), 2.0, 1.9, 1);
+                        p.wardrobe(v2(side + 0.95, main.z0 + 0.08), v2(0.0, 1.0), 1.2);
                     }
                     Use::Clothes => {
                         let mut z = main.z0 + 1.6;
@@ -1629,6 +2001,14 @@ impl Interior {
                             z += 2.2;
                         }
                         p.wardrobe(v2(xs + 0.9, main.z0 + 0.08), v2(0.0, 1.0), 1.2);
+                    }
+                    Use::Kervan | Use::Mandal | Use::Rihtim => {
+                        let counter = Rect { x0: cx - len * 0.5, x1: cx + len * 0.5, z0: main.z0, z1: cz };
+                        match kind {
+                            Use::Kervan => p.parcel_shop(main, counter),
+                            Use::Mandal => p.fashion_shop(main, counter),
+                            _ => p.listing_office(main, counter),
+                        }
                     }
                     Use::Phones | Use::Computers => {
                         let counter = Rect { x0: cx - len * 0.5, x1: cx + len * 0.5, z0: main.z0, z1: cz };
@@ -1837,7 +2217,7 @@ impl Interior {
                 }
             }
         }
-        if b.usage == Use::Home && (floor > 0 || b.floors <= 2) {
+        if b.usage == Use::Home && shell && (floor > 0 || b.floors <= 2) {
             for q in holes.iter().filter(|q| q.2 > 0.1) {
                 p.radiator((q.0 + q.1) * 0.5, front - 0.02, ((q.1 - q.0) * 0.5 - 0.08).min(0.6));
             }
@@ -1846,7 +2226,7 @@ impl Interior {
         p.fix.extend(late);
         p.fix.append(&mut p.last);
         for (i, f) in p.fix.iter_mut().enumerate() {
-            if let Some(v) = on(floor, i) {
+            if let Some(v) = on(if i < common { floor } else { rooms(floor, set.unit.filter(|_| shared)) }, i) {
                 f.on = v;
             }
             f.amount = f32::from(f.on);
@@ -1875,7 +2255,7 @@ impl Interior {
         let way = well.map(|x| {
             let near = [floor.checked_sub(1), Some(floor + 1).filter(|f| *f < b.floors)].into_iter().flatten();
             // Behind the street door the hall lamp is the second fixture.
-            let near = near.map(|f| Storey::new(b, f, floor_y(b, f) - floor_y(b, floor), paint, on(f, usize::from(f == 0)).unwrap_or(true))).collect();
+            let near = near.map(|f| Storey::new(b, f, floor_y(b, f) - floor_y(b, floor), set.paint.unwrap_or(paint), set, on(f, usize::from(f == 0)).unwrap_or(true))).collect();
             Way::new(b, floor, x, near, std::mem::take(&mut p.rails))
         });
         let up = |m: &Mesh| Rc::new(m.upload());
@@ -1894,9 +2274,15 @@ impl Interior {
             way,
             solid: p.solid,
             doors: p.doors,
+            units,
+            unit: set.unit,
+            common,
+            home: 0,
             tables: p.tables,
             desks: p.desks,
+            spots: p.spots,
             hall: p.hall,
+            gym: p.gym,
             mesh: up(&p.m),
             leaf: up(&leaf),
             screen: up(&screen),
@@ -1905,10 +2291,30 @@ impl Interior {
             flame: up(&flame),
             moving: moving().map(|m| up(&m)),
             clocks: p.clocks,
+            drapes: p.drapes,
+            stood: None,
             hands: hands().map(|m| up(&m)),
         }
     }
 
+    /// Sides and depth of the room behind a window, up to the nearest walls.
+    pub fn behind(&self, x: f32, front: f32) -> [f32; 3] {
+        let (mut a, mut b, mut c) = (self.lo.x, self.size.x, -self.size.z);
+        let z = front - 0.35;
+        for [x0, z0, x1, z1] in &self.solid {
+            let (dx, dz) = (x1 - x0, z1 - z0);
+            if dx < 0.22 && dz > 0.3 && *z0 < z && *z1 > z {
+                let m = (x0 + x1) * 0.5;
+                if m < x { a = a.max(m) } else { b = b.min(m) }
+            }
+        }
+        for [x0, z0, x1, z1] in &self.solid {
+            if z1 - z0 < 0.22 && x1 - x0 > 0.5 && *x1 > a + 0.1 && *x0 < b - 0.1 && *z1 < z - 0.8 {
+                c = c.max((z0 + z1) * 0.5);
+            }
+        }
+        [a, b, c]
+    }
     pub fn within(&self, p: V3, r: f32) -> bool {
         let l = self.frame.inv_point(p);
         l.x > self.lo.x + r && l.x < self.size.x - r && l.z > r - self.size.z && l.z < self.lo.y - r
@@ -1928,7 +2334,8 @@ impl Interior {
         }
         let door = self.way.as_ref().and_then(Way::barrier);
         let rails = self.way.iter().flat_map(|w| &w.rails);
-        let solid: Vec<&[f32; 4]> = self.solid.iter().chain(rails).chain(&door).collect();
+        let locked: Vec<[f32; 4]> = self.locked().collect();
+        let solid: Vec<&[f32; 4]> = self.solid.iter().chain(rails).chain(&door).chain(&locked).collect();
         l.x = l.x.clamp(self.lo.x + r, self.size.x - r);
         l.z = l.z.clamp(-self.size.z + r, self.lo.y - r);
         for _ in 0..2 {
@@ -1962,6 +2369,23 @@ impl Interior {
         self.frame.point(l)
     }
 
+    /// Closed doors as obstacles.
+    fn locked(&self) -> impl Iterator<Item = [f32; 4]> {
+        self.doors.iter().filter(|d| d.shut).map(|d| {
+            let c = d.mid();
+            [c.x - 0.45, c.z - 0.07, c.x + 0.45, c.z + 0.07]
+        })
+    }
+    /// The flat on whose side of the hall somebody stands.
+    pub fn inside_unit(&self, p: V3) -> Option<usize> {
+        let l = self.frame.inv_point(p);
+        let z = self.way.as_ref()?.well.z1;
+        self.unit.filter(|_| l.z > z + 0.1)
+    }
+    /// Key of the switches of a fixture, by the part of the floor it belongs to.
+    pub fn switches(&self, i: usize) -> u32 {
+        if i < self.common || self.home == self.building.id { self.floor } else { rooms(self.floor, self.unit) }
+    }
     /// Height of the floor, the stairs or the lift under somebody standing about there.
     pub fn ground(&self, p: V3) -> f32 {
         self.frame.t.y + self.way.as_ref().map_or(0.0, |w| w.ground(self.frame.inv_point(p)))
@@ -2040,7 +2464,8 @@ impl Interior {
                 t = t.min((lo - p) / v);
             }
         }
-        for [x0, z0, x1, z1] in self.solid.iter().filter(|s| (s.at(2) - s.at(0)).min(s.at(3) - s.at(1)) < 0.2) {
+        let locked: Vec<[f32; 4]> = self.locked().collect();
+        for [x0, z0, x1, z1] in self.solid.iter().filter(|s| (s.at(2) - s.at(0)).min(s.at(3) - s.at(1)) < 0.2).chain(&locked) {
             let (mut a, mut b) = (0.0f32, t);
             for (p, v, lo, hi) in [(o.x, d.x, *x0, *x1), (o.z, d.z, *z0, *z1)] {
                 if v.abs() < 1e-6 {
@@ -2073,8 +2498,8 @@ impl Interior {
             w.step(&all, company, dt);
         }
         for d in &mut self.doors {
-            let c = self.frame.point(d.hinge + v3(d.yaw.cos(), 0.0, d.yaw.sin()) * (d.width * 0.5));
-            let near = people.iter().any(|p| (*p - c).xz().len() < 1.25);
+            let c = self.frame.point(d.mid());
+            let near = if d.shut { d.ajar } else { people.iter().any(|p| (*p - c).xz().len() < 1.25) };
             let before = d.open;
             d.open = approach(d.open, f32::from(near), dt * 2.4);
             creak |= before == 0.0 && d.open > 0.0;

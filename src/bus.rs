@@ -234,6 +234,23 @@ fn city_of(w: &World, p: V2) -> Option<usize> {
     w.places.iter().filter(|c| c.kind == Kind::City).enumerate().map(|(k, c)| (k, far(c))).filter(|x| x.1 < 1000.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|x| x.0)
 }
 
+/// Corners on the way to `s`, which lies on the road between the two given, from about 150 metres before it.
+pub fn lead_in(w: &World, s: V2, last: [usize; 2]) -> VecDeque<usize> {
+    let mut chain = VecDeque::from(last);
+    while chain.len() < 8 {
+        let (Some(&p), Some(&q)) = (chain.front(), chain.get(1)) else { break };
+        if (w.node(p) - s).len() > 150.0 {
+            break;
+        }
+        let dir = (w.node(q) - w.node(p)).norm();
+        let back = |n: usize| (w.node(p) - w.node(n)).norm().dot(dir);
+        let best = w.neighbours(p).filter(|n| n.3 >= 2 && !chain.contains(&n.0)).map(|n| (n.0, back(n.0) + f32::from(n.3) * 0.12)).max_by(|a, b| a.1.total_cmp(&b.1));
+        let Some((n, _)) = best.filter(|b| b.1 > 0.0) else { break };
+        chain.push_front(n);
+    }
+    chain
+}
+
 impl Game {
     fn ends_at(&mut self, p: V2) -> Vec<End> {
         let w = self.world.clone();
@@ -355,9 +372,10 @@ impl Game {
             let key = config::key_name(set.key(Act::Use));
             let end = self.cars.iter().find(|u| u.car.id == id).and_then(|u| u.run.as_ref()).and_then(|r| r.end.clone());
             let Some(end) = end else { return false };
-            self.prompt = Some(format!("{key}  {} · {} {} · ₺{}", tr("Otobüse bin", "Board the bus"), end.line, end.name, FARE * heads));
+            let fare = self.ticket(FARE) * heads;
+            self.prompt = Some(format!("{key}  {} · {} {} · ₺{fare}", tr("Otobüse bin", "Board the bus"), end.line, end.name));
             if input.pressed(set, Act::Use) || input.pressed(set, Act::Enter) {
-                self.board_bus(id, FARE * heads);
+                self.board_bus(id, fare);
             }
             return true;
         }
@@ -397,19 +415,7 @@ impl Game {
         let (a, b) = if (w.node(b) - w.node(e.a)).dot(t) > 0.0 { (e.a, b) } else { (b, e.a) };
         let ends = self.ends_at(s);
         let Some((end, nodes)) = leads(&w, &ends, a, b) else { return false };
-        // Back along the road the bus comes from.
-        let mut chain = VecDeque::from([a, b]);
-        while chain.len() < 8 {
-            let (Some(&p), Some(&q)) = (chain.front(), chain.get(1)) else { break };
-            if (w.node(p) - s).len() > 150.0 {
-                break;
-            }
-            let dir = (w.node(q) - w.node(p)).norm();
-            let back = |n: usize| (w.node(p) - w.node(n)).norm().dot(dir);
-            let best = w.neighbours(p).filter(|n| n.3 >= 2 && !chain.contains(&n.0)).map(|n| (n.0, back(n.0) + f32::from(n.3) * 0.12)).max_by(|a, b| a.1.total_cmp(&b.1));
-            let Some((n, _)) = best.filter(|b| b.1 > 0.0) else { break };
-            chain.push_front(n);
-        }
+        let mut chain = lead_in(&w, s, [a, b]);
         let (Some(from), Some(to)) = (chain.pop_front(), chain.pop_front()) else { return false };
         let Some((path, class)) = track(&w, from, to, |c| LANE.at(c as usize), 8.0) else { return false };
         let (Some(p), Some(q)) = (path.first().copied(), path.get(1).copied()) else { return false };
@@ -656,8 +662,9 @@ impl Game {
             if self.age < 2.0 || far > 45.0 {
                 if self.bus.seen.insert(key, slot).is_none() {
                     for k in there..want {
-                        let (id, seed) = (self.next_id(), self.rng.u32());
-                        let mut p = Person::new(id, Dress::Civil, seed, place(k).at(s.y), self.bodies.len());
+                        let (id, soul) = (self.next_id(), self.neighbour_at(s.xz()));
+                        let mut p = Person::new(id, Dress::Civil, soul, place(k).at(s.y), self.bodies.len());
+                        p.soul = soul;
                         p.drop_tools(&self.world);
                         (p.mind, p.turn, p.ground) = (Mind::Queue, turn, s.y);
                         p.anim.phone = f32::from(self.rng.chance(0.4));

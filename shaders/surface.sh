@@ -51,6 +51,26 @@ float3 lamps(float3 rel,float3 n){
   BRANCH if(pc[9].z>4.0){ LOOP for(int j=4;j<8;j++){ STOP(j) sum+=lamp(j,rel,n); } }
   return sum;
 }
+// Sun and sky through the windows of a room; the fourth part is how open its curtains leave it.
+float4 windows(float3 rel,float3 n){
+  float3 q=float3(dot(pc[36].xyz,rel)+pc[36].w,rel.y+pc[38].w,dot(pc[37].xyz,rel)+pc[37].w);
+  float3 m=float3(dot(pc[36].xyz,n),n.y,dot(pc[37].xyz,n));
+  float3 v=q+m*0.04; float3 s=pc[39].xyz; float t=max(-q.z,0.0)/max(s.z,0.03); float2 h=q.xy+s.xy*t; float e=1.0/(0.012+t*0.011);
+  float sun=0.0; float sky=0.0; float open=pc[39].w;
+  LOOP for(int i=0;i<5;i++){
+    float4 a=pc[40+i*2]; float4 b=pc[41+i*2];
+    BRANCH if(v.x>b.x&&v.x<b.y&&v.z>b.z){
+    float w=floor(b.w); float k=floor(w/64.0);
+    float2 c=(a.xz+a.yw)*0.5;
+    float2 g=saturate((h-a.xz)*e+0.5)*saturate((a.yw-h)*e+0.5);
+    sun+=g.x*g.y*saturate((abs(h.x-c.x)-0.02)*e+0.5)*k*0.02;
+    float3 d=float3(c.x,c.y,0.0)-q; float r2=dot(d,d)+0.02; d*=1.0/sqrt(r2);
+    float size=max(a.y-a.x,0.0)*max(a.w-a.z,0.0)*saturate(0.12-q.z*3.0);
+    sky+=(w-k*64.0)*0.0159*size*saturate(d.z)*(saturate(dot(m,d))*0.7+0.3)/(r2+size*0.7);
+    open=(b.w-w)*1.02; }
+  }
+  return float4(pc[1].rgb*(sun*saturate(dot(n,pc[0].xyz)))+pc[38].rgb*sky,open);
+}
 //#vs
 float3 lp=a_pos; float4 nn=a_nrm*2.0-1.0; float3 rel; float3 nr; float4 col=a_col;
 #if defined(SKINNED)
@@ -114,7 +134,7 @@ float4 mode=pc[8]; float3 glow=float3(0.0,0.0,0.0);
   float glass=mode.x*saturate((t.a-0.62)*8.0);
   alb*=lerp(v_col.rgb,float3(1.0,1.0,1.0),glass); gloss=lerp(gloss,0.95,glass);
   float2 cell=floor(v_uv*2.0); float rnd=frac(sin(dot(cell,float2(12.9898,78.233))+v_col.r*43.0)*43758.5453);
-  float lit=glass*pc[7].y*step(0.58,rnd);
+  float lit=glass*pc[7].y*step(pc[11].z,rnd);
   glow+=lerp(lerp(float3(1.0,0.62,0.28),float3(0.75,0.86,1.0),step(0.92,rnd))*(0.35+rnd*0.9)*lit,t.rgb*t.rgb*float3(5.0,3.6,2.1)*glass*pc[7].y,mode.y);
   glow+=alb*alb*mode.z;
 #endif
@@ -141,7 +161,12 @@ ao=1.0;
 #endif
 float up=n.y*0.5+0.5;
 float3 amb=lerp(pc[3].rgb,pc[10].rgb,up)*ao;
-float3 light=pc[1].rgb*(saturate(ndl)*sh)+amb;
+float4 day=float4(0.0,0.0,0.0,1.0);
+#if !defined(GLAZE)
+BRANCH if(pc[7].z>0.5) day=windows(v_rel.xyz,normalize(v_nrm.xyz));
+#endif
+amb*=0.14+0.86*day.a;
+float3 light=pc[1].rgb*(saturate(ndl)*sh)+day.rgb*(0.4+0.6*ao)+amb;
 BRANCH if(pc[7].y>0.02||pc[7].z>0.5) light+=lamps(v_rel.xyz,n);
 float3 c=alb*light;
 float polish=max(gloss*gloss-0.018,0.0); float fres=0.0;
@@ -162,5 +187,5 @@ fog=saturate(fog*1.012-0.012);
 if(fog>0.0) c=lerp(c,v_fog,fog);
 o_col=float4(tone(c),saturate(dot(glow,float3(0.5,0.5,0.5))+sp*sh*0.12*gloss));
 #if defined(GLAZE)
-o_col=float4(tone(c),saturate(0.34+fres*0.6+sp));
+o_col=float4(tone(c),saturate(0.34+mode.y+fres*0.6+sp));
 #endif

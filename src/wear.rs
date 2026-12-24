@@ -60,7 +60,7 @@ pub const GOODS: [Good; 53] = [
     good(Top, "Siyah gömlek", "Black shirt", SHIRT, 0x1f_2023, 0, 0.18, 310),
     good(Top, "Lacivert takım ceketi", "Navy suit jacket", SUIT, 0x26_3044, 0xd0_cfca, 0.16, 1450),
     good(Top, "Füme takım ceketi", "Smoke suit jacket", SUIT, 0x3f_4145, 0xc2_c7cc, 0.16, 1450),
-    good(Top, "Deri ceket", "Leather jacket", JACKET, 0x1c_1a1a, 0x6e_6a62, 0.46, 1850),
+    good(Top, "Deri ceket", "Leather jacket", JACKET, 0x1c_1a1a, 0x6e_6a62, 0.46, 1450),
     good(Top, "Kot ceket", "Denim jacket", JACKET, 0x4a_6480, 0xcf_cabd, 0.12, 760),
     good(Top, "Haki mont", "Khaki jacket", JACKET, 0x5c_6044, 0x2c_2d2c, 0.14, 820),
     good(Top, "Lacivert yelek", "Navy bodywarmer", GILET, 0x9b_9a94, 0x27_3a56, 0.2, 560),
@@ -157,6 +157,10 @@ impl Closet {
     }
     pub fn read(owned: &[f32], on: &[f32]) -> Self {
         let mut c = Self::default();
+        if !owned.is_empty() {
+            // What he has sold does not come back.
+            c.owned.fill(false);
+        }
         for k in owned {
             put(&mut c.owned, *k as usize, true);
         }
@@ -170,6 +174,7 @@ impl Closet {
         if !owned.contains(&(LINEN as f32)) && on == [1.0, 2.0, 3.0, 0.0, 0.0] {
             c.on = FRESH;
         }
+        c.on.iter().flatten().for_each(|k| put(&mut c.owned, *k, true));
         c
     }
 }
@@ -178,7 +183,7 @@ impl Closet {
 pub struct Extras {
     pub hats: [Shared; 3],
     /// Lettering on the vests of the police and the gendarmes.
-    pub badges: [Shared; 3],
+    pub badges: [Shared; 13],
     /// The cap of either, with its crest.
     pub duty: Shared,
     /// Frame, and what is fixed to it in its own colour.
@@ -246,6 +251,10 @@ fn strokes(c: char) -> (f32, Vec<Vec<V2>>) {
         'D' => (0.6, vec![line(&[(0.2, 0.0), (0.0, 0.0), (0.0, 1.0), (0.2, 1.0)]), bow((0.2, 0.5), (0.4, 0.5), 0.25, -0.25)]),
         'K' => (0.56, vec![line(&[(0.0, 0.0), (0.0, 1.0)]), line(&[(0.54, 1.0), (0.0, 0.42)]), line(&[(0.17, 0.6), (0.56, 0.0)])]),
         'U' => (0.6, vec![line(&[(0.0, 1.0), (0.0, 0.3)]), bow((0.3, 0.3), (0.3, 0.3), 0.5, 1.0), line(&[(0.6, 0.3), (0.6, 1.0)])]),
+        'Ü' => (
+            0.6,
+            vec![line(&[(0.0, 1.0), (0.0, 0.3)]), bow((0.3, 0.3), (0.3, 0.3), 0.5, 1.0), line(&[(0.6, 0.3), (0.6, 1.0)]), line(&[(0.16, 1.17), (0.16, 1.24)]), line(&[(0.44, 1.17), (0.44, 1.24)])],
+        ),
         'E' => (0.5, vec![line(&[(0.5, 1.0), (0.0, 1.0), (0.0, 0.0), (0.5, 0.0)]), line(&[(0.0, 0.52), (0.42, 0.52)])]),
         'B' => (
             0.58,
@@ -270,6 +279,9 @@ fn strokes(c: char) -> (f32, Vec<Vec<V2>>) {
         'Ğ' => (0.66, vec![bow((0.34, 0.5), (0.34, 0.5), 0.12, 0.92), line(&[(0.38, 0.46), (0.64, 0.46), (0.64, 0.2)]), bow((0.34, 1.32), (0.17, 0.14), 0.52, 0.98)]),
         'Ç' => (0.6, vec![bow((0.34, 0.5), (0.34, 0.5), 0.12, 0.88), line(&[(0.36, -0.02), (0.29, -0.24)])]),
         'Ş' => (0.52, vec![bow((0.26, 0.75), (0.26, 0.25), 0.08, 0.75), bow((0.26, 0.25), (0.26, 0.25), 0.25, -0.42), line(&[(0.26, -0.02), (0.2, -0.24)])]),
+        'Q' => (0.7, vec![bow((0.34, 0.5), (0.34, 0.5), 0.0, 0.5), bow((0.34, 0.5), (0.34, 0.5), 0.5, 1.0), line(&[(0.42, 0.28), (0.7, -0.06)])]),
+        'W' => (0.9, vec![line(&[(0.0, 1.0), (0.22, 0.0), (0.45, 0.8), (0.68, 0.0), (0.9, 1.0)])]),
+        'X' => (0.6, vec![line(&[(0.0, 1.0), (0.6, 0.0)]), line(&[(0.6, 1.0), (0.0, 0.0)])]),
         '0' => (0.56, vec![bow((0.28, 0.5), (0.28, 0.5), 0.0, 0.5), bow((0.28, 0.5), (0.28, 0.5), 0.5, 1.0)]),
         '1' => (0.26, vec![line(&[(0.0, 0.8), (0.22, 1.0), (0.22, 0.0)])]),
         '2' => (0.54, vec![bow((0.27, 0.73), (0.26, 0.27), 0.46, -0.1), line(&[(0.48, 0.57), (0.0, 0.0), (0.54, 0.0)])]),
@@ -280,6 +292,12 @@ fn strokes(c: char) -> (f32, Vec<Vec<V2>>) {
         '7' => (0.52, vec![line(&[(0.0, 1.0), (0.52, 1.0), (0.16, 0.0)])]),
         '8' => (0.54, vec![bow((0.27, 0.76), (0.23, 0.24), 0.0, 1.0), bow((0.27, 0.26), (0.27, 0.26), 0.0, 1.0)]),
         '9' => (0.54, vec![bow((0.27, 0.7), (0.27, 0.3), 0.0, 1.0), line(&[(0.53, 0.64), (0.16, 0.0)])]),
+        ':' => (0.0, vec![line(&[(0.0, 0.68), (0.0, 0.76)]), line(&[(0.0, 0.22), (0.0, 0.3)])]),
+        '.' => (0.0, vec![line(&[(0.0, 0.0), (0.0, 0.06)])]),
+        ',' => (0.02, vec![line(&[(0.02, 0.04), (0.0, -0.16)])]),
+        '°' => (0.2, vec![bow((0.1, 0.88), (0.1, 0.12), 0.0, 1.0)]),
+        '+' => (0.44, vec![line(&[(0.0, 0.46), (0.44, 0.46)]), line(&[(0.22, 0.24), (0.22, 0.68)])]),
+        '/' => (0.4, vec![line(&[(0.0, -0.06), (0.4, 1.06)])]),
         '-' => (0.36, vec![line(&[(0.0, 0.48), (0.36, 0.48)])]),
         '\'' => (0.0, vec![line(&[(0.0, 1.0), (0.0, 0.78)])]),
         _ => (0.3, Vec::new()),
@@ -289,6 +307,10 @@ fn strokes(c: char) -> (f32, Vec<Vec<V2>>) {
 pub const CHALK: [u8; 4] = [234, 230, 218, 60];
 /// A word painted on a board that faces +z, its letters `h` tall and centred over the origin.
 pub fn sign(word: &str, h: f32, ink: [u8; 4]) -> Mesh {
+    script(word, h, ink, |p| v3(p.x, p.y, 0.0))
+}
+/// Lettering laid on any surface; `on` places points measured in metres from the middle of the base line.
+pub fn script(word: &str, h: f32, ink: [u8; 4], on: impl Fn(V2) -> V3) -> Mesh {
     let mut m = Mesh::default();
     let gap = 0.26;
     let wide = word.chars().map(|c| strokes(c).0 + gap).sum::<f32>() - gap;
@@ -299,7 +321,7 @@ pub fn sign(word: &str, h: f32, ink: [u8; 4]) -> Mesh {
             for (a, b) in l.iter().zip(l.iter().skip(1)) {
                 let d = (*b - *a).norm() * 0.075;
                 let (a, b, n) = (*a - d + v2(at, 0.0), *b + d + v2(at, 0.0), d.perp());
-                m.quad(tex::FLAT, [a - n, b - n, b + n, a + n].map(|p| v3(p.x * h, p.y * h, 0.0)), [[0.0; 2]; 4], ink);
+                m.quad(tex::FLAT, [a - n, b - n, b + n, a + n].map(|p| on(p * h)), [[0.0; 2]; 4], ink);
             }
         }
         at += w + gap;
@@ -405,7 +427,12 @@ pub fn glasses() -> [(Mesh, Mesh); 2] {
 impl Extras {
     pub fn new(officer: Option<&Body>) -> Self {
         let up = |m: Mesh| Rc::new(m.upload());
-        Self { hats: hats().map(up), badges: ["POLİS", "JANDARMA", "LODOS"].map(|t| up(badge(t, officer, true))), duty: up(duty()), glasses: glasses().map(|(a, b)| (up(a), up(b))) }
+        Self {
+            hats: hats().map(up),
+            badges: ["POLİS", "JANDARMA", "LODOS", "KARAYEL", "ÜÇ KIYI", "KEHRİBAR", "TRAFİK", "SAĞLIK", "ÇEKİCİ", "BOZKIR", "BAĞLAR", "TAŞKIRAN", "EŞİK"].map(|t| up(badge(t, officer, true))),
+            duty: up(duty()),
+            glasses: glasses().map(|(a, b)| (up(a), up(b))),
+        }
     }
 }
 
@@ -422,6 +449,9 @@ mod tests {
         }
         let [owned, on] = c.save().map(|s| s.split(' ').filter_map(|v| v.parse().ok()).collect::<Vec<f32>>());
         assert_eq!(Closet::read(&owned, &on), c);
+        put(&mut c.owned, 3, false);
+        let sold: Vec<f32> = c.save()[0].split(' ').filter_map(|v| v.parse().ok()).collect();
+        assert!(!Closet::read(&sold, &on).owned[3]);
         // Nothing worn that is not owned, and never without trousers.
         let d = Closet::read(&[], &[19.0, 0.0, 99.0, 0.0, 41.0]);
         assert_eq!(d, Closet::default());

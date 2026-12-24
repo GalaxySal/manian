@@ -37,6 +37,9 @@ pub fn refit(w: &World, id: u32, usage: Use) -> Use {
     if w.posts.iter().any(|o| o.0 == id) {
         return Use::Post;
     }
+    if let Some(h) = w.hubs.iter().find(|h| h.0 == id) {
+        return h.1;
+    }
     match (usage, hash(id ^ 0x5EE7) % 3) {
         (Use::Market, 0) => Use::Grill,
         (Use::Market, 1) => Use::Sweets,
@@ -63,7 +66,7 @@ impl Game {
         self.shop = None;
         if act == Buy::Estate {
             let homes = self.homes.clone();
-            let Some(b) = self.nearest_by(&|b| b.usage == Use::Home && !homes.contains(&b.id)) else { return };
+            let Some(b) = self.nearest_by(&|b| b.usage == Use::Home && !homes.contains(&b.id) && self.vacancy(b)) else { return };
             self.way = Some(b.door_pos().xz());
             self.note(tr("Satılık ev haritada işaretlendi.", "A home for sale is marked on your map."));
             return;

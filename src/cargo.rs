@@ -6,10 +6,15 @@ use crate::city::{self, Building, Use};
 use crate::config::{self, Act, Input, Settings};
 use crate::ffi;
 use crate::game::{Game, Job, JobKind};
+use crate::haul::{Haul, Place};
+use crate::longhaul::{LICENCE, LONG};
+use crate::lorry::Form;
 use crate::math::*;
+use crate::skill::Skill;
 use crate::tex;
 use crate::ui::{Col, tr};
 use crate::world::{HALF_W, World, Zone, ci};
+use std::collections::BTreeMap;
 
 pub struct Firm {
     pub name: &'static str,
@@ -20,18 +25,20 @@ pub struct Firm {
     pub fleet: &'static [usize],
     pub drops: u32,
     pub reach: [f32; 2],
-    base: i64,
-    rate: f32,
+    pub base: i64,
+    pub rate: f32,
     /// Average speed in m/s the schedule expects.
     haste: f32,
     /// Unloaded at the depot gate instead of carried to a door.
     pub heavy: bool,
     /// How much a knock on the vehicle spoils the goods.
-    frail: f32,
+    pub frail: f32,
     /// Finished deliveries, for any firm, before this one hires.
     pub after: u32,
+    /// Work for a light lorry, loaded and unloaded by hand or with the tub.
+    pub haul: Option<Haul>,
 }
-pub const FIRMS: [Firm; 4] = [
+pub const FIRMS: [Firm; 8] = [
     Firm {
         name: "Karayel Ekspres",
         line: ["Tek paket, dar zaman", "One parcel, little time"],
@@ -46,6 +53,7 @@ pub const FIRMS: [Firm; 4] = [
         heavy: false,
         frail: 0.6,
         after: 0,
+        haul: None,
     },
     Firm {
         name: "Üç Kıyı Kargo",
@@ -61,6 +69,7 @@ pub const FIRMS: [Firm; 4] = [
         heavy: false,
         frail: 0.8,
         after: 0,
+        haul: None,
     },
     Firm {
         name: "Kehribar Özel",
@@ -76,6 +85,7 @@ pub const FIRMS: [Firm; 4] = [
         heavy: false,
         frail: 3.0,
         after: 3,
+        haul: None,
     },
     Firm {
         name: "Bozkır Nakliyat",
@@ -91,6 +101,71 @@ pub const FIRMS: [Firm; 4] = [
         heavy: true,
         frail: 0.7,
         after: 6,
+        haul: None,
+    },
+    Firm {
+        name: "Bağlar Hal",
+        line: ["Köyden hale sebze ve süt", "Vegetables and milk from the villages"],
+        color: [94, 122, 44, 255],
+        ink: [246, 242, 222, 255],
+        fleet: &[cars::LIGHT, cars::HEAVY],
+        drops: 1,
+        reach: [900.0, 6500.0],
+        base: 240,
+        rate: 0.19,
+        haste: 9.0,
+        heavy: true,
+        frail: 1.4,
+        after: 0,
+        haul: Some(Haul { lends: [Form::Open, Form::Cold], forms: &[Form::Open, Form::Cold, Form::Tent], from: Place::Farm, to: Place::Depot }),
+    },
+    Firm {
+        name: "Taşkıran Malzeme",
+        line: ["Sanayiye mıcır, damperli kamyonet", "Gravel for the works, by tipper"],
+        color: [178, 84, 34, 255],
+        ink: [250, 240, 220, 255],
+        fleet: &[cars::HEAVY],
+        drops: 1,
+        reach: [700.0, 4000.0],
+        base: 260,
+        rate: 0.21,
+        haste: 8.0,
+        heavy: true,
+        frail: 0.5,
+        after: 2,
+        haul: Some(Haul { lends: [Form::Tip; 2], forms: &[Form::Tip], from: Place::Depot, to: Place::Depot }),
+    },
+    Firm {
+        name: "Eşik Taşımacılık",
+        line: ["Evden eve taşıma", "House moves, door to door"],
+        color: [62, 64, 104, 255],
+        ink: [240, 222, 178, 255],
+        fleet: &[cars::LIGHT, cars::HEAVY],
+        drops: 1,
+        reach: [400.0, 2600.0],
+        base: 280,
+        rate: 0.2,
+        haste: 7.5,
+        heavy: false,
+        frail: 2.2,
+        after: 4,
+        haul: Some(Haul { lends: [Form::Box, Form::Tent], forms: &[Form::Box, Form::Tent], from: Place::Home, to: Place::Home }),
+    },
+    Firm {
+        name: "Uzunyol Lojistik",
+        line: ["Şehirler arası dorse, belge ister", "Trailers between cities, licence needed"],
+        color: [30, 88, 96, 255],
+        ink: [244, 226, 180, 255],
+        fleet: &[cars::RIG],
+        drops: 1,
+        reach: [2200.0, 13000.0],
+        base: 900,
+        rate: 0.2,
+        haste: 9.0,
+        heavy: true,
+        frail: 0.8,
+        after: 0,
+        haul: None,
     },
 ];
 
@@ -123,9 +198,9 @@ pub struct Load {
     pub address: String,
     /// Condition of the goods, 0..1.
     pub goods: f32,
-    car: u32,
-    health: f32,
-    leg: f32,
+    pub car: u32,
+    pub health: f32,
+    pub leg: f32,
     pub lent: u32,
     /// The player is holding a parcel.
     pub held: bool,
@@ -133,18 +208,26 @@ pub struct Load {
 
 /// The firm that runs a warehouse.
 pub fn owner(building: u32) -> usize {
-    hash(building ^ 0x3a17) as usize % FIRMS.len()
+    hash(building ^ 0x3a17) as usize % 4
 }
-/// Texture strip of a firm's board: aspect and corners, bottom left first and counter-clockwise.
-pub fn strip(firm: usize) -> (f32, [[f32; 2]; 4]) {
-    let (a, b) = (firm as f32 / 4.0 + 0.004, (firm + 1) as f32 / 4.0 - 0.004);
-    (4.0, [[0.0, b], [1.0, b], [1.0, a], [0.0, a]])
+/// Texture of a firm's board and its corners there, bottom left first and counter-clockwise.
+pub fn strip(firm: usize) -> (usize, [[f32; 2]; 4]) {
+    let row = (firm % 4) as f32;
+    let (a, b) = (row / 4.0 + 0.004, (row + 1.0) / 4.0 - 0.004);
+    (tex::LIVERY + firm / 4, [[0.0, b], [1.0, b], [1.0, a], [0.0, a]])
 }
 /// Firm and body colour for part of the vans and lorries on the road.
 pub fn marked(kind: usize, seed: u32) -> Option<(u8, [f32; 4])> {
     let h = hash(seed ^ 0x77e1);
     let k = if kind == cars::TRUCK { 3 } else { h as usize % 3 };
     (h >> 8 & 15 < 9).then(|| (k as u8 + 1, body_paint(k)))
+}
+/// The same for light lorries, whose body says what they carry.
+pub fn marked_lorry(form: Form, seed: u32) -> Option<(u8, [f32; 4])> {
+    let list: Vec<usize> = (0..FIRMS.len()).filter(|k| at(*k).haul.as_ref().is_some_and(|h| h.forms.contains(&form))).collect();
+    let h = hash(seed ^ 0x77e2);
+    let k = list.get(h as usize % list.len().max(1)).copied()?;
+    (h >> 8 & 15 < 7).then(|| (k as u8 + 1, body_paint(k)))
 }
 pub fn body_paint(firm: usize) -> [f32; 4] {
     let c = if firm == 1 { [232, 228, 218, 255] } else { at(firm).color };
@@ -155,17 +238,17 @@ fn at(i: usize) -> &'static Firm {
     FIRMS.get(i).unwrap_or(&FIRMS[0])
 }
 
-/// Paints the four boards one under another, lettered with the system's sign face.
-pub fn boards() -> Vec<u8> {
+/// Paints four of the boards one under another, lettered with the sign face.
+pub fn boards(sheet: usize) -> Vec<u8> {
     let (size, tall) = (tex::SIZE, tex::SIZE / 4);
     let mut out: Vec<u8> = (0..size * size)
         .flat_map(|i| {
-            let [r, g, b, _] = at(i / size / tall).color;
+            let [r, g, b, _] = at(sheet * 4 + i / size / tall).color;
             [r, g, b, 70]
         })
         .collect();
     let mut px = vec![0u8; 256 * 256];
-    for (k, f) in FIRMS.iter().enumerate() {
+    for (k, f) in FIRMS.iter().skip(sheet * 4).take(4).enumerate() {
         let (first, rest) = f.name.rsplit_once(' ').unwrap_or((f.name, ""));
         let mut dot = |x: i32, y: i32, a: u32, c: Col| {
             if x >= 0 && (x as usize) < size && y >= 0 && (y as usize) < tall {
@@ -181,13 +264,13 @@ pub fn boards() -> Vec<u8> {
         for y in 0..64 {
             for bar in 0..=k as i32 {
                 for x in 0..11 {
-                    dot(30 + bar * 19 + x + (64 - y) / 3, 32 + y, 255, f.ink);
+                    dot(30 + bar * 19 + x + if sheet == 0 { 64 - y } else { y } / 3, 32 + y, 255, f.ink);
                 }
             }
         }
         let left = 78 + k as i32 * 19;
         for (text, tall, weight, top) in [(first.to_string(), 62, 700, 14), (rest.to_uppercase(), 27, 400, 80)] {
-            let (font, ascent, _) = ffi::font_open("Bahnschrift", tall, weight);
+            let (font, ascent, _) = ffi::font_open(crate::ui::SIGN, tall * 5 / 4, weight);
             let glyphs: Vec<_> = text.chars().filter_map(|c| ffi::font_glyph(font, c as u32, &mut px).map(|g| (g, px.clone()))).collect();
             let wide: f32 = glyphs.iter().map(|g| g.0.advance).sum();
             let squeeze = ((size as f32 - left as f32 - 16.0) / wide.max(1.0)).min(1.0);
@@ -222,20 +305,44 @@ impl Game {
         if self.job.is_some() {
             return ["Elindeki işi bitir, sonra konuşalım.", "Finish the job you have, then we'll talk."];
         }
-        let Some(b) = self.nearest_by(&|b| b.usage == Use::Hall && owner(b.id) == firm) else {
+        if firm == LONG && !self.done.contains(LICENCE) {
+            return ["Ağır vasıta belgen yok. Önce Kılavuz Sürüş Kursu'nu bitir.", "You have no heavy goods licence. Take the Kılavuz driving course first."];
+        }
+        let yard = if firm == LONG { self.trailer_yard() } else { None };
+        let door = match &f.haul {
+            _ if firm == LONG => yard.as_ref().map(|y| y.0),
+            Some(h) => self.haul_from(h, firm),
+            None => self.nearest_by(&|b| b.usage == Use::Hall && owner(b.id) == firm).map(|b| b.door_pos().xz()),
+        };
+        let Some(door) = door else {
             return ["Bu bölgede açık depomuz yok.", "We have no depot open in this area."];
         };
-        let door = b.door_pos().xz();
-        let load = Load { left: f.drops, address: format!("{} {}", self.world.district(door), tr("deposu", "depot")), goods: 1.0, ..Load::default() };
+        let district = self.world.district(door);
+        let address = if let Some((_, name)) = yard {
+            name
+        } else if f.haul.is_some() {
+            district.to_string()
+        } else {
+            format!("{district} {}", tr("deposu", "depot"))
+        };
+        let load = Load { left: f.drops, address, goods: 1.0, ..Load::default() };
         self.job = Some(Job { kind: JobKind::Cargo(firm), stage: 0, target: door, timer: 90.0 + (door - self.me.pos.xz()).len() / 5.0, reward: 0, fare: 0, load });
         self.reroute();
+        if firm == LONG {
+            return ["Dorse yüklü bekliyor. Acele etme, sağlam git.", "The trailer is loaded and waiting. No rush, drive safely."];
+        }
+        if f.haul.is_some() {
+            return ["Tamam, yükleme yerinde bekliyoruz. Acele etme.", "Good, we'll be at the loading place. No rush."];
+        }
         ["Tamam, seni depoda bekliyoruz.", "Good, we'll be waiting at the depot."]
     }
     /// Firm that would hire for the vehicle being driven.
-    pub fn firm_for(kind: usize) -> Option<usize> {
+    pub fn firm_for(kind: usize, form: Form) -> Option<usize> {
         match kind {
+            cars::LIGHT | cars::HEAVY => FIRMS.iter().position(|f| f.haul.as_ref().is_some_and(|h| h.lends.contains(&form))),
             cars::VAN | cars::PICKUP => Some(1),
             cars::TRUCK => Some(3),
+            cars::RIG => Some(LONG),
             _ => None,
         }
     }
@@ -246,8 +353,9 @@ impl Game {
         let side = if (p - q).dot(d.perp()) >= 0.0 { d } else { d * -1.0 };
         (q + side.perp() * (HALF_W.at(class as usize) - 1.15).max(1.2), yaw_of(side.at(0.0)))
     }
-    fn address(&mut self, near: f32, far: f32, depot: bool) -> Option<(V2, String)> {
+    fn address(&mut self, near: f32, far: f32, to: Place) -> Option<(V2, String)> {
         let here = self.me.pos.xz();
+        let depot = to == Place::Depot;
         for _ in 0..400 {
             let a = self.rng.range(0.0, TAU);
             let (i, j) = World::cell_of(here + v2(a.cos(), a.sin()) * self.rng.range(near, far));
@@ -255,8 +363,14 @@ impl Game {
             if !zone.paved() || depot && !matches!(zone, Zone::Industry | Zone::Port) {
                 continue;
             }
-            let list: Vec<Building> =
-                city::buildings(&self.world, (i, j)).into_iter().filter(|b| if depot { b.usage == Use::Hall } else { matches!(b.usage, Use::Home | Use::Office) || b.usage.is_shop() }).collect();
+            let list: Vec<Building> = city::buildings(&self.world, (i, j))
+                .into_iter()
+                .filter(|b| match to {
+                    Place::Depot => b.usage == Use::Hall,
+                    Place::Home => b.usage == Use::Home,
+                    _ => matches!(b.usage, Use::Home | Use::Office) || b.usage.is_shop(),
+                })
+                .collect();
             if let Some(b) = list.get(self.rng.below(list.len().max(1))) {
                 let p = b.door_pos().xz();
                 return Some((p, format!("{} No {}", self.world.district(p), b.id % 140 + 1)));
@@ -264,8 +378,9 @@ impl Game {
         }
         None
     }
-    fn next_drop(&mut self, f: &Firm) {
-        let found = self.address(f.reach[0], f.reach[1], f.heavy);
+    pub fn next_drop(&mut self, f: &Firm) {
+        let to = f.haul.as_ref().map_or(if f.heavy { Place::Depot } else { Place::Door }, |h| h.to);
+        let found = self.address(f.reach[0], f.reach[1], to);
         let here = self.me.pos.xz();
         let (Some((to, address)), Some(j)) = (found, &mut self.job) else {
             self.fail(["", ""]);
@@ -297,6 +412,12 @@ impl Game {
 
     pub fn run_shift(&mut self, firm: usize, input: &Input, set: &Settings, dt: f32) {
         let Some(f) = FIRMS.get(firm) else { return };
+        if firm == LONG {
+            return self.run_long((firm, f), dt);
+        }
+        if let Some(h) = &f.haul {
+            return self.run_haul((firm, f, h), input, set, dt);
+        }
         let here = self.me.pos.xz();
         let ride = self.riding_car().map(|u| (u.car.id, u.car.kind, u.car.vel.len(), u.car.health));
         let still = ride.is_none_or(|r| r.2 < 1.2);
@@ -356,7 +477,48 @@ impl Game {
             self.prompt = Some(format!("{}  {}", config::key_name(set.key(Act::Enter)), tr("Paketi al, kapıya götür", "Take the parcel to the door")));
         }
     }
-    fn drop_off(&mut self, firm: usize, f: &Firm) {
+    /// A haulage shift under way, with the vehicle it is done in.
+    pub fn save_job(&self, m: &mut BTreeMap<String, String>) {
+        let Some(j) = &self.job else { return };
+        let JobKind::Cargo(firm) = j.kind else { return };
+        let l = &j.load;
+        let id = if j.stage > 0 && firm != LONG { l.car } else { l.lent };
+        if let Some(u) = self.cars.iter().find(|u| u.car.id == id && !u.car.dead()) {
+            m.insert("job_car".into(), u.row());
+        } else if j.stage > 0 && firm != LONG {
+            return;
+        }
+        let v = [firm as f32, j.stage as f32, j.target.x, j.target.y, j.timer, j.reward as f32, l.left as f32, l.goods, l.leg, f32::from(l.lent > 0 && l.lent == id)];
+        m.insert("job".into(), v.map(|x| x.to_string()).join(" "));
+        m.insert("job_address".into(), l.address.clone());
+    }
+    pub fn load_job(&mut self, m: &BTreeMap<String, String>) {
+        let [firm, stage, x, z, timer, reward, left, goods, leg, lent] = config::list(m, "job")[..] else { return };
+        if firm as usize >= FIRMS.len() {
+            return;
+        }
+        let row = config::list(m, "job_car");
+        // The same vehicle may already stand there as the last one driven.
+        let there = self.cars.iter().find(|u| u.car.id == self.last_car && (u.car.pos.xz() - v2(row.at(1), row.at(2))).len() < 0.5).map(|u| u.car.id);
+        let id = there.or_else(|| self.add_row(&row)).unwrap_or(0);
+        let long = firm as usize == LONG;
+        if stage > 0.0 && id == 0 && !long {
+            return;
+        }
+        let health = self.cars.iter().find(|u| u.car.id == id).map_or(100.0, |u| u.car.health);
+        let load = Load {
+            left: left as u32,
+            address: m.get("job_address").cloned().unwrap_or_default(),
+            goods,
+            car: if stage > 0.0 && !long { id } else { 0 },
+            health,
+            leg,
+            lent: if lent > 0.5 { id } else { 0 },
+            held: false,
+        };
+        self.job = Some(Job { kind: JobKind::Cargo(firm as usize), stage: stage as u32, target: v2(x, z), timer, reward: reward as i64, fare: 0, load });
+    }
+    pub fn drop_off(&mut self, firm: usize, f: &Firm) {
         let Some(j) = &mut self.job else { return };
         let late = j.timer < 0.0;
         let bonus = self.cell.firms.get(firm).map_or(0, Record::bonus);
@@ -369,6 +531,10 @@ impl Game {
         j.load.held = false;
         let (left, total) = (j.load.left, j.reward);
         let mut raised = false;
+        self.learn(Skill::Power, 6.0);
+        if f.haul.is_some() || f.fleet.contains(&cars::TRUCK) || firm == LONG {
+            self.learn(Skill::Heavy, 25.0);
+        }
         if let Some(r) = self.cell.firms.get_mut(firm) {
             let before = r.rank();
             r.stars = (r.stars * r.done as f32 + stars) / (r.done + 1) as f32;
@@ -404,8 +570,20 @@ impl Game {
     /// One line for the top of the screen.
     pub fn job_goal(&self) -> String {
         let Some(j) = &self.job else { return String::new() };
+        if j.kind == JobKind::Course {
+            return self.course_goal();
+        }
+        if j.kind == JobKind::Cargo(LONG) {
+            return self.long_goal();
+        }
+        if let JobKind::Cargo(k) = j.kind
+            && let Some(s) = at(k).haul.as_ref().and_then(|h| self.haul_goal(h, &j.load.address))
+        {
+            return s;
+        }
         match (j.kind, j.stage) {
             (JobKind::Taxi, s) if s % 2 == 0 => tr("Yolcuyu al", "Pick up the passenger").into(),
+            (JobKind::Course, _) => String::new(),
             (JobKind::Taxi, _) => tr("Yolcuyu adresine götür", "Take the passenger to the address").into(),
             (JobKind::Cargo(_), 0) if j.load.lent > 0 && self.riding.is_none() => tr("Firmanın aracına bin", "Get in the firm's vehicle").into(),
             (JobKind::Cargo(_), 0) if j.load.lent > 0 => tr("Depo kapısına yanaş", "Pull up at the depot").into(),
@@ -425,7 +603,7 @@ mod tests {
     #[test]
     fn every_firm_has_a_depot_near_a_city() {
         let w = World::generate();
-        for k in 0..FIRMS.len() {
+        for k in 0..4 {
             let n = (0..crate::world::N as i32)
                 .flat_map(|j| (0..crate::world::N as i32).map(move |i| (i, j)))
                 .filter(|c| matches!(w.zone.at(ci(c.0, c.1)), Zone::Industry | Zone::Port))

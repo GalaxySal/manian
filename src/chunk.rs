@@ -37,6 +37,9 @@ pub struct Data {
     pub posts: Vec<(V3, f32)>,
     pub spots: Vec<(V3, f32)>,
     pub stops: Vec<(V3, f32)>,
+    pub bars: Vec<(V3, f32)>,
+    /// Bays for rigs behind a rest stop, by their middle.
+    pub berths: Vec<(V3, f32)>,
     pub lamps: Vec<V3>,
     pub buildings: Vec<Building>,
 }
@@ -363,6 +366,11 @@ impl Maker<'_> {
                     let p = mid - heading(yaw).xz() * 5.4;
                     self.prop(props::BENCH, p.at(w.height(p) + 0.15), yaw + PI, 1.0, UP);
                 }
+                let yaw = PI * 0.25;
+                let p = mid + heading(yaw).xz() * 5.3;
+                let at = p.at(w.height(p) + 0.15);
+                self.prop(props::RACK, at, yaw, 1.0, UP);
+                self.d.bars.push((at, yaw));
             }
             Zone::Square if list.is_empty() => {
                 if level < 2 {
@@ -606,6 +614,25 @@ impl Maker<'_> {
                 self.d.spots.push((p.at(self.w.height(p)), yaw));
             }
         }
+        // Drive-through bays for rigs behind the buildings.
+        let Some(lot) = crate::longhaul::Lot::new(corners, sides) else { return };
+        let bay = |x: f32, z: f32| lot.bay(x, z);
+        let [first, _, last] = crate::longhaul::BAYS;
+        for z in [first - 2.1, first + 2.1, last - 2.1, last + 2.1] {
+            self.flat(tex::FLAT, [bay(-10.0, z - 0.07), bay(10.0, z - 0.07), bay(10.0, z + 0.07), bay(-10.0, z + 0.07)], 0.17, 1.0, paint);
+        }
+        if self.level() < 2 {
+            for z in [first, last] {
+                let p = bay(0.0, z);
+                self.d.berths.push((p.at(self.w.height(p)), yaw_of(t.at(0.0))));
+            }
+            for x in [-13.0, 13.0] {
+                let p = bay(x, 56.6);
+                let h = self.w.height(p) + 0.14;
+                self.prop(props::LAMP, p.at(h), yaw + PI, 1.0, UP);
+                self.d.lamps.push((p - n * 1.6).at(h + 6.8));
+            }
+        }
         for (kind, x, z, turn) in [
             (props::TABLE, -14.5, 21.0, 0.0),
             (props::TABLE, -18.0, 23.5, 1.0),
@@ -613,8 +640,8 @@ impl Maker<'_> {
             (props::PARASOL, -16.0, 22.4, 0.0),
             (props::BENCH, 13.5, 24.5, PI),
             (props::BIN, 11.0, 24.8, 0.0),
-            (props::PLANE, -21.0, 14.0, 0.0),
-            (props::PLANE, 21.0, 15.0, 2.0),
+            (props::PLANE, -28.0, 14.0, 0.0),
+            (props::PLANE, 28.0, 15.0, 2.0),
         ] {
             let p = place(x, z);
             self.prop(kind, p.at(self.w.height(p) + 0.15), yaw + turn, 1.0, if kind == props::PARASOL { v3(0.76, 0.34, 0.22) } else { UP });
@@ -891,9 +918,12 @@ pub struct Loaded {
     pub instances: Option<Rc<Buffer>>,
     pub solids: Vec<Solid>,
     pub posts: Vec<(V3, f32)>,
+    pub berths: Vec<(V3, f32)>,
     pub spots: Vec<(V3, f32)>,
     /// Bus stops, and which way the traffic beside them runs.
     pub stops: Vec<(V3, f32)>,
+    /// Pull-up bars.
+    pub bars: Vec<(V3, f32)>,
     pub lamps: Vec<V3>,
     pub buildings: Vec<Building>,
     seen: u32,
@@ -976,7 +1006,9 @@ impl Streamer {
                 solids: d.solids,
                 posts: d.posts,
                 spots: d.spots,
+                berths: d.berths,
                 stops: d.stops,
+                bars: d.bars,
                 lamps: d.lamps,
                 buildings: d.buildings,
                 seen: self.tick,

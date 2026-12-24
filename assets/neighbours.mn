@@ -1,0 +1,16 @@
+# Defne on the neighbours.
+
+fn nurten() {
+  say("Defne", "Nurten Hanım merdivende notunu yine cetvelle yazmış. Emekli olmuş ama öğretmenliği bırakmamış.", "Nurten has written another note for the stairs, with a ruler. She's retired, but she never stopped teaching.")
+  say("Selim", "Notta ne diyor?", "What does it say?")
+  say("Defne", "Paspaslar cuma günü çırpılacakmış. İki kere altını çizmiş.", "Doormats are to be beaten on Fridays. She's underlined it twice.")
+}
+fn sibel() {
+  say("Defne", "Beş numaradaki Sibel de hemşire. Gece nöbetinden dönerken ayakkabılarını eline alıyor, kimse uyanmasın diye.", "Sibel at number five is a nurse too. When she comes back from a night shift she carries her shoes, so nobody wakes up.")
+  say("Selim", "Biz de radyoyu geç saatte açmayalım.", "Then let's not have the radio on late.")
+}
+fn hatice() {
+  say("Defne", "Hatice Teyze'nin aşuresinden bir kaşık kalmış. Kimin yediğini sormuyorum.", "There's one spoonful left of Hatice's ashure. I'm not asking who ate it.")
+  say("Selim", "Tarifini isteyeyim mi?", "Shall I ask her for the recipe?")
+  say("Defne", "Verir ama bir malzemeyi eksik söyler. Herkese öyle yapıyor.", "She'll give it to you, but she'll leave one thing out. She does that to everyone.")
+}

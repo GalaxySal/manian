@@ -86,6 +86,7 @@ pub extern "gdi32" fn ChoosePixelFormat(Ptr, *const PixelFormat) callconv(.winap
 pub extern "gdi32" fn SetPixelFormat(Ptr, i32, *const PixelFormat) callconv(.winapi) i32;
 pub extern "gdi32" fn SwapBuffers(Ptr) callconv(.winapi) i32;
 pub extern "gdi32" fn CreateCompatibleDC(Ptr) callconv(.winapi) Ptr;
+pub extern "gdi32" fn AddFontMemResourceEx([*]const u8, u32, Ptr, *u32) callconv(.winapi) Ptr;
 pub extern "gdi32" fn CreateFontW(i32, i32, i32, i32, i32, u32, u32, u32, u32, u32, u32, u32, u32, [*:0]const u16) callconv(.winapi) Ptr;
 pub extern "gdi32" fn SelectObject(Ptr, Ptr) callconv(.winapi) Ptr;
 pub extern "gdi32" fn DeleteObject(o: Ptr) callconv(.winapi) i32;

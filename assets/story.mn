@@ -100,7 +100,7 @@ fn homecoming() {
 fn ledger() {
   goal("Ozan'ın arabasını bul", "Find Ozan's car")
   say("Nermin", "Selim, Ozan'ın eski arabası bir haftadır aynı yerde duruyormuş. Çocuklar söyledi.", "Selim, the kids say Ozan's old car has been standing in the same spot for a week.")
-  car("classic", 31, 330, 4)
+  car("classic", 31, 330, 4, 1)
   enter()
   say("Selim", "Torpido kilitli. Sen hiçbir şeyi kilitlemezdin.", "The glovebox is locked. You never locked anything.")
   wait(2)

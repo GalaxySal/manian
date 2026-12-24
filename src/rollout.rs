@@ -109,6 +109,12 @@ pub struct Rollout {
     round: Option<Round>,
     wait: f32,
 }
+impl Rollout {
+    /// Whether the laptop's own system is coming down or, if not, being put in.
+    pub fn updating(&self) -> Option<bool> {
+        self.load.as_ref().filter(|l| l.k == LAPTOP).map(|l| l.left > 0.0)
+    }
+}
 
 /// By the kerb a few steps from the cabinet, on the side away from the crossing.
 fn van_place(w: &World, at: V2, yaw: f32) -> Option<V2> {
@@ -139,6 +145,23 @@ impl Game {
     }
     fn out(&self, k: usize) -> u32 {
         PRODUCTS.get(k).filter(|p| self.day >= p.from).map_or(0, |p| (1 + (self.day - p.from) / GAP).min(STEPS as u32))
+    }
+    /// The release of a product its developers are busy with, counted from none.
+    pub fn work_on(&self, k: usize) -> usize {
+        let out = self.out(k) as usize;
+        if self.due_today(k).is_some() { out - 1 } else { out.min(STEPS - 1) }
+    }
+    /// The news on the day a release goes out.
+    pub fn due_today(&self, k: usize) -> Option<String> {
+        let (p, out) = (PRODUCTS.get(k)?, self.out(k));
+        (out > 0 && self.day == p.from + (out - 1) * GAP).then(|| {
+            let [a, b] = p.notes.at(out as usize - 1);
+            format!("{} {}: {}", version(k, out), tr("bugün çıkıyor", "goes out today"), tr(a, b))
+        })
+    }
+    /// The computers' system as a bare number.
+    pub fn release(&self) -> String {
+        self.system_name(LAPTOP).split_once(' ').map_or(String::new(), |s| s.1.into())
     }
     pub fn system_name(&self, k: usize) -> String {
         version(k, self.rollout.runs.at(k))

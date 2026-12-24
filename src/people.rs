@@ -4,6 +4,7 @@ use crate::ffi::{self, SkinVertex, Vertex};
 use crate::hair::Scalp;
 use crate::math::*;
 use crate::render::{Skin, SkinGpu};
+use crate::typist::Touch;
 use std::rc::Rc;
 
 pub const DATA: &[u8] = include_bytes!("../assets/people.bin");
@@ -143,7 +144,7 @@ pub struct Anim {
     pub saddle: Option<Saddle>,
     pub steer: f32,
     pub fall: f32,
-    pub punch: f32,
+    pub bout: Stance,
     pub recoil: f32,
     pub reload: f32,
     pub fear: f32,
@@ -162,9 +163,18 @@ pub struct Anim {
     /// Right hand on the handle of a pot at `reach`.
     pub pour: f32,
     pub reach: V3,
+    /// Right hand holding a curtain or a chain at `reach`.
+    pub pull: f32,
+    /// Both hands on a bar at `reach`.
+    pub grab: f32,
     /// Arms round somebody standing close, 0..1.
     pub hug: f32,
+    /// Hand signals to traffic: how far they are given, and where the hands are.
+    pub signal: f32,
+    pub hands: [V3; 2],
     pub look: f32,
+    /// Fingers on a keyboard.
+    pub touch: Touch,
     /// Lying in bed, in which of the ways to sleep, and how far the eyes have closed.
     pub rest: f32,
     pub lay: usize,
@@ -188,6 +198,28 @@ pub struct Anim {
     pub face: Face,
     pub time: f32,
     pub seed: f32,
+}
+/// A body in a fight. Points are in the frame of whoever strikes, before any spin.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Stance {
+    /// Fists up and feet apart, 0..1; and how far the fists have opened to take hold.
+    pub guard: f32,
+    pub open: f32,
+    /// Where the left and the right hand and foot go, and how surely.
+    pub hands: [(V3, f32); 2],
+    pub feet: [(V3, f32); 2],
+    /// Turn of the shoulders, bend forward, tip to the left, hips lowered in metres.
+    pub twist: f32,
+    pub bow: f32,
+    pub tip: f32,
+    pub drop: f32,
+    /// Whole-body turn about the upright, and head over heels backwards about the hips.
+    pub spin: f32,
+    pub tumble: f32,
+    /// Hips on the floor, 0..1; hips thrown up in metres; head knocked back.
+    pub low: f32,
+    pub lift: f32,
+    pub reel: f32,
 }
 impl Anim {
     pub fn new(seed: u32) -> Self {
@@ -230,6 +262,8 @@ pub struct Posed {
     pub chest: Xf,
     /// Whatever the right hand drinks from, upright.
     pub cup: Xf,
+    /// Left and right wrist, for gloves.
+    pub fists: [Xf; 2],
 }
 
 /// Eased interpolation through (time, position) keys over 0..1.
@@ -313,10 +347,55 @@ impl Body {
         set(c, about(close, tip));
     }
 
+    /// Bends a finger and turns it at its knuckle until its tip is at `goal`.
+    fn point(&self, g: &mut [Xf; BONES], side: usize, k: usize, goal: V3) {
+        let hand = 9 + side * 5;
+        let f = FINGERS.at(side);
+        let [a, b, c] = [[f + 3, f + 4, f + 5], [hand + 1, f + 6, f + 7], [f + 8, f + 9, f + 10], [f + 11, f + 12, f + 13], [f, f + 1, f + 2]].at(k % 5);
+        let (root, held) = (g.at(a).t, g.at(PARENT.at(a)));
+        let (one, two) = (self.j(b) - self.j(a), self.j(c) - self.j(b));
+        let (first, last) = (self.j(f + 3), self.j(f + 11));
+        let n = (first - self.j(hand)).cross(last - self.j(hand)).norm();
+        let palm = if n.y > 0.0 { n * -1.0 } else { n };
+        let to = if k == 4 { self.j(hand + 1) + palm * 0.045 - self.j(a) } else { palm };
+        let bend = one.cross(to).norm();
+        let shape = |d: f32| {
+            let (m, e) = (about(bend, d), about(bend, d * 0.65));
+            let end = m.then(e);
+            (m, e, one + m.dir(two) + end.dir(two * 0.85))
+        };
+        // The more it bends, the nearer the tip comes to the knuckle.
+        let far = (goal - root).len();
+        let (mut lo, mut hi) = (0.05f32, 1.9f32);
+        for _ in 0..14 {
+            let mid = (lo + hi) * 0.5;
+            if shape(mid).2.len() > far {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        let (m, e, tip) = shape((lo + hi) * 0.5);
+        let (from, to) = (held.dir(tip).norm(), (goal - root).norm());
+        let r = about(from.cross(to).norm(), from.dot(to).clamp(-1.0, 1.0).acos());
+        put(g, a, Xf { t: root, ..r.then(Xf { t: V3::default(), ..held }) });
+        for (i, p, off, x) in [(b, a, one, m), (c, b, two, e)] {
+            let next = g.at(p).then(Xf { t: off, ..x });
+            put(g, i, next);
+        }
+    }
+    /// The pad of a finger; 0 is the index finger, 3 the little one and 4 the thumb.
+    fn tip(&self, g: &[Xf; BONES], side: usize, k: usize) -> V3 {
+        let f = FINGERS.at(side);
+        let (b, c) = [(f + 4, f + 5), (f + 6, f + 7), (f + 9, f + 10), (f + 12, f + 13), (f + 1, f + 2)].at(k % 5);
+        let last = self.j(c) - self.j(b);
+        g.at(c).point(last * 0.85)
+    }
     pub fn pose(&self, a: &Anim) -> Posed {
         let mut g = [Xf::ID; BONES];
         let land = 1.0 - a.swim;
         let run = smooth(1.9, 3.5, a.speed) * land;
+        let w = a.bout;
         let mv = smooth(0.05, 0.7, a.speed) * land * (1.0 - a.sit) * (1.0 - a.air) * (1.0 - smooth(0.0, 0.3, a.fall));
         let ph = a.phase * TAU;
         let breath = (a.time * (1.5 + a.speed * 0.3)).sin();
@@ -329,10 +408,10 @@ impl Body {
         let amp = (Anim::cycle(a.speed) * duty * 0.5).min(0.5) * mv;
         let bob = (ph * 2.0 + 0.9).cos() * lerp(0.018, -0.045, run) * mv;
         let hip = self.j(0);
-        let drop = 0.003 + mv * lerp(0.03, 0.05, run) + crouch * 0.42 + a.thud * 0.2 + shift.abs() * 0.004 + a.air * 0.05;
+        let drop = 0.003 + mv * lerp(0.03, 0.05, run) + crouch * 0.42 + a.thud * 0.2 + shift.abs() * 0.004 + a.air * 0.05 + w.drop + w.guard * 0.07;
         let mut hips = Xf::axis(UP, ph.cos() * 0.1 * mv * fwd)
             .then(Xf::axis(X, -(0.03 + run * 0.13 + crouch * 0.22) * mv.max(crouch) * fwd.signum() - a.surge * land * fwd - a.thud * 0.22))
-            .then(Xf::axis(Z, ph.sin() * if self.female { 0.07 } else { 0.04 } * mv + shift * 0.04 + a.lean));
+            .then(Xf::axis(Z, ph.sin() * if self.female { 0.07 } else { 0.04 } * mv + shift * 0.04 + a.lean + w.tip));
         hips.t = v3(hip.x + shift * 0.03 + ph.sin() * 0.018 * mv, hip.y - drop + bob, hip.z);
         if a.sit > 0.0 {
             hips.t = hips.t.lerp(v3(0.0, 0.0, 0.0), a.sit);
@@ -344,9 +423,8 @@ impl Body {
         }
         put(&mut g, 0, hips);
 
-        let hit = (a.punch * PI).sin() * smooth(0.0, 0.05, a.punch);
-        let twist = a.reap * swish * 0.28 - ph.cos() * lerp(0.13, 0.22, run) * mv * fwd - hit * 0.5 - if a.hold == Hold::Long { a.aim * 0.35 } else { 0.0 };
-        let bend = -(run * 0.06 + crouch * 0.45 + a.fear * 0.25) + a.aim * a.pitch * 0.4 - a.reap * 0.95
+        let twist = a.reap * swish * 0.28 - ph.cos() * lerp(0.13, 0.22, run) * mv * fwd + w.twist - if a.hold == Hold::Long { a.aim * 0.35 } else { 0.0 };
+        let bend = -w.bow - w.guard * 0.08 - (run * 0.06 + crouch * 0.45 + a.fear * 0.25) + a.aim * a.pitch * 0.4 - a.reap * 0.95
             + a.sip * 0.05
             + breath * (0.008 + a.rest * 0.012)
             + a.lain([-0.6, -0.05, 0.04]) * a.rest
@@ -360,7 +438,7 @@ impl Body {
         };
         chain(&mut g, 1, Xf::axis(UP, twist * 0.45).then(Xf::axis(X, bend * 0.5)).then(Xf::axis(Z, -shift * 0.03)));
         chain(&mut g, 2, Xf::axis(UP, twist * 0.55).then(Xf::axis(X, bend * 0.5 + breath * 0.01)));
-        let glance = (a.time * 0.21 + a.seed * 31.0).sin() * (a.time * 0.53 + a.seed * 7.0).sin() * 0.45 * (1.0 - a.aim) * (1.0 - mv * 0.6) * (1.0 - a.rest);
+        let glance = (a.time * 0.21 + a.seed * 31.0).sin() * (a.time * 0.53 + a.seed * 7.0).sin() * 0.45 * (1.0 - a.aim) * (1.0 - a.touch.on * 0.85) * (1.0 - mv * 0.6) * (1.0 - a.rest);
         // Face down the head turns to one side to breathe.
         let counter = -twist + glance + a.look + a.lain([0.0, 0.14, 1.25]) * a.rest;
         // Freestyle: the right arm's angle decides body roll and when the head turns to breathe.
@@ -369,7 +447,7 @@ impl Body {
         let right = sweep((a.phase + 0.5).fract()).sin();
         let flat = a.swim * a.flat;
         let gasp = (right.min(0.0) * 0.75 - 0.3 * right) * crawl;
-        let nape = flat * lerp(0.2, 0.34, a.under);
+        let nape = flat * lerp(0.2, 0.34, a.under) + w.reel * 0.3;
         chain(&mut g, 3, Xf::axis(UP, counter * 0.4 + gasp * 0.4).then(Xf::axis(X, -bend * 0.35 + a.pitch * 0.2 * (1.0 - flat) + nape + raise * 0.5)));
         chain(
             &mut g,
@@ -462,9 +540,15 @@ impl Body {
                 let k = (a.reload * PI).sin();
                 mix(&mut target, chest.point(v3(-0.05, -0.3 - 0.1 * (a.reload * TAU).sin(), -0.2)), k);
             }
-            if hit > 0.0 {
-                let p = if side == 1 { chest.point(v3(0.02, 0.2, -0.3 - 0.4 * hit)) } else { chest.point(v3(-0.1, 0.16, -0.24)) };
-                mix(&mut target, p, smooth(0.0, 0.2, hit));
+            if w.guard > 0.0 {
+                let sway = v3(0.0, (a.time * 5.0 + s).sin() * 0.008, 0.0);
+                mix(&mut target, chest.point(v3(s * 0.1, 0.2, if side == 1 { -0.24 } else { -0.33 }) + sway), w.guard);
+                pole = pole.lerp(v3(s * 0.4, -1.0, 0.15), w.guard);
+            }
+            let blow = w.hands.at(side);
+            if blow.1 > 0.0 {
+                mix(&mut target, blow.0, blow.1);
+                pole = pole.lerp(v3(s * 0.8, -0.8, 0.2), blow.1);
             }
             mix(&mut target, g.at(4).point(v3(s * 0.17, 0.05, -0.05)), a.fear * (1.0 - a.aim));
             if side == 1 {
@@ -484,6 +568,12 @@ impl Body {
             let low = if side == 1 { v3(0.2 + 0.24 * swish, 0.42 + 0.05 * swish.abs(), -0.62 + 0.1 * swish) } else { v3(-0.16 + 0.05 * swish, 0.5, -0.66) };
             mix(&mut target, low, a.reap);
             mix(&mut target, if side == 1 { a.reach + v3(0.03, 0.0, 0.03) } else { v3(-0.17, 0.97, -0.38) }, a.pour);
+            if side == 1 {
+                mix(&mut target, a.reach, a.pull);
+            }
+            mix(&mut target, a.reach + v3(s * 0.25, -0.07, 0.02), a.grab);
+            mix(&mut target, a.hands.at(side), a.signal);
+            pole = pole.lerp(v3(s * 0.7, -1.0, -0.25), a.grab);
             let gest = a.face.talk * (1.0 - mv) * (1.0 - a.sit) * (1.0 - a.aim) * (1.0 - a.phone) * (1.0 - a.fear) * land * (1.0 - a.fall) * f32::from(a.hold == Hold::None);
             let beat = |f: f32| (a.time * f + a.seed * 40.0 + s).sin();
             if gest > 0.0 {
@@ -525,6 +615,22 @@ impl Body {
                 );
                 pole = pole.lerp(v3(0.75, -1.0, 0.1), a.cup);
             }
+            // Typing, the hands lie flat over the keys and the wrists go wherever the fingertips need them.
+            let flat = basis(v3(s * -0.12, -0.15, -1.0), v3(s * 0.55, 1.0, 0.0));
+            // Where each finger goes: its own key at home, or the one it strikes, the rest of the hand following part of the way.
+            let mut keys = [V3::default(); 5];
+            if a.touch.on > 0.0 {
+                put(&mut g, b + 3, turn(bind, flat));
+                self.fingers(&mut g, side, face::KEYS, |_| 0.0);
+                let rest = a.touch.rest.at(side);
+                let home = |k: usize| rest + if k == 4 { v3(s * -0.012, 0.0, 0.034) } else { v3(s * 0.019 * k as f32, 0.0, 0.0) };
+                let mine = a.touch.hand == side;
+                let gap = a.touch.goal - home(a.touch.finger);
+                let shift = if mine { v3(gap.x, 0.0, gap.z) * (a.touch.go * 0.85) } else { V3::default() };
+                keys = std::array::from_fn(|k| if mine && k == a.touch.finger { home(k).lerp(a.touch.goal, a.touch.go) } else { home(k) + shift });
+                target = target.lerp(rest + shift - self.tip(&g, side, 0), a.touch.on);
+                pole = pole.lerp(v3(s * 0.55, -1.0, 0.25), a.touch.on);
+            }
             let (elbow, end) = reach(top, target, pole, l1, l2);
             let hint = Z;
             let r1 = turn(basis(el - sh, hint), basis(elbow - top, pole));
@@ -538,6 +644,7 @@ impl Body {
                 _ => (v3(0.45, -0.1, -1.0), v3(-1.0, -0.2, -0.3)),
             };
             let hand = basis(r2.dir(bind.y).lerp(gun.dir(to.norm()), hold), r2.dir(bind.z).lerp(gun.dir(over.norm()), hold));
+            let hand = if a.touch.on > 0.0 { basis(hand.y.lerp(flat.y, a.touch.on), hand.z.lerp(flat.z, a.touch.on)) } else { hand };
             let hand = Xf { t: end, ..turn(bind, hand) };
             put(&mut g, b + 3, hand);
             if side == 1 {
@@ -550,14 +657,14 @@ impl Body {
             take(face::PADDLE, a.swim);
             take(face::SHIELD, a.fear.max(a.air * 0.7) * (1.0 - a.swim));
             take(face::WHEEL, a.sit * (1.0 - a.lounge));
-            take(face::HANDLE, a.reap);
+            take(face::HANDLE, a.reap.max(a.grab));
             take(face::GLASS, a.pour);
             if side == 1 {
                 take(face::PHONE, a.phone);
                 take(face::GLASS, a.cup);
             }
             take(face::PADDLE, a.carry);
-            take(face::FIST, smooth(0.0, 0.12, a.punch) * (1.0 - smooth(0.88, 1.0, a.punch)));
+            take(face::FIST, w.guard.max(blow.1) * (1.0 - w.open));
             match (a.hold, side) {
                 (Hold::None, _) => {}
                 (_, 1) => {
@@ -573,9 +680,16 @@ impl Body {
                 face::blend(&mut grip, face::PINCH, (a.reload * PI).sin() * 1.4);
             }
             face::blend(&mut grip, face::LIMP, a.fall);
+            face::blend(&mut grip, face::KEYS, a.touch.on);
             // Idle hands never hold perfectly still.
-            let idle = (1.0 - firm) * (1.0 - a.fall) * (1.0 - a.punch.min(1.0));
+            let idle = (1.0 - firm) * (1.0 - a.touch.on) * (1.0 - a.fall) * (1.0 - w.guard);
             self.fingers(&mut g, side, grip, |k| idle * 0.07 * (a.time * (0.55 + k * 0.17) + a.seed * 30.0 + k * 1.9 + s).sin());
+            if a.touch.on > 0.0 {
+                for (k, goal) in keys.into_iter().enumerate() {
+                    let was = self.tip(&g, side, k);
+                    self.point(&mut g, side, k, was.lerp(goal, a.touch.on));
+                }
+            }
         }
 
         for (side, s) in [(0usize, -1.0f32), (1, 1.0)] {
@@ -600,15 +714,21 @@ impl Body {
             lift *= mv;
             tilt *= mv * fwd.signum();
             let stance = v3(an.x * lerp(0.7, 0.5, mv) + s * (a.aim * 0.05 + crouch * 0.04), an.y + lift, an.z - s * (a.aim * 0.12 + crouch * 0.14) * (1.0 - mv));
+            let stance = stance + v3(s * 0.05, 0.0, if side == 0 { -0.17 } else { 0.2 }) * (w.guard * (1.0 - mv));
             let mut foot = stance + v3(a.dir.x * along, 0.0, -fwd * along);
             if a.air > 0.0 {
-                let hang = v3(an.x * 1.1, top.y - 0.72 + s * 0.08, an.z - 0.1 - s * 0.16);
+                let hang = v3(an.x * 1.1, top.y - 0.72 + s * 0.08, an.z - 0.1 - s * 0.16).lerp(v3(an.x * 0.8, top.y - 0.83, an.z + 0.1 + s * 0.02), a.grab);
                 foot = foot.lerp(hang, a.air);
-                tilt = lerp(tilt, -0.5, a.air);
+                tilt = lerp(tilt, lerp(-0.5, -0.8, a.grab), a.air);
             }
             if a.kick > 0.0 && s > 0.0 {
                 let through = lerp(0.62, -0.4, smooth(0.9, 0.5, a.kick));
                 foot = foot.lerp(v3(an.x * 0.6, an.y + 0.1 + 0.16 * (0.62 - through), an.z - 0.62 + through), smooth(0.0, 0.35, a.kick) * smooth(1.0, 0.92, a.kick).max(0.5));
+            }
+            let blow = w.feet.at(side);
+            if blow.1 > 0.0 {
+                foot = foot.lerp(blow.0, blow.1);
+                tilt = lerp(tilt, 0.15, blow.1);
             }
             let mut pole = v3(s * 0.12, 0.0, -1.0);
             if let Some(q) = a.saddle {
@@ -676,6 +796,12 @@ impl Body {
             root = Xf::axis(UP, (a.seed - 0.5) * 1.2 * k).then(Xf::axis(X, way * k * 1.52));
             root.t = v3(0.0, k * if way > 0.0 { 0.13 } else { 0.15 } + water * k * 1.15, 0.0);
         }
+        if w.spin != 0.0 || w.tumble != 0.0 {
+            // Thrown, a body turns about its hips rather than its heels.
+            let r = Xf::axis(UP, w.spin).then(Xf::axis(X, w.tumble));
+            let pivot = v3(hips.t.x, lerp(hips.t.y, 0.17, w.low) + w.lift, hips.t.z);
+            root = Xf { t: pivot - r.dir(hips.t), ..r };
+        }
         let mut bones = Vec::with_capacity(BONES * 3);
         for (i, m) in g.iter_mut().enumerate() {
             *m = root.then(*m);
@@ -699,7 +825,14 @@ impl Body {
         } else {
             Xf { t: palm, ..dir }
         };
-        Posed { bones, hand, crown, chest: *torso, cup }
+        let fists = [(9, 0usize), (14, 1)].map(|(i, side)| {
+            let f = FINGERS.at(side);
+            let y = (self.j(i + 1) - self.j(i)).norm();
+            let thumb = self.j(f + 3) - self.j(f + 11);
+            let z = (thumb - y * thumb.dot(y)).norm() * -1.0;
+            g.at(i).then(Xf { x: y.cross(z), y, z, t: V3::default() })
+        });
+        Posed { bones, hand, crown, chest: *torso, cup, fists }
     }
 
     /// The skin in a pose, as loose points.
@@ -715,6 +848,22 @@ impl Body {
                 })
             })
             .collect()
+    }
+    /// All ten fingertips of a posed body.
+    #[cfg(test)]
+    pub fn tips(&self, bones: &[[f32; 4]]) -> [[V3; 5]; 2] {
+        let row = |r: usize| bones.get(r).copied().unwrap_or_default();
+        let put = |i: usize, p: V3| {
+            v3(
+                [p.x, p.y, p.z, 1.0].iter().zip(row(i * 3)).map(|(a, b)| a * b).sum(),
+                [p.x, p.y, p.z, 1.0].iter().zip(row(i * 3 + 1)).map(|(a, b)| a * b).sum(),
+                [p.x, p.y, p.z, 1.0].iter().zip(row(i * 3 + 2)).map(|(a, b)| a * b).sum(),
+            )
+        };
+        [0, 1].map(|side| {
+            let f = FINGERS.at(side);
+            [(f + 4, f + 5), (f + 6, f + 7), (f + 9, f + 10), (f + 12, f + 13), (f + 1, f + 2)].map(|(b, c)| put(c, self.j(c) + (self.j(c) - self.j(b)) * 0.85))
+        })
     }
     pub fn hip(&self) -> V3 {
         self.j(0)
@@ -770,15 +919,22 @@ pub enum Dress {
     Pupil,
     /// Work vest of the crews who update street cabinets.
     Tech,
+    /// Vest and cap of a delivery firm.
+    Courier,
     /// Bus drivers: glasses, a light shirt and dark trousers.
     Driver,
+    /// Traffic police, traffic gendarmes, ambulance crews and tow truck drivers.
+    Warden,
+    Ranger,
+    Medic,
+    Tow,
 }
 /// Selim in his nightclothes.
 pub const NIGHT: usize = 18;
 pub fn body_for(dress: Dress, seed: u32, count: usize) -> usize {
     match dress {
         Dress::Hero => 0,
-        Dress::Police | Dress::Gendarme | Dress::Tech | Dress::Driver => 5,
+        Dress::Police | Dress::Gendarme | Dress::Tech | Dress::Courier | Dress::Driver | Dress::Warden | Dress::Ranger | Dress::Medic | Dress::Tow => 5,
         Dress::Wife => crate::spouse::BODY,
         Dress::Swim => 19 + hash(seed ^ 78) as usize % 4,
         Dress::Pupil => 23 + hash(seed ^ 79) as usize % 4,
@@ -820,8 +976,12 @@ pub fn palette(dress: Dress, seed: u32) -> [[f32; 4]; 16] {
         }
         // One school shirt for all, trousers of the same cloth.
         Dress::Pupil => (0x7fa3b8, 0x2b3444, r.pick(&[0x22242a, 0xd9d6cf, 0x7a2f2a, 0x31507a]), 0xe4e0d6, 0xe4e0d6, 0x333333),
+        Dress::Warden => (0x22304e, 0x1b2335, 0x161618, 0xdddddd, 0xc3d42c, 0xf0f0ec),
+        Dress::Ranger => (0x6b6a48, 0x59583b, 0x1c1a17, 0xdddddd, 0xc3d42c, 0x55573a),
+        Dress::Medic => (0xb8402c, 0x2a3448, 0x1a1a1c, 0xe6e6e2, 0xd2552f, 0xb8402c),
+        Dress::Tow => (0x3c4650, 0x2b3038, 0x2b211a, 0xd9d6cf, 0xd98a1e, 0x2b3038),
         Dress::Driver => (0xa9c0d4, 0x232b3a, 0x1a1a1c, 0xa9c0d4, 0xa9c0d4, 0x333333),
-        Dress::Tech => (0x3c4650, 0x2f3a4c, 0x3a2c20, 0xd9d6cf, 0xd9702a, 0xe6e2d8),
+        Dress::Tech | Dress::Courier => (0x3c4650, 0x2f3a4c, 0x3a2c20, 0xd9d6cf, 0xd9702a, 0xe6e2d8),
         Dress::Civil => (r.pick(&top), r.pick(&low), r.pick(&shoe), r.pick(&[0xd9d6cf, 0x9fb0c0, 0xcfc3ae, 0x3a3a3e]), r.pick(&[0x6a2d2c, 0x28384f, 0x4a4a4a]), 0x333333),
     };
     let iris = c(
@@ -848,6 +1008,9 @@ pub fn palette(dress: Dress, seed: u32) -> [[f32; 4]; 16] {
         (13, c(0xb9b19f, 0.6)),
     ] {
         put(&mut p, i, v);
+    }
+    if dress == Dress::Courier {
+        put(&mut p, 9, crate::courier::cloth(seed as usize % crate::courier::CREWS));
     }
     if dress == Dress::Wife {
         put(&mut p, 1, c(0x9f9078, 0.3));

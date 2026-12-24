@@ -34,6 +34,9 @@ export fn mn_audio_open(cb: audio.Fill) callconv(.c) u32 {
 export fn mn_audio_close() callconv(.c) void {
     audio.close();
 }
+export fn mn_font_add(bytes: [*]const u8, len: u32) callconv(.c) void {
+    platform.fontAdd(bytes, len);
+}
 export fn mn_font_open(face: [*:0]const u16, px: i32, weight: i32, ascent: *i32, line: *i32) callconv(.c) u32 {
     return platform.fontOpen(face, px, weight, ascent, line);
 }

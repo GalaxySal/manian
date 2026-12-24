@@ -72,7 +72,7 @@ fn draw(k: Fit) -> [f32; 3] {
 impl Game {
     /// The home of the player's own they are standing in.
     fn home_here(&self) -> Option<u32> {
-        self.room.as_ref().map(|r| r.building.id).filter(|id| self.homes.contains(id))
+        self.room.as_ref().map(|r| r.home).filter(|id| self.homes.contains(id))
     }
     fn has(&self, k: Fit) -> bool {
         self.room.as_ref().is_some_and(|r| r.fixtures.iter().any(|f| f.kind == k))
@@ -97,7 +97,7 @@ impl Game {
     }
     /// Why something cannot be switched on just now.
     pub fn no_supply(&self, k: Fit) -> Option<&'static str> {
-        if wired(k) && self.fuse_off() {
+        if (wired(k) || k == Fit::Tower) && self.fuse_off() {
             return Some(tr("Sigorta kapalı. Elektrik kutusu mutfakta.", "The fuse is off. The fuse box is in the kitchen."));
         }
         (matches!(k, Fit::Stove | Fit::Boiler) && self.utility.sealed() && self.home_here().is_some())

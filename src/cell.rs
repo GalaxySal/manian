@@ -4,7 +4,6 @@ use crate::audio::{self, RATE, Snd};
 use crate::cargo::{FIRMS, Record};
 use crate::city::Use;
 use crate::game::{After, Game};
-use crate::interior::Fit;
 use crate::math::*;
 use crate::ui::tr;
 use crate::voice;
@@ -32,7 +31,7 @@ pub struct Call {
     pub time: f32,
     pub answer: Option<[&'static str; 2]>,
 }
-pub const SERVICES: [[&str; 2]; 3] = [["Kordon Taksi", "Kordon Cabs"], ["Yol Yardım", "Roadside Help"], ["112 Acil", "112 Emergency"]];
+pub const SERVICES: [[&str; 2]; 4] = [["Kordon Taksi", "Kordon Cabs"], ["Yol Yardım", "Roadside Help"], ["112 Acil", "112 Emergency"], crate::longhaul::SCHOOL];
 const TOW: i64 = 180;
 const MEDIC: i64 = 120;
 /// Seconds of ringing before an answer.
@@ -59,7 +58,6 @@ pub struct Cell {
     pub call: Option<Call>,
     /// Station playing on the phone's own speaker, counted from one.
     pub tune: usize,
-    pub charge: f32,
     /// The charger fixture the phone lies on.
     pub plug: Option<usize>,
     pub silent: bool,
@@ -67,7 +65,7 @@ pub struct Cell {
     pub wall: usize,
     /// Name of the photograph behind the apps; empty for a painted one.
     pub photo: String,
-    pub firms: [Record; 4],
+    pub firms: [Record; crate::cargo::FIRMS.len()],
     /// What the next change of the balance is for.
     pub why: Option<Pair>,
     /// Seconds a new message stays on screen while the phone is away.
@@ -87,7 +85,6 @@ impl Default for Cell {
             calls: VecDeque::new(),
             call: None,
             tune: 0,
-            charge: 0.86,
             plug: None,
             silent: false,
             dark: false,
@@ -105,7 +102,7 @@ impl Default for Cell {
 }
 
 /// Notes of (hertz, start, length) mixed into a clip.
-fn melody(notes: &[(f32, f32, f32)], soft: f32) -> audio::Clip {
+pub fn melody(notes: &[(f32, f32, f32)], soft: f32) -> audio::Clip {
     let end = notes.iter().map(|n| n.1 + n.2).fold(0.0, f32::max);
     let out = (0..(end * RATE) as usize).map(|i| {
         let t = i as f32 / RATE;
@@ -223,6 +220,7 @@ impl Game {
                 self.blackout = 1.0;
                 ["Ekibimiz sizi yerinde tedavi etti.", "Our crew has treated you on the spot."]
             }
+            3 => self.enrol(),
             HER => self.ring_mate(),
             k => self.sign_on(k - SERVICES.len()),
         }
@@ -254,21 +252,9 @@ impl Game {
     }
 
     pub fn run_cell(&mut self, dt: f32) {
-        let there = |r: &crate::interior::Interior| self.cell.plug.and_then(|i| r.fixtures.get(i)).is_some_and(|f| f.kind == Fit::Charger);
-        if self.cell.plug.is_some() && (self.cell.on || !self.room.as_ref().is_some_and(there)) {
-            // Nobody leaves the house without the phone.
-            self.cell.plug = None;
-        }
-        let gain = if self.cell.plug.is_some() {
-            1.0 / 110.0
-        } else if self.riding_car().is_some_and(|c| c.car.kind != crate::cars::BIKE) {
-            1.0 / 300.0
-        } else {
-            0.0
-        };
-        let drain = 1.0 / 28_000.0 + if self.cell.on { 1.0 / 5_400.0 } else { 0.0 } + if self.cell.tune > 0 { 1.0 / 9_000.0 } else { 0.0 };
-        self.run_battery(gain, drain * (1.0 - 0.1 * self.runs(crate::rollout::PHONE)), dt);
-        if self.cell.charge <= 0.0 {
+        let slept = std::mem::take(&mut self.mains.slept[0]);
+        self.run_mains(dt / crate::power::HOUR + slept);
+        if self.mains.phone.charge <= 0.0 {
             self.cell.tune = 0;
             self.cell.lens = None;
         }
@@ -293,7 +279,7 @@ impl Game {
         }
         // The next chapter writes in once the last one has settled.
         let next = self.next_story().and_then(|i| self.missions.get(i)).filter(|m| m.id != self.cell.told);
-        if let Some(m) = next.filter(|_| self.script.is_none() && self.blackout <= 0.0 && self.me.hp > 0.0) {
+        if let Some(m) = next.filter(|_| self.script.is_none() && self.blackout <= 0.0 && self.me.hp > 0.0 && self.mains.phone.charge > 0.0) {
             let (id, letter, at) = (m.id.clone(), m.letter.clone(), m.at);
             self.cell.delay -= dt;
             if self.cell.delay <= 0.0 {
@@ -339,10 +325,11 @@ impl Game {
     pub fn save_cell(&self, m: &mut BTreeMap<String, String>) {
         let clean = |s: &str| s.replace(['|', '\u{1f}', '\n'], " ");
         let c = &self.cell;
-        m.insert("cell".into(), format!("{} {} {} {} {}", c.charge, u8::from(c.silent), u8::from(c.dark), c.wall, c.tune));
+        m.insert("cell".into(), format!("{} {} {} {} {}", self.mains.phone.charge, u8::from(c.silent), u8::from(c.dark), c.wall, c.tune));
         m.insert("cell_photo".into(), c.photo.clone());
         m.insert("cell_told".into(), c.told.clone());
         m.insert("cell_firms".into(), c.firms.iter().map(|r| format!("{} {}", r.done, r.stars)).collect::<Vec<_>>().join(" "));
+        m.insert("cell_book".into(), HER.to_string());
         m.insert("cell_calls".into(), c.calls.iter().map(|(k, t)| format!("{k} {t}")).collect::<Vec<_>>().join("|"));
         let mail = c.inbox.iter().map(|t| {
             let at = t.at.map_or(String::new(), |p| format!("{} {}", p.x, p.y));
@@ -356,7 +343,7 @@ impl Game {
         let mut c = Cell::default();
         let base = crate::config::list(m, "cell");
         if let [charge, silent, dark, wall, tune] = base[..] {
-            c.charge = charge.clamp(0.0, 1.0);
+            self.mains.phone.charge = charge.clamp(0.0, 1.0);
             (c.silent, c.dark) = (silent > 0.5, dark > 0.5);
             c.wall = wall as usize;
             c.tune = (tune as usize).min(crate::radio::STATIONS.len());
@@ -366,12 +353,11 @@ impl Game {
         for (r, v) in c.firms.iter_mut().zip(crate::config::list(m, "cell_firms").as_chunks::<2>().0) {
             *r = Record { done: v[0] as u32, stars: v[1].clamp(0.0, 5.0) };
         }
+        // Her number is the last; services and firms that came later pushed the others back.
+        let book: usize = m.get("cell_book").and_then(|v| v.parse().ok()).unwrap_or(7);
+        let number = |k: usize| if k == book { HER } else { k + usize::from(k >= 3 && book < 12) };
         let rows = |k: &str| m.get(k).map(|v| v.split('|').filter(|s| !s.is_empty()).map(String::from).collect::<Vec<_>>()).unwrap_or_default();
-        c.calls = rows("cell_calls")
-            .iter()
-            .filter_map(|r| r.split_once(' ').and_then(|(k, t)| Some((k.parse().ok()?, t.to_string()))))
-            .filter(|r: &(usize, String)| r.0 < SERVICES.len() + FIRMS.len())
-            .collect();
+        c.calls = rows("cell_calls").iter().filter_map(|r| r.split_once(' ').and_then(|(k, t)| Some((k.parse().ok().map(number)?, t.to_string())))).filter(|r: &(usize, String)| r.0 <= HER).collect();
         for r in rows("cell_inbox") {
             if let [a, b, x, y, stamp, read, at] = r.split('\u{1f}').collect::<Vec<_>>()[..] {
                 let at = at.split_once(' ').and_then(|(x, y)| Some(v2(x.parse().ok()?, y.parse().ok()?)));

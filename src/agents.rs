@@ -3,11 +3,13 @@ use crate::audio::{self, Snd};
 use crate::cars::{self, SPECS};
 use crate::face;
 use crate::game::{Game, Mark};
+use crate::lorry::{Bed, Form};
 use crate::math::*;
+use crate::patrol::Sin;
 use crate::people::{Anim, Dress, Hold, body_for, palette};
 use crate::phys::{Car, Controls, SEA, ray, slide, tread};
 use crate::weapons;
-use crate::world::{self, ALLEY, COUNTRY, HALF_W, LANE, WALK_W, World, ci};
+use crate::world::{self, ALLEY, AVENUE, COUNTRY, HALF_W, LANE, STREET, WALK_W, World, Zone, ci};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 
@@ -22,6 +24,8 @@ pub enum Role {
     Loose,
     /// A tractor at work in a field.
     Field,
+    /// A trailer hanging on a tractor unit.
+    Towed,
 }
 #[derive(Clone, Copy, Default)]
 pub struct Rider {
@@ -60,6 +64,20 @@ pub struct Unit {
     pub pass: f32,
     /// Line and stops of a bus.
     pub run: Option<Box<crate::bus::Run>>,
+    /// Whether the driver ignores limits and late lights, what a patrol has seen of it, and hazard or warning lights.
+    pub wild: bool,
+    pub sin: Sin,
+    pub blink: bool,
+    /// For trailers: what they hang on and what they carry.
+    pub tow: Option<Box<crate::semi::Tow>>,
+}
+impl Unit {
+    /// Everything a saved game keeps of a vehicle; the plate is split so that it survives as numbers.
+    pub fn row(&self) -> String {
+        let c = &self.car;
+        let v = [c.kind as f32, c.pos.x, c.pos.z, c.yaw, c.health, c.tint[0], c.tint[1], c.tint[2], f32::from(c.livery), (c.plate / 4096) as f32, (c.plate % 4096) as f32, c.mud];
+        format!("{} {}", v.map(|x| x.to_string()).join(" "), c.bed.words())
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Mind {
@@ -84,8 +102,16 @@ pub enum Mind {
     Queue,
     /// Works at a street cabinet.
     Crew,
+    /// Brings a parcel, moved by src/courier.rs.
+    Courier,
+    /// On duty beside the road; moved by src/patrol.rs.
+    Warden,
+    /// Loads and unloads a lorry; moved by src/haul.rs.
+    Loader,
     /// Selim's wife, moved by src/spouse.rs.
     Mate,
+    /// Fists up, or on the floor; moved by src/fight.rs.
+    Brawl,
     Dead,
 }
 pub struct Person {
@@ -116,6 +142,11 @@ pub struct Person {
     pub lie: Option<Xf>,
     /// Which way to turn once arrived.
     pub turn: Option<f32>,
+    /// Who somebody is for good, none for people of the moment; and how long they still stand still for a talk.
+    pub soul: u32,
+    pub heed: f32,
+    /// Lives in the block Selim is in; moved by src/neighbours.rs and never harmed.
+    pub tenant: bool,
 }
 impl Person {
     /// Lets go of whatever a farm hand was doing, ready to run off like anyone else.
@@ -171,6 +202,9 @@ impl Person {
             looted: false,
             lie: None,
             turn: None,
+            soul: 0,
+            heed: 0.0,
+            tenant: false,
         }
     }
     fn emote(&mut self) {
@@ -230,6 +264,8 @@ const GRIP: f32 = 2.6;
 /// What a driver sees of another car.
 struct Other {
     id: u32,
+    /// The unit that pulls it, for a trailer.
+    by: u32,
     pos: V3,
     vel: V3,
     dir: V2,
@@ -240,9 +276,15 @@ struct Other {
     /// Speed it settles at on this road.
     pace: f32,
 }
+impl Other {
+    fn part_of(&self, id: u32) -> bool {
+        self.id == id || self.by == id
+    }
+}
 
 /// Adds the next road's lane, rounding the corner between them with an arc the car can follow.
-fn join(path: &mut VecDeque<V2>, next: &[V2]) {
+/// A rig turns right late and wide, so that its trailer clears the corner.
+fn join(path: &mut VecDeque<V2>, next: &[V2], rig: bool) {
     let n = path.len();
     let ends = (n.checked_sub(2).and_then(|k| path.get(k)).copied(), path.back().copied(), next.first().copied(), next.get(1).copied());
     let (Some(a), Some(b), Some(c), Some(d)) = ends else {
@@ -264,7 +306,9 @@ fn join(path: &mut VecDeque<V2>, next: &[V2]) {
         path.extend(next);
     } else {
         let corner = b + d1 * ((c - b).cross(d2) / d1.cross(d2));
-        let r = if right { 6.0 } else { 8.5 };
+        let late = if rig && right { 2.4 } else { 0.0 };
+        let corner = corner + d1 * late;
+        let r = if right { if rig { 7.0 } else { 6.0 } } else { 8.5 };
         let leg = r * (turn * 0.5).tan();
         let (from, to) = (corner - d1 * leg, corner + d2 * leg);
         while path.len() > 1 && path.back().is_some_and(|q| (*q - from).dot(d1) > -0.4) {
@@ -276,7 +320,7 @@ fn join(path: &mut VecDeque<V2>, next: &[V2]) {
             let (s, c) = (k as f32 / 8.0 * turn).sin_cos();
             mid - n * (r * c) + d1 * (r * s)
         }));
-        path.extend(next.iter().filter(|q| (**q - to).dot(d2) > 0.4));
+        path.extend(next.iter().filter(|q| (**q - to).dot(d2) > 0.4).map(|q| *q + d1 * (late * (1.0 - smooth(4.0, 26.0, (*q - to).dot(d2))))));
     }
 }
 /// Samples the lane every metre and a half: distance, point, direction.
@@ -325,13 +369,20 @@ pub fn limit(class: u8) -> f32 {
 pub fn pace_of(kind: usize, class: u8) -> f32 {
     match kind {
         cars::BIKE => limit(class).min(5.8),
+        cars::TRACTOR => limit(class).min(7.5),
         // Loaded lorries and old cars hold everyone up out of town.
-        cars::TRUCK | cars::CLASSIC if class >= COUNTRY => limit(class) * 0.6,
+        cars::TRUCK | cars::HEAVY | cars::CLASSIC if class >= COUNTRY => limit(class) * 0.6,
+        cars::RIG => limit(class) * 0.74,
+        cars::LIGHT => limit(class) * 0.85,
         _ => limit(class),
     }
 }
 /// Route over the road graph; costs are travel times.
 pub fn route(w: &World, from: usize, to: usize) -> Vec<usize> {
+    route_by(w, from, to, false)
+}
+/// The same, keeping out of narrow streets for a `rig`.
+pub fn route_by(w: &World, from: usize, to: usize, rig: bool) -> Vec<usize> {
     let goal = w.node(to);
     let mut best: HashMap<usize, (f32, usize)> = HashMap::from([(from, (0.0, from))]);
     let mut heap = BinaryHeap::from([(Reverse(0u32), from)]);
@@ -357,7 +408,7 @@ pub fn route(w: &World, from: usize, to: usize) -> Vec<usize> {
         let p = w.node(n);
         for (m, _, _, class) in w.neighbours(n) {
             let q = w.node(m);
-            let cost = here + (q - p).len() / limit(class);
+            let cost = here + (q - p).len() / limit(class) * if rig && class < AVENUE { 5.0 } else { 1.0 };
             if best.get(&m).is_none_or(|b| cost < b.0 - 1e-3) {
                 best.insert(m, (cost, n));
                 heap.push((Reverse(((cost + (goal - q).len() / 27.0) * 64.0) as u32), m));
@@ -393,8 +444,22 @@ impl Game {
         self.ids += 1;
         self.ids
     }
+    /// Puts a saved vehicle back where it stood.
+    pub fn add_row(&mut self, v: &[f32]) -> Option<u32> {
+        if v.len() < 12 || v.at(0) as usize >= cars::COUNT {
+            return None;
+        }
+        let i = self.add_car(v.at(0) as usize, v3(v.at(1), 0.0, v.at(2)), v.at(3), Role::Loose, 1);
+        let u = self.cars.get_mut(i)?;
+        u.touched = true;
+        u.car.health = v.at(4);
+        (u.car.tint, u.car.livery) = ([v.at(5), v.at(6), v.at(7), 0.86], v.at(8) as u8);
+        (u.car.plate, u.car.mud) = (v.at(9) as u32 * 4096 + v.at(10) as u32, v.at(11));
+        u.car.bed = crate::lorry::Bed::read(v.get(12..).unwrap_or(&[]));
+        Some(u.car.id)
+    }
     pub fn add_car(&mut self, kind: usize, pos: V3, yaw: f32, role: Role, seed: u32) -> usize {
-        if !matches!(role, Role::Traffic | Role::Parked) {
+        if !matches!(role, Role::Traffic | Role::Parked | Role::Towed) {
             // Whoever needs a car here finds the place free.
             self.cars.retain(|c| c.role != Role::Parked || c.touched || !overlap(kind, pos, yaw, &c.car));
         }
@@ -411,10 +476,19 @@ impl Game {
         {
             (car.livery, car.tint) = (livery, tint);
         }
+        if matches!(kind, cars::LIGHT | cars::HEAVY) {
+            let seen = matches!(role, Role::Traffic | Role::Parked);
+            car.bed = if seen { Bed::seen(kind, seed) } else { Bed::new(Form::of(kind, seed)) };
+            if let Some((livery, tint)) = crate::cargo::marked_lorry(car.bed.form, seed).filter(|_| seen) {
+                (car.livery, car.tint) = (livery, tint);
+            }
+        }
+        car.plate = self.register(kind, seed, pos.xz());
+        car.mud = crate::plates::grime(kind, seed);
         self.cars.push(Unit { car, role, think: unit(hash(id)), ..Unit::default() });
         self.cars.len() - 1
     }
-    fn pick_edge(&mut self, near: f32, far: f32, min: u8) -> Option<(usize, usize, V2)> {
+    pub fn pick_edge(&mut self, near: f32, far: f32, min: u8) -> Option<(usize, usize, V2)> {
         let a = self.rng.range(0.0, TAU);
         let p = self.focus.xz() + v2(a.cos(), a.sin()) * self.rng.range(near, far);
         let mut list = self.world.edges_near(p);
@@ -467,8 +541,9 @@ impl Game {
                 && (own == 0 || self.world.block_at(p).is_some() || self.world.zone.at(ci(i, j)).paved())
             {
                 let id = self.next_id();
-                let seed = self.rng.u32();
-                let mut q = Person::new(id, Dress::Civil, seed, p.at(self.world.height(p)), self.bodies.len());
+                let soul = self.neighbour_at(p);
+                let mut q = Person::new(id, Dress::Civil, soul, p.at(self.world.height(p)), self.bodies.len());
+                q.soul = soul;
                 (q.from, q.to) = (a, b);
                 let off = q.side;
                 if let Some((t, class)) = track(&self.world, a, b, |c| off * (HALF_W.at(c as usize) + WALK_W.at(c as usize).max(1.4) * 0.55), 6.0) {
@@ -502,12 +577,20 @@ impl Game {
                 cars::BIKE
             } else if roll > 0.96 {
                 cars::MOTO
-            } else if class == 5 && roll < 0.22 {
+            } else if class >= COUNTRY && roll < 0.27 && seed % 3 < 2 && self.room_for_rig() && !self.cars.iter().any(|c| (c.car.pos.xz() - *p).len() < 34.0) {
+                cars::RIG
+            } else if class == 5 && roll < 0.22 || class == COUNTRY && roll < 0.05 {
                 cars::TRUCK
+            } else if class == COUNTRY && roll < 0.1 {
+                cars::TRACTOR
+            } else if class >= COUNTRY && roll < 0.34 {
+                if seed.is_multiple_of(5) { cars::LIGHT } else { cars::HEAVY }
             } else if (1..=3).contains(&own) && roll < 0.07 {
                 cars::BUS
             } else if (1..=3).contains(&own) && roll < 0.2 {
                 cars::TAXI
+            } else if (0.2..0.255).contains(&roll) {
+                if class >= AVENUE && seed.is_multiple_of(4) { cars::HEAVY } else { cars::LIGHT }
             } else {
                 [cars::HATCH, cars::SEDAN, cars::CLASSIC, cars::SUV, cars::HATCH, cars::VAN, cars::PICKUP, cars::SEDAN, cars::CLASSIC, cars::COUPE].at(self.rng.below(range))
             };
@@ -519,16 +602,27 @@ impl Game {
                 u.car.vel = u.car.forward() * (u.limit * 0.6);
                 u.car.rpm = 1500.0;
                 u.car.tilt.y = 0.0;
+                u.wild = !matches!(kind, cars::BIKE | cars::BUS | cars::TRACTOR | cars::TAXI | cars::RIG) && hash(seed ^ 0x3e).is_multiple_of(6);
+            }
+            if kind == cars::RIG {
+                self.dress_rig(i, seed);
             }
         }
         if self.tick.is_multiple_of(11) {
             self.park(here);
+            self.park_rigs(here);
         }
         let far = |p: V3, l: f32| (p.xz() - here).len() > l;
         let marked = self.script.as_ref().map_or(0, |s| s.car);
-        let (mine, bus) = (self.last_car, self.bus.id);
+        let (mine, bus, garage) = (self.last_car, self.bus.id, &self.mall.garage);
+        let work = self.job.as_ref().map_or([0; 2], |j| [j.load.car, j.load.lent]);
         self.cars.retain(|c| {
-            let keep = matches!(c.role, Role::Player | Role::Script) || c.car.id == bus || c.car.id == marked || c.car.id == mine;
+            let keep = matches!(c.role, Role::Player | Role::Script | Role::Towed)
+                || c.car.id != 0 && work.contains(&c.car.id)
+                || c.car.id == bus
+                || c.car.id == marked
+                || c.car.id == mine
+                || garage.iter().any(|o| o.id == c.car.id);
             let reach = match c.role {
                 Role::Traffic => 260.0,
                 Role::Police => 330.0,
@@ -540,6 +634,9 @@ impl Game {
             let gone = c.role == Role::Traffic && c.lost >= 2.0 && !c.touched && (d.len() > 90.0 || d.dot(self.cam.z) > 6.0);
             keep || !(gone || far(c.car.pos, reach))
         });
+        // A trailer goes with the unit that pulls it.
+        let units: Vec<u32> = self.cars.iter().filter(|c| c.car.kind == cars::RIG).map(|c| c.car.id).collect();
+        self.cars.retain(|c| c.role != Role::Towed || c.touched || c.tow.as_ref().is_some_and(|t| units.contains(&t.by)));
         self.people.retain(|p| p.script || p.inside || (!far(p.pos, if p.mind == Mind::Cop { 160.0 } else { 125.0 }) && !(p.mind == Mind::Dead && p.timer <= 0.0)));
     }
 
@@ -559,7 +656,7 @@ impl Game {
                 let key = ((p.x * 2.0) as i32, (p.z * 2.0) as i32);
                 let h = hash2(key.0, key.1, 91);
                 let d = (p.xz() - here).len();
-                if d < 120.0 && h % 100 < 58 && !self.taken.contains(&key) && !self.bays.contains(&key) && !bay(*p) {
+                if d < 120.0 && h % 100 < 58 && !self.patrol.keeps(p.xz()) && !self.keeps_clear(p.xz()) && !self.taken.contains(&key) && !self.bays.contains(&key) && !bay(*p) {
                     fresh.push((*p, *yaw, key, h));
                 }
             }
@@ -567,6 +664,10 @@ impl Game {
         for (p, yaw, key, h) in fresh.into_iter().take(12) {
             let kind = [cars::HATCH, cars::SEDAN, cars::CLASSIC, cars::HATCH, cars::SUV, cars::SEDAN, cars::PICKUP, cars::CLASSIC, cars::COUPE, cars::HATCH, cars::VAN, cars::MOTO, cars::BIKE]
                 .at((h >> 8) as usize % 13);
+            // Lorries wait by the depots and in the villages.
+            let (i, j) = World::cell_of(p.xz());
+            let works = matches!(self.world.zone.at(ci(i, j)), Zone::Industry | Zone::Port | Zone::Village);
+            let kind = if works && h % 7 < 2 { cars::LIGHT } else { kind };
             self.bays.insert(key);
             if self.cars.iter().any(|c| c.spot == Some(key) || overlap(kind, p, yaw, &c.car)) {
                 continue;
@@ -587,18 +688,25 @@ impl Game {
     pub fn drive_all(&mut self, dt: f32) {
         let see = |c: &Unit| Other {
             id: c.car.id,
+            by: c.tow.as_ref().map_or(0, |t| t.by),
             pos: c.car.pos,
             vel: c.car.vel,
             dir: c.car.forward().xz().norm(),
             len: SPECS.get(c.car.kind).map_or(4.0, |s| s.l),
             wide: SPECS.get(c.car.kind).map_or(1.8, |s| s.w),
-            role: c.role,
+            role: if c.role == Role::Towed { Role::Traffic } else { c.role },
             turning: c.turning,
             pace: if c.role == Role::Traffic { c.limit } else { 0.0 },
         };
         let snapshot: Vec<Other> = self.cars.iter().map(see).collect();
         let afoot = self.riding.is_none() && self.room.is_none() && self.bus.step.is_none();
-        let walkers: Vec<(V3, V2)> = self.people.iter().filter(|p| p.alive() && !p.inside).map(|p| (p.pos, p.vel.xz())).chain(afoot.then_some((self.me.pos, self.me.vel.xz()))).collect();
+        let walkers: Vec<(V3, V2)> = self
+            .people
+            .iter()
+            .filter(|p| p.alive() && !p.inside && !matches!(p.mind, Mind::Warden | Mind::Loader))
+            .map(|p| (p.pos, p.vel.xz()))
+            .chain(afoot.then_some((self.me.pos, self.me.vel.xz())))
+            .collect();
         for i in 0..self.cars.len() {
             let Some(u) = self.cars.get(i) else { break };
             match u.role {
@@ -656,20 +764,24 @@ impl Game {
             }
         }
         if u.path.len() < 3 || u.path.back().is_some_and(|q| (*q - p).len() < 34.0) && u.path.len() < 40 {
-            let (from, to, long) = (u.from, u.to, matches!(u.car.kind, cars::BUS | cars::TRUCK));
+            let (from, to, long) = (u.from, u.to, matches!(u.car.kind, cars::BUS | cars::TRUCK | cars::HEAVY | cars::RIG));
+            let rig = self.cars.get(i).is_some_and(|u| u.car.kind == cars::RIG);
             // Buses and lorries keep to the wide roads while there is one.
-            let line = if self.cars.get(i).is_some_and(|u| u.car.kind == cars::BUS) { self.line_on(i, from, to) } else { None };
-            let next = line.or_else(|| self.choose(from, to, if long { 3 } else { 2 })).or_else(|| self.choose(from, to, 2)).unwrap_or(from);
+            let line = if self.cars.get(i).is_some_and(|u| u.car.kind == cars::BUS) { self.line_on(i, from, to) } else { self.round_on(i, to) };
+            let (w, id) = (self.world.clone(), self.cars.get(i).map_or(0, |u| u.car.id));
+            let line = line.or_else(|| self.patrol.escort(&w, id, to));
+            let next = line.or_else(|| self.choose(from, to, COUNTRY).filter(|_| rig)).or_else(|| self.choose(from, to, if long { 3 } else { 2 })).or_else(|| self.choose(from, to, 2)).unwrap_or(from);
             let ends = self.world.neighbours(to).count();
             let t = track(&self.world, to, next, |c| LANE.at(c as usize), if ends > 2 { 8.0 } else { 0.5 });
             if let (Some(u), Some((t, class))) = (self.cars.get_mut(i), t) {
-                join(&mut u.path, &t);
+                join(&mut u.path, &t, rig);
                 (u.from, u.to) = (to, next);
                 u.limit = pace_of(u.car.kind, class);
             }
         }
         let clock = self.age;
-        let berth = self.pull_in(i, dt);
+        let berth = self.pull_in(i, dt).or_else(|| self.van_berth(i)).or_else(|| self.cars.get_mut(i).and_then(|u| self.patrol.berth(u)));
+        let off_kerb = self.van_leaving(i) || self.cars.get(i).is_some_and(|u| self.patrol.leaving(u.car.id));
         let class = self.cars.get(i).and_then(|u| self.world.neighbours(u.from).find(|n| n.0 == u.to)).map(|n| n.3);
         let Some(u) = self.cars.get_mut(i) else { return Controls::default() };
         let v = u.car.speed();
@@ -680,7 +792,7 @@ impl Game {
         let nose = p + ahead * (size + v.max(0.0) * 0.35);
         let room = all
             .iter()
-            .filter(|o| o.vel.len2() < 0.1 && !matches!(o.role, Role::Traffic | Role::Police) && ahead.dot(o.dir).abs() > 0.75)
+            .filter(|o| !o.part_of(u.car.id) && o.vel.len2() < 0.1 && !matches!(o.role, Role::Traffic | Role::Police) && ahead.dot(o.dir).abs() > 0.75)
             .filter(|o| (nose - o.pos.xz()).dot(o.dir).abs() < o.len * 0.5 + 3.5)
             .map(|o| {
                 let n = o.dir.perp() * (p - o.pos.xz()).dot(o.dir.perp()).signum();
@@ -689,8 +801,18 @@ impl Game {
             })
             .fold(0.0, |a: f32, b| if b.abs() > a.abs() { b } else { a });
         let steer = (steer + room).clamp(-1.0, 1.0);
-        let leaving = u.wait < 6.0 && u.run.as_ref().is_some_and(|r| r.leaving());
-        let mut want = if off > 0.6 { 3.0 } else { u.limit * if u.pass > 0.0 { 1.25 } else { 1.0 } };
+        let leaving = u.wait < 6.0 && (off_kerb || u.run.as_ref().is_some_and(|r| r.leaving()));
+        let hurry = if u.pass > 0.0 {
+            1.25
+        } else if u.wild {
+            1.38
+        } else {
+            1.0
+        };
+        let mut want = if off > 0.6 { 3.0 } else { (u.limit * hurry).min(self.patrol.slow(p)) };
+        if u.wild && v > u.limit * 1.2 {
+            u.sin = Sin::Speed;
+        }
         // Speed that still allows a gentle stop after `gap` metres.
         let within = |gap: f32, end: f32| (end * end + 2.0 * SOFT * gap.max(0.0)).sqrt();
 
@@ -711,7 +833,7 @@ impl Game {
         let mut yields = false;
         for o in all {
             let d = o.pos.xz() - p;
-            if o.id == u.car.id || d.len() > horizon + 14.0 {
+            if o.part_of(u.car.id) || d.len() > horizon + 14.0 {
                 continue;
             }
             let half = (o.len * 0.5 - 0.9).max(0.0);
@@ -785,7 +907,7 @@ impl Game {
                 && all.iter().any(|o| {
                     let c = o.pos.xz() + o.vel.xz() * t;
                     let half = (o.len * 0.5 - 0.3).max(0.0);
-                    o.id != u.car.id && (o.pos.xz() - p).len() < size + 16.0 && (-2..=2).any(|j| hit(c + o.dir * (half * j as f32 * 0.5), o.wide * 0.5))
+                    !o.part_of(u.car.id) && (o.pos.xz() - p).len() < size + 16.0 && (-2..=2).any(|j| hit(c + o.dir * (half * j as f32 * 0.5), o.wide * 0.5))
                 });
             if people || cars {
                 want = want.min(if t < 0.7 { 0.0 } else { within(run - 1.0, 0.0) }.max(creep));
@@ -798,7 +920,7 @@ impl Game {
             && v < 1.5
             && all.iter().any(|o| {
                 let d = o.pos.xz() - p;
-                o.id != u.car.id && o.vel.xz().dot(fwd) > 2.0 && (-26.0..size + 2.0).contains(&d.dot(fwd)) && (0.5..5.0).contains(&-d.dot(fwd.perp()))
+                !o.part_of(u.car.id) && o.vel.xz().dot(fwd) > 2.0 && (-26.0..size + 2.0).contains(&d.dot(fwd)) && (0.5..5.0).contains(&-d.dot(fwd.perp()))
             })
         {
             want = 0.0;
@@ -825,11 +947,33 @@ impl Game {
             let ns = f.y.abs() > f.x.abs();
             let phase = ((clock + unit(hash(node.x as u32)) * 20.0) / 11.0).fract();
             let green = if ns { phase < 0.4 } else { (0.5..0.9).contains(&phase) };
+            // The pause between the phases is when impatient drivers still go.
+            let late = u.wild && !green && if ns { phase < 0.45 } else { (0.9..0.95).contains(&phase) };
+            let green = self.patrol.flow(n, ns).unwrap_or_else(|| {
+                if late && gap < 1.0 && v > 3.0 {
+                    u.sin = Sin::Red;
+                }
+                green || late
+            });
             // Never stop inside the crossing: wait at the line until there is room behind it.
             let full = block.is_some_and(|b| b.1 < 1.5 && b.0 > gap - 2.0 && b.0 < gap + 11.0 + size * 2.0);
             if (!green || full) && v * v < 2.0 * HARD * gap.max(0.3) {
                 want = want.min(within(gap - 0.3, 0.0));
                 red |= gap < 4.0;
+            }
+        }
+
+        // Past an accident the two directions take turns.
+        if let Some(g) = self.patrol.gate(u.car.id, p, fwd, size) {
+            want = want.min(7.0);
+            if !g.go && v * v < 2.0 * HARD * g.gap.max(0.3) {
+                want = want.min(within(g.gap - 0.3, 0.0));
+                red |= g.gap < 4.0;
+            } else if g.go && g.round && g.gap < 5.0 && u.pass <= 0.0 {
+                let long = g.gap + size + 36.0;
+                let way = lane_ahead(&u.path, p, long + 4.0);
+                swing(&mut u.path, &way, LANE.at(class.unwrap_or(STREET) as usize) * 2.0, [g.gap.max(0.0), long]);
+                u.pass = 9.0;
             }
         }
 
@@ -860,7 +1004,7 @@ impl Game {
                 let d = o.pos.xz() - p;
                 let (on, off) = (d.dot(f), d.cross(f).abs());
                 let beside = d.cross(f).signum() == (f.perp() * -1.0).cross(f).signum() && off > 1.6;
-                o.id != u.car.id
+                !o.part_of(u.car.id)
                     && off < 9.0
                     && (beside && (-45.0..0.0).contains(&on)
                         || o.vel.xz().dot(f) < -0.5 && (0.0..need * 2.2).contains(&on)
@@ -891,7 +1035,7 @@ impl Game {
             let f = u.car.forward().xz();
             let clear = !all.iter().any(|o| {
                 let d = o.pos.xz() - p;
-                o.id != u.car.id && o.vel.xz().dot(f) < -1.0 && d.dot(f) > 0.0 && d.len() < 45.0
+                !o.part_of(u.car.id) && o.vel.xz().dot(f) < -1.0 && d.dot(f) > 0.0 && d.len() < 45.0
             });
             if clear {
                 sidestep(&mut u.path, p, f, gap + size + 1.6, long);
@@ -902,7 +1046,7 @@ impl Game {
             let f = u.car.forward().xz();
             let behind = all.iter().any(|o| {
                 let d = o.pos.xz() - p;
-                o.id != u.car.id && d.dot(f) < 0.0 && d.len() < size + o.len * 0.5 + 3.5
+                !o.part_of(u.car.id) && d.dot(f) < 0.0 && d.len() < size + o.len * 0.5 + 3.5
             });
             u.back = if behind { 0.0 } else { 1.1 };
             u.stuck = 7.0;
@@ -1124,13 +1268,18 @@ impl Game {
         }
         for i in 0..self.people.len() {
             let Some(p) = self.people.get(i) else { break };
-            if p.mind == Mind::Mate {
+            if matches!(p.mind, Mind::Mate | Mind::Courier | Mind::Brawl | Mind::Warden | Mind::Loader) {
                 continue;
             }
             if p.inside {
                 if let Some(p) = self.people.get_mut(i) {
-                    p.anim.step(V2::default(), dt);
+                    if !p.tenant || p.vel == V3::default() {
+                        p.anim.step(V2::default(), dt);
+                    }
                     p.anim.look = (wrap_angle(yaw_of(me - p.pos) - p.yaw)).clamp(-1.0, 1.0);
+                    if p.mind == Mind::Keeper && p.heed <= 0.0 {
+                        p.anim.pull = approach(p.anim.pull, 0.0, dt * 3.0);
+                    }
                 }
                 continue;
             }
@@ -1146,8 +1295,9 @@ impl Game {
                 continue;
             }
             if matches!(p.mind, Mind::Act | Mind::Crew) {
+                let pace = self.office.walks(p);
                 if let Some(p) = self.people.get_mut(i) {
-                    p.anim.step(V2::default(), dt);
+                    p.anim.step(v2(0.0, pace), dt);
                 }
                 continue;
             }
@@ -1304,7 +1454,13 @@ impl Game {
                         go = (*q - here).norm() * 1.25;
                     }
                 }
-                Mind::Keeper | Mind::Act | Mind::Mate | Mind::Bask | Mind::Bathe | Mind::Crew | Mind::Dead => {}
+                Mind::Keeper | Mind::Act | Mind::Mate | Mind::Brawl | Mind::Bask | Mind::Bathe | Mind::Crew | Mind::Courier | Mind::Warden | Mind::Loader | Mind::Dead => {}
+            }
+            if p.heed > 0.0 {
+                (p.heed, go, face) = (p.heed - dt, V2::default(), Some(me - p.pos));
+                p.anim.phone = approach(p.anim.phone, 0.0, dt * 4.0);
+            } else {
+                p.anim.pull = approach(p.anim.pull, 0.0, dt * 3.0);
             }
             p.anim.aim = approach(p.anim.aim, aim, dt * 5.0);
             p.vel = p.vel.lerp(go.at(0.0), 1.0 - (-8.0 * dt).exp());
@@ -1344,11 +1500,16 @@ impl Game {
                 continue;
             }
             let Some(s) = SPECS.get(c.car.kind) else { continue };
+            // The trailers of other drivers cut corners, but never over anybody.
+            let ours = c.tow.as_ref().is_some_and(|t| Some(t.by) == self.riding);
+            if c.tow.is_some() && !ours {
+                continue;
+            }
             for p in self.people.iter().filter(|p| !p.inside && p.anim.fall < 0.4) {
                 if (p.pos - c.car.pos).xz().len2() < s.l * s.l * 0.5
                     && let Some(d) = c.car.contains(s, p.pos, 0.22)
                 {
-                    hits.push((p.id, d, c.car.vel, c.role == Role::Player, (s.mass / 700.0).clamp(0.25, 1.0)));
+                    hits.push((p.id, d, c.car.vel, c.role == Role::Player || ours, (s.mass / 700.0).clamp(0.25, 1.0)));
                 }
             }
         }
@@ -1376,7 +1537,15 @@ impl Game {
             if p.mind == Mind::Bathe && (p.pos - at).len() < reach {
                 p.timer = 12.0;
             }
-            if matches!(p.mind, Mind::Walk | Mind::Stand | Mind::Queue | Mind::Flee | Mind::Reap | Mind::Bask | Mind::Crew) && !p.inside && p.dress != Dress::Pupil && (p.pos - at).len() < reach {
+            if matches!(p.mind, Mind::Walk | Mind::Stand | Mind::Queue | Mind::Flee | Mind::Reap | Mind::Bask | Mind::Crew | Mind::Courier | Mind::Loader)
+                && !p.inside
+                && p.dress != Dress::Pupil
+                && (p.pos - at).len() < reach
+            {
+                if p.mind == Mind::Courier {
+                    p.drop_tools(&w);
+                }
+                p.anim.carry = if p.mind == Mind::Loader { 0.0 } else { p.anim.carry };
                 if matches!(p.mind, Mind::Bask | Mind::Crew) {
                     (p.anim.crouch, p.anim.phone) = (0.0, 0.0);
                     p.leave_towel(&w);
@@ -1391,5 +1560,34 @@ impl Game {
     }
     pub fn goal_mark(&self) -> Option<Mark> {
         self.marks.iter().find(|m| m.kind != crate::game::MarkKind::Home).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far the inner wheels of a trailer cut into the pavement on a right turn between two avenues.
+    fn cut(rig: bool) -> f32 {
+        let (d1, d2) = (v2(1.0, 0.0), v2(1.0, 0.0).perp());
+        let lane = |d: V2, a: i32, b: i32| (a..=b).map(|s| d * (s as f32 * 6.0) + d.perp() * LANE[3]).collect::<Vec<_>>();
+        let mut path: VecDeque<V2> = lane(d1, -10, -2).into();
+        join(&mut path, &lane(d2, 2, 10), rig);
+        let (mut axle, mut worst) = (v2(-68.0, 0.0) + d1.perp() * LANE[3], f32::MIN);
+        for w in path.make_contiguous().windows(2) {
+            for k in 0..40 {
+                let hook = w.at(0).lerp(w.at(1), k as f32 / 40.0);
+                let f = (hook - axle).norm();
+                axle = hook - f * 7.9;
+                let q = axle + f.perp() * 1.25;
+                worst = worst.max((-q.dot(d1) - HALF_W[3]).min(q.dot(d2) - HALF_W[3]));
+            }
+        }
+        worst
+    }
+    #[test]
+    fn rigs_turn_wide_enough_to_keep_off_the_pavement() {
+        println!("cut {:.2} plain {:.2}", cut(true), cut(false));
+        assert!(cut(true) < cut(false) - 0.5 && cut(true) < 0.35);
     }
 }

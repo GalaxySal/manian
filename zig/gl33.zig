@@ -91,6 +91,14 @@ var current: u32 = 0;
 var shadow: [3][api.high_regs * 4]f32 = @splat(@splat(0));
 var version: [3]u32 = @splat(1);
 var used_regs: [3]u32 = @splat(0);
+// How far constants changed since the last upload, and which version that upload carried.
+var dirty: [3]u32 = @splat(0);
+var sent: [3]u32 = @splat(0);
+// What the driver already knows, so that it is not told again.
+const Fed = struct { layout: u32 = ~@as(u32, 0), vertices: u32 = 0, instances: u32 = 0, first: u32 = 0, indices: u32 = 0 };
+const Slot = struct { texture: u32 = 0, sampler: u32 = 0 };
+var fed: Fed = .{};
+var slots: [8]Slot = @splat(.{});
 var buffers: api.Pool(Buffer, api.max_buffers) = .{};
 var textures: api.Pool(Texture, api.max_textures) = .{};
 var targets: api.Pool(Target, api.max_targets) = .{};
@@ -150,6 +158,8 @@ fn init(hwnd: *anyopaque, width: u32, height: u32) bool {
     }
     if (wgl.proc("wglSwapIntervalEXT")) |p| swap_interval = @ptrCast(@alignCast(p));
     ready = true;
+    fed = .{};
+    slots = @splat(.{});
     back_w = @bitCast(width);
     back_h = @bitCast(height);
     gl.genVertexArrays(1, &vao);
@@ -210,6 +220,7 @@ fn bufferUpdate(h: u32, off: u32, data: [*]const u8, size: u32) void {
 fn bufferDestroy(h: u32) void {
     const b = buffers.get(h) orelse return;
     gl.deleteBuffers(1, &b.id);
+    fed = .{};
     buffers.drop(h);
 }
 const Format = struct { internal: i32, external: u32, kind: u32 };
@@ -225,6 +236,7 @@ fn textureCreate(tw: u32, th: u32, format: u32, mips: u32, data: ?[*]const u8) u
     var id: u32 = 0;
     const f = native(format);
     gl.genTextures(1, &id);
+    slots[7] = .{};
     gl.activeTexture(0x84C0 + 7);
     gl.bindTexture(0x0DE1, id);
     var off: usize = 0;
@@ -241,6 +253,7 @@ fn textureCreate(tw: u32, th: u32, format: u32, mips: u32, data: ?[*]const u8) u
 fn textureUpdate(h: u32, x: u32, y: u32, tw: u32, th: u32, data: [*]const u8) void {
     const t = textures.get(h) orelse return;
     const f = native(t.format);
+    slots[7] = .{};
     gl.activeTexture(0x84C0 + 7);
     gl.bindTexture(0x0DE1, t.id);
     gl.texSubImage2D(0x0DE1, 0, @bitCast(x), @bitCast(y), @bitCast(tw), @bitCast(th), f.external, f.kind, data);
@@ -248,6 +261,7 @@ fn textureUpdate(h: u32, x: u32, y: u32, tw: u32, th: u32, data: [*]const u8) vo
 fn textureDestroy(h: u32) void {
     const t = textures.get(h) orelse return;
     gl.deleteTextures(1, &t.id);
+    slots = @splat(.{});
     textures.drop(h);
 }
 fn targetCreate(tw: u32, th: u32, format: u32) u32 {
@@ -361,12 +375,18 @@ fn constants(stage: u32, first: u32, count: u32, data: [*]const f32) void {
     if (std.mem.eql(f32, old, data[0 .. count * 4])) return;
     @memcpy(old, data[0 .. count * 4]);
     used_regs[stage] = @max(used_regs[stage], first + count);
+    dirty[stage] = @max(dirty[stage], first + count);
     version[stage] +%= 1;
 }
 fn bind(slot: u32, texture: u32, sampler: u32) void {
-    gl.activeTexture(0x84C0 + slot);
-    gl.bindTexture(0x0DE1, if (textures.get(texture)) |t| t.id else 0);
-    gl.bindSampler(slot, samplers[sampler]);
+    const id = if (textures.get(texture)) |t| t.id else 0;
+    const s = samplers[sampler];
+    if (id == 0 or slots[slot].texture != id) {
+        gl.activeTexture(0x84C0 + slot);
+        gl.bindTexture(0x0DE1, id);
+    }
+    if (slots[slot].sampler != s) gl.bindSampler(slot, s);
+    slots[slot] = .{ .texture = id, .sampler = s };
 }
 fn state(blend: u32, depth: u32, cull: u32) void {
     if (blend == 0) gl.disable(0x0BE2) else {
@@ -390,17 +410,27 @@ fn draw(a: *const api.Draw) void {
     const vb = buffers.get(a.vertices) orelse return;
     const ib = buffers.get(a.indices) orelse return;
     for (0..3) |i| if (p.seen[i] != version[i]) {
+        // A program that took part in the last upload only lacks what changed since.
+        const count = if (p.seen[i] == sent[i] and sent[i] != 0) dirty[i] else used_regs[i];
         p.seen[i] = version[i];
-        if (p.loc[i] >= 0 and used_regs[i] > 0) gl.uniform4fv(p.loc[i], @bitCast(used_regs[i]), &shadow[i]);
+        sent[i] = version[i];
+        dirty[i] = 0;
+        if (p.loc[i] >= 0 and count > 0) gl.uniform4fv(p.loc[i], @bitCast(count), &shadow[i]);
     };
     const attrs = api.layouts[p.layout];
     var bound: u8 = 255;
+    const inst = if (buffers.get(a.instances)) |b| b.id else 0;
+    const fresh = [2]bool{ fed.layout != p.layout or fed.vertices != vb.id, fed.layout != p.layout or fed.instances != inst or fed.first != a.instance_first };
     for (attrs, 0..) |at, i| {
         const loc: u32 = @truncate(i);
+        if (at.slot != 0 and inst == 0) {
+            fed = .{};
+            return;
+        }
+        if (!fresh[@min(at.slot, 1)]) continue;
         if (at.slot != bound) {
             bound = at.slot;
-            const id = if (at.slot == 0) vb.id else (buffers.get(a.instances) orelse return).id;
-            gl.bindBuffer(0x8892, id);
+            gl.bindBuffer(0x8892, if (at.slot == 0) vb.id else inst);
         }
         const bit = @as(u32, 1) << @truncate(i);
         if (enabled & bit == 0) {
@@ -416,9 +446,10 @@ fn draw(a: *const api.Draw) void {
         const step: u32 = if (at.slot == 0) api.strides[p.layout] else api.instance_stride;
         const start: usize = if (at.slot == 0) 0 else @as(usize, a.instance_first) * api.instance_stride;
         gl.vertexAttribPointer(loc, comps, if (byte) 0x1401 else 0x1406, @intFromBool(byte), @bitCast(step), start + at.offset);
-        gl.vertexAttribDivisor(loc, at.slot);
+        if (fed.layout != p.layout) gl.vertexAttribDivisor(loc, at.slot);
     }
-    gl.bindBuffer(0x8893, ib.id);
+    if (fed.indices != ib.id) gl.bindBuffer(0x8893, ib.id);
+    fed = .{ .layout = p.layout, .vertices = vb.id, .instances = inst, .first = a.instance_first, .indices = ib.id };
     const kind: u32 = if (ib.kind == 2) 0x1405 else 0x1403;
     const offset: usize = @as(usize, a.first) * (if (ib.kind == 2) @as(usize, 4) else 2);
     const n: i32 = @bitCast(a.count);

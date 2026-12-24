@@ -605,7 +605,7 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
             u.rect(c0.x - 40.0, c0.y + 66.0, 80.0 * k, 4.0, if k < 0.3 { OXIDE } else { MUSTARD });
         }
         if let Some(s) = SPECS.get(c.car.kind) {
-            u.right(Font::Tiny, w - 28.0, h - 212.0, s.name, fade(PAPER, 0.8));
+            u.right(Font::Tiny, w - 28.0, h - 212.0, &if c.car.plate == 0 { s.name.into() } else { format!("{} · {}", s.name, crate::plates::text(c.car.plate)) }, fade(PAPER, 0.8));
         }
     } else if g.me.weapon > 0
         && let Some(x) = ALL.get(g.me.weapon)
@@ -636,7 +636,9 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
         u.disc(v2(w * 0.5, h * 0.5), 2.0, fade(PAPER, 0.7));
     }
 
-    let mut y = 26.0;
+    // A long note would run into the goal in the middle, so it starts below it.
+    let long = (g.job.is_some() || g.script.is_some()) && g.notes.iter().any(|n| u.measure(Font::Text, &n.0) > w * 0.5 - 260.0);
+    let mut y = if long { 100.0 } else { 26.0 };
     for (n, left) in &g.notes {
         let a = left.min(1.0);
         let t = u.measure(Font::Text, n);
@@ -661,6 +663,8 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
     if let Some(l) = &g.line {
         let lines = u.wrap(Font::Text, tr(&l.text[0], &l.text[1]), 640.0);
         let mut y = h - 70.0 - lines.len() as f32 * 25.0;
+        let wide = lines.iter().map(|t| u.measure(Font::Text, t)).fold(0.0, f32::max) + 36.0;
+        u.rect((w - wide) * 0.5, y - 26.0, wide, lines.len() as f32 * 25.0 + 34.0, fade(INK, 0.62));
         if !l.who.is_empty() {
             u.center(Font::Tiny, w * 0.5, y - 20.0, &upper(crate::voice::shown(&l.who)), MUSTARD);
         }
@@ -672,7 +676,7 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
     if let Some(s) = &g.script {
         goal(u, tr(&s.goal[0], &s.goal[1]), s.timer);
     } else if let Some(j) = &g.job {
-        goal(u, &g.job_goal(), Some(j.timer));
+        goal(u, &g.job_goal(), (j.kind != crate::game::JobKind::Course && !(j.stage == 0 && j.kind == crate::game::JobKind::Cargo(crate::longhaul::LONG))).then_some(j.timer));
     }
     if let Some((t, left)) = &g.banner {
         let a = left.min(1.0);
@@ -683,7 +687,13 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
         u.rect(0.0, y + 58.0, tw + 118.0, 4.0, fade(OXIDE, a));
         u.text(Font::Name, 84.0, y + 10.0, text, fade(INK, a));
     }
-    if let Some(s) = &g.shop {
+    crate::folk::panel(u, g, set, [w, h]);
+    crate::skill::panel(u, g, w);
+    crate::fight::panel(u, g, [w, h]);
+    crate::club::panel(u, g, set, w);
+    if let Some(s) = &g.plates.slate {
+        crate::plates::form(u, g, s, [w - 28.0 - 440.0, 120.0, 440.0]);
+    } else if let Some(s) = &g.shop {
         let (x, bw) = (w - 28.0 - 440.0, 440.0);
         let row = 36.0;
         let y = 120.0;

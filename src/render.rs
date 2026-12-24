@@ -30,6 +30,8 @@ pub struct Env {
     pub time: f32,
     /// 1 when the eye is below the sea surface.
     pub under: f32,
+    /// Share of the windows in town that are dark: half in the evening, nearly all before dawn.
+    pub asleep: f32,
 }
 impl Env {
     /// Physical-looking daylight for hour 0..24; `cloud` and `rain` in 0..1.
@@ -52,6 +54,7 @@ impl Env {
         let (sun, sun_col) = if elev > -0.05 { (dir, warm * (3.1 * smooth(-0.05, 0.25, elev))) } else { (v3(-dir.x, 0.6, -0.42).norm(), moon * smooth(0.05, 0.2, -elev)) };
         Self {
             under: 0.0,
+            asleep: 0.5 + 0.44 * smooth(21.8, 25.2, if hour < 12.0 { hour + 24.0 } else { hour }) * (1.0 - smooth(5.2, 7.2, if hour < 12.0 { hour } else { 0.0 })),
             sun,
             sun_col: sun_col * (1.0 - grey * 0.85),
             zenith: dull(zen, grey) * (1.0 - rain * 0.35),
@@ -90,6 +93,22 @@ impl Drop for Buffer {
     fn drop(&mut self) {
         ffi::buffer_free(self.0);
     }
+}
+/// Daylight that falls into the room the eye is in, window by window, in the frame of the building.
+pub struct Daylight {
+    pub frame: Xf,
+    pub front: f32,
+    pub panes: Vec<Pane>,
+}
+pub struct Pane {
+    /// Sides, sill and lintel of what no curtain covers.
+    pub gap: [f32; 4],
+    /// Sides and depth of the room behind.
+    pub room: [f32; 3],
+    /// Shares of the sun and of the sky that get through, and how open the whole room stands.
+    pub sun: f32,
+    pub sky: f32,
+    pub open: f32,
 }
 pub struct Object {
     pub mesh: Shared,
@@ -138,9 +157,12 @@ pub struct Scene {
     pub trees: Vec<(Trees, V3, bool)>,
     pub objects: Vec<Object>,
     pub indoor: Vec<Object>,
-    /// The wall with the windows; from indoors the street is seen only through it.
+    /// The part of the front with free windows; from indoors the street is seen only through it. Without any it has no width.
     pub opening: Option<[V3; 4]>,
     pub glass: Vec<Object>,
+    /// Tulle and other cloth to be seen through, indoors.
+    pub sheer: Vec<Object>,
+    pub daylight: Option<Daylight>,
     /// Simplified stand-ins drawn only into the shadow map.
     pub shades: Vec<Object>,
     pub skins: Vec<Skin>,
@@ -187,8 +209,12 @@ pub struct Renderer {
     bloom: [u32; 2],
     shadow: u32,
     map: u32,
+    /// The last shadow map of the street: its matrix, the eye it was drawn for and its depth.
+    cast: Option<([[f32; 4]; 3], V3, f32)>,
     filter: u32,
     pub tv: u32,
+    /// Made when somebody first enters an office.
+    pub office: u32,
     /// The laptop's picture with the light cells of the gear below it.
     pub desk: u32,
     quad: (u32, u32),
@@ -283,8 +309,11 @@ impl Renderer {
             ui: next(),
             image: next(),
         };
-        let textures =
-            tex::generate_all().into_iter().chain([tex::finish(crate::cargo::boards(), false)]).map(|(d, mips)| ffi::texture(tex::SIZE as u32, tex::SIZE as u32, 4, mips, Some(&d))).collect();
+        let textures = tex::generate_all()
+            .into_iter()
+            .chain([0, 1].map(|k| tex::finish(crate::cargo::boards(k), false)))
+            .map(|(d, mips)| ffi::texture(tex::SIZE as u32, tex::SIZE as u32, 4, mips, Some(&d)))
+            .collect();
         let v = |x: f32, y: f32| Vertex { pos: [x, y, 0.0], uv: [x * 0.5 + 0.5, 0.5 - y * 0.5], ..Default::default() };
         let quad = (ffi::buffer(0, &[v(-1.0, -1.0), v(1.0, -1.0), v(1.0, 1.0), v(-1.0, 1.0)]), ffi::buffer(1, &[0u16, 1, 2, 0, 2, 3]));
         let idx: Vec<u32> = (0..UI_QUADS as u32).flat_map(|q| [0, 1, 2, 0, 2, 3].map(|k| q * 4 + k)).collect();
@@ -301,8 +330,10 @@ impl Renderer {
             bloom: [0; 2],
             shadow: ffi::target(8, 8, 2),
             map: 8,
+            cast: None,
             filter: 3,
             tv: ffi::target(crate::tv::PICTURE[0], crate::tv::PICTURE[1], 0),
+            office: 0,
             desk: ffi::target(rig::TARGET[0], rig::TARGET[1], 0),
             quad,
             fx_vb: ffi::buffer_dynamic(0, (FX_QUADS * 4 * 28) as u32),
@@ -383,7 +414,9 @@ impl Renderer {
         let c = x * snap(x) + y * snap(y) + z * (focus - eye).dot(z);
         let depth = 260.0;
         let m = Mat4::ortho(Xf { x, y, z, t: c }, half, depth);
-        ffi::constants(0, 9, &[m.0[0], m.0[1], m.0[2]]);
+        let rows = [m.0[0], m.0[1], m.0[2]];
+        ffi::constants(0, 9, &rows);
+        self.cast = Some((rows, eye, depth));
         ffi::pass(self.shadow, 3, [1.0; 4]);
         let near = |p: V3, r: f32| {
             let d = p - eye - c;
@@ -436,6 +469,7 @@ impl Renderer {
             ffi::target_free(self.shadow);
             self.shadow = ffi::target(map, map, 2);
             self.map = map;
+            self.cast = None;
         }
         if let Some(s) = s {
             self.draws = 0;
@@ -488,8 +522,20 @@ impl Renderer {
             ffi::bind(i, 0, 0);
         }
         let mut span = 1.0;
-        if shadow > 0.0 && e.indoor < 0.5 && e.sun_col.y > 0.08 {
-            span = self.shadow_pass(s, eye, shadow, &planes);
+        let side = |p: &[f32; 4], c: V3| p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3];
+        // Nothing of the street shows with every curtain closed, or with his back to the windows.
+        let shut = s.opening.is_some_and(|q| (q[1] - q[0]).len2() < 1e-4 || planes.iter().any(|p| q.iter().all(|c| side(p, *c - eye) < 0.0)));
+        if shadow > 0.0 && e.indoor < 0.5 && e.sun_col.y > 0.08 && !shut {
+            // Through a window every other shadow map is enough.
+            let kept = self.cast.take().filter(|_| s.opening.is_some() && target == self.scene);
+            if let Some((rows, at, depth)) = kept {
+                let by = eye - at;
+                ffi::constants(0, 9, &rows.map(|r| [r[0], r[1], r[2], r[3] + r[0] * by.x + r[1] * by.y + r[2] * by.z]));
+                span = depth;
+            } else {
+                span = self.shadow_pass(s, eye, shadow, &planes);
+                self.cast = self.cast.filter(|_| target == self.scene);
+            }
         } else {
             ffi::constants(0, 9, &[[0.0, 0.0, 0.0, 9.0], [0.0; 4], [0.0; 4]]);
         }
@@ -514,7 +560,7 @@ impl Renderer {
             [0.0; 4],
             [0.0; 4],
             e.ambient.w(0.0),
-            [e.cloud, e.under, 0.0, 0.0],
+            [e.cloud, e.under, e.asleep, 0.0],
         ]
         .into_iter()
         .enumerate()
@@ -538,9 +584,7 @@ impl Renderer {
         let inside = !s.indoor.is_empty();
         if inside {
             depth([0.0, 0.5]);
-            ffi::constants(2, 7, &[[0.0, e.night, 1.0, 0.74]]);
-            ffi::constants(2, 3, &[(e.bounce * 0.4 + v3(0.05, 0.047, 0.042)).w(0.0)]);
-            ffi::constants(2, 10, &[(e.ambient * 0.42 + v3(0.05, 0.047, 0.042)).w(0.0)]);
+            Self::roomlight(s, eye);
             ffi::state(0, 0, 0);
             self.objects(&s.indoor, &seen, eye);
             self.skins(&s.skins, &seen, eye);
@@ -559,7 +603,7 @@ impl Renderer {
                 .collect()
         });
         let all = seen;
-        let seen = |p: V3, r: f32| all(p, r) && ((p - eye).len2() < 400.0 || sides.iter().all(|n| (p - eye).dot(*n) > -r));
+        let seen = |p: V3, r: f32| all(p, r) && ((p - eye).len2() < 400.0 || !shut && sides.iter().all(|n| (p - eye).dot(*n) > -r));
         ffi::state(0, 0, 0);
         ffi::use_program(self.p.world);
         self.objects(&s.objects, &seen, eye);
@@ -567,7 +611,7 @@ impl Renderer {
             self.skins(&s.skins, &seen, eye);
         }
         ffi::use_program(self.p.world);
-        let mut near: Vec<_> = s.statics.iter().filter(|(g, o)| seen(*o + g.center, g.radius)).map(|(g, o)| ((*o + g.center - eye).len() - g.radius * 0.7, g, *o)).collect();
+        let mut near: Vec<_> = s.statics.iter().filter(|(g, o)| !shut && seen(*o + g.center, g.radius)).map(|(g, o)| ((*o + g.center - eye).len() - g.radius * 0.7, g, *o)).collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (_, g, o) in near {
             Self::place(Xf::at(o), eye);
@@ -588,18 +632,20 @@ impl Renderer {
         }
         ffi::constants(2, 8, &[[0.0, 0.0, 0.0, 1.0]]);
         for (g, o) in &s.terrain {
-            if seen(*o + g.center, g.radius) {
+            if !shut && seen(*o + g.center, g.radius) {
                 Self::place(Xf::at(*o), eye);
                 self.call(g.vb, g.ib, 0, g.count, (0, 0, 0));
             }
         }
         ffi::state(0, 1, 1);
         ffi::use_program(self.p.sky);
-        self.call(self.quad.0, self.quad.1, 0, 6, (0, 0, 0));
+        if !shut {
+            self.call(self.quad.0, self.quad.1, 0, 6, (0, 0, 0));
+        }
         ffi::state(1, 0, u32::from(e.under < 0.5));
         ffi::use_program(self.p.water);
         for (g, o) in &s.water {
-            if seen(*o + g.center, g.radius) {
+            if !shut && seen(*o + g.center, g.radius) {
                 Self::place(Xf::at(*o), eye);
                 self.call(g.vb, g.ib, 0, g.count, (0, 0, 0));
             }
@@ -618,8 +664,41 @@ impl Renderer {
         }
         if inside {
             depth([0.0, 0.5]);
+            Self::roomlight(s, eye);
+            ffi::bind(0, self.textures.at(tex::FLAT), 1);
+            ffi::state(1, 1, 0);
+            ffi::use_program(self.p.glaze);
+            for o in &s.sheer {
+                if all(o.xf.point(o.mesh.center), o.mesh.radius) {
+                    Self::place(o.xf, eye);
+                    ffi::constants(2, 8, &[[0.0, 0.3, o.emissive, 0.0]]);
+                    self.call(o.mesh.vb, o.mesh.ib, 0, o.mesh.count, (0, 0, 0));
+                }
+            }
+            ffi::constants(2, 0, &pc);
         }
         self.puffs(s, eye);
+    }
+    /// Light indoors: a dim room, and what its windows let in.
+    fn roomlight(s: &Scene, eye: V3) {
+        let e = &s.env;
+        ffi::constants(2, 7, &[[0.0, e.night, 1.0, 0.74]]);
+        ffi::constants(2, 3, &[(e.bounce * 0.4 + v3(0.05, 0.047, 0.042)).w(0.0)]);
+        ffi::constants(2, 10, &[(e.ambient * 0.42 + v3(0.05, 0.047, 0.042)).w(0.0)]);
+        let mut d = [[0.0f32; 4]; 14];
+        put(&mut d, 3, [0.0, 0.0, 1.0, 1.0]);
+        if let Some(l) = &s.daylight {
+            let at = eye - l.frame.t;
+            put(&mut d, 0, l.frame.x.w(l.frame.x.dot(at)));
+            put(&mut d, 1, l.frame.z.w(l.frame.z.dot(at) - l.front));
+            put(&mut d, 2, (e.ambient * 1.9).w(at.y));
+            put(&mut d, 3, l.frame.inv_dir(e.sun).w(lerp(0.72, 1.0, e.night)));
+            for (i, p) in l.panes.iter().take(5).enumerate() {
+                put(&mut d, 4 + i * 2, p.gap);
+                put(&mut d, 5 + i * 2, [p.room[0], p.room[1], (p.room[2] - l.front).max(-90.0), (p.sun * 50.0).floor() * 64.0 + (p.sky * 63.0).floor() + p.open.clamp(0.0, 1.0) * 0.98]);
+            }
+        }
+        ffi::constants(2, 36, &d);
     }
 
     fn objects(&mut self, list: &[Object], seen: &impl Fn(V3, f32) -> bool, eye: V3) {
@@ -632,6 +711,7 @@ impl Renderer {
             ffi::constants(0, 14, &[o.tint]);
             if o.emissive > 0.0 {
                 let (texture, glow) = match o.emissive {
+                    e if e >= crate::typist::SHOWS => (ffi::target_texture(self.office), 0.26),
                     e if e >= rig::SHOWS_LIGHT => (ffi::target_texture(self.desk), 2.6),
                     e if e >= rig::SHOWS_SCREEN => (ffi::target_texture(self.desk), 0.42),
                     e if e > 5.0 => (ffi::target_texture(self.tv), 0.4),

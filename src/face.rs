@@ -160,6 +160,8 @@ pub const HANDLE: Grip = [0.45, 0.4, 0.2, 1.12, 1.2, 1.22, 0.0];
 pub const SUPPORT: Grip = [0.4, 0.3, 0.92, 1.0, 1.06, 1.1, 0.0];
 pub const FOREND: Grip = [0.25, 0.3, 0.72, 0.8, 0.88, 0.92, 0.02];
 pub const PINCH: Grip = [0.6, 0.5, 0.85, 1.0, 1.1, 1.15, 0.0];
+/// Curved over a keyboard, before each finger finds its key.
+pub const KEYS: Grip = [0.1, 0.2, 0.65, 0.7, 0.68, 0.6, 0.0];
 pub const LIMP: Grip = [0.15, 0.25, 0.34, 0.44, 0.5, 0.52, 0.03];
 pub const PALM_UP: Grip = [0.0, 0.1, 0.12, 0.2, 0.3, 0.36, 0.08];
 

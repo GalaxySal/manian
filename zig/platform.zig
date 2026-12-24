@@ -163,6 +163,10 @@ var fonts: [32]w.Ptr = @splat(null);
 var font_count: usize = 0;
 pub const Glyph = extern struct { w: u32, h: u32, x: i32, y: i32, advance: f32 };
 
+pub fn fontAdd(bytes: [*]const u8, len: u32) void {
+    var count: u32 = 0;
+    _ = w.AddFontMemResourceEx(bytes, len, null, &count);
+}
 pub fn fontOpen(face: [*:0]const u16, px: i32, weight: i32, ascent: *i32, line: *i32) u32 {
     if (font_dc == null) font_dc = w.CreateCompatibleDC(null);
     const f = w.CreateFontW(-px, 0, 0, 0, weight, 0, 0, 0, 1, 7, 0, 5, 0, face) orelse return 0;
@@ -179,17 +183,20 @@ pub fn fontOpen(face: [*:0]const u16, px: i32, weight: i32, ascent: *i32, line: 
     return @truncate(slot + 1);
 }
 
-pub fn fontGlyph(font: u32, code: u32, out: *Glyph, pixels: [*]u8, cap: u32) bool {
+pub fn fontGlyph(font: u32, letter: u32, out: *Glyph, pixels: [*]u8, cap: u32) bool {
     if (font == 0 or font > @min(font_count, fonts.len)) return false;
     _ = w.SelectObject(font_dc, fonts[font - 1]);
+    // The top bit asks for a glyph by its number in the font, not by its letter.
+    const code = letter & 0x7fffffff;
+    const how: u32 = if (letter >> 31 == 1) 0x86 else 6;
     var gm: w.GlyphMetrics = .{};
     const mat: w.Mat2 = .{};
-    const need = w.GetGlyphOutlineW(font_dc, code, 6, &gm, 0, null, &mat);
+    const need = w.GetGlyphOutlineW(font_dc, code, how, &gm, 0, null, &mat);
     if (need == 0xffffffff) return false;
     out.* = .{ .w = 0, .h = 0, .x = gm.x, .y = gm.y, .advance = @floatFromInt(gm.inc_x) };
     if (need == 0) return true;
     if (need > cap) return false;
-    if (w.GetGlyphOutlineW(font_dc, code, 6, &gm, need, pixels, &mat) == 0xffffffff) return false;
+    if (w.GetGlyphOutlineW(font_dc, code, how, &gm, need, pixels, &mat) == 0xffffffff) return false;
     const pitch = (gm.w + 3) & ~@as(u32, 3);
     for (0..gm.h) |y| for (0..gm.w) |x| {
         pixels[y * gm.w + x] = @truncate(@min(@as(u32, pixels[y * pitch + x]) * 255 / 64, 255));

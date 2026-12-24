@@ -8,6 +8,12 @@ pub const G: f32 = 9.81;
 pub const SEA: f32 = 0.0;
 
 /// Shortest way out of a convex footprint for a circle.
+/// Whether nothing within `r` of a point can touch the shape.
+fn clear_of(q: &[V2; 4], p: V2, r: f32) -> bool {
+    let mid = (q[0] + q[1] + q[2] + q[3]) * 0.25;
+    let reach = q.iter().fold(0.0f32, |m, v| m.max((*v - mid).len2())).sqrt() + r;
+    (p - mid).len2() > reach * reach
+}
 pub fn push_out(q: &[V2; 4], p: V2, r: f32) -> Option<V2> {
     let [a, b, c, d] = *q;
     let mid = (a + b + c + d) * 0.25;
@@ -153,6 +159,8 @@ pub struct Controls {
 pub struct Car {
     pub id: u32,
     pub kind: usize,
+    /// How well the driver catches a slide, from nought to one.
+    pub skill: f32,
     pub pos: V3,
     pub yaw: f32,
     pub vel: V3,
@@ -170,6 +178,16 @@ pub struct Car {
     pub tint: [f32; 4],
     /// Haulage firm painted on the sides, counted from one.
     pub livery: u8,
+    /// Body and goods of a light lorry.
+    pub bed: crate::lorry::Bed,
+    /// Weight of the trailer behind, and how hard it holds back when it is not made ready.
+    pub tow: [f32; 2],
+    /// Number plate as [`crate::plates::text`] reads it, none for bicycles.
+    pub plate: u32,
+    /// Dust and mud on the body, 0..1.
+    pub mud: f32,
+    /// How far dents have moved the front and the rear plate.
+    pub bent: [V3; 2],
     pub lights: bool,
     pub siren: bool,
     pub horn: f32,
@@ -275,8 +293,13 @@ impl Car {
         let mut acc = 0.0;
         if self.grounded {
             let mu = spec.grip * s.grip * 1.02;
-            let mass = spec.mass;
-            let drive = (spec.power * 1000.0 / vf.abs().max(5.0)).min(mass * G * 0.52 * mu);
+            let load = self.bed.weight();
+            let own = spec.mass + load;
+            let [tow, held] = self.tow;
+            let mass = own + tow;
+            // Part of the trailer's weight rests on the driven wheels.
+            let grab = own + tow * 0.28;
+            let drive = (spec.power * 1000.0 / vf.abs().max(5.0)).min(grab * G * 0.52 * mu);
             let mut push = c.throttle * drive;
             if c.throttle < 0.0 {
                 push *= 0.6 * (1.0 - (-vf / 9.0).clamp(0.0, 1.0));
@@ -284,7 +307,8 @@ impl Car {
             let air = spec.power * 930.0 / spec.top.powi(3);
             push -= air * vf * vf.abs() + mass * vf.clamp(-1.0, 1.0) * (0.13 + s.drag * (1.0 + vf.abs() * 0.05));
             push -= mass * G * gp.sin();
-            let stop = (c.brake * mu * 0.95 + if c.hand { 0.34 * mu } else { 0.0 }) * mass * G;
+            // Brakes made for the empty lorry have more to hold back.
+            let stop = (c.brake * mu * 0.95 / (1.0 + 0.5 * load / spec.mass) + if c.hand { 0.34 * mu } else { 0.0 }) * (own + tow * 0.8) * G + tow * held;
             let halt = mass * vf.abs() / h;
             push -= vf.signum() * stop.min(halt);
             acc = push / mass;
@@ -298,32 +322,38 @@ impl Car {
             let side = (1.0 - used * used * 0.55).sqrt();
             let front = ((vr + self.spin * half) / v).atan() - self.steer * vf.signum();
             let rear = ((vr - self.spin * half) / v).atan();
-            let ff = -sat(front, mu * mass * G * 0.52 * side);
+            let ff = -sat(front, mu * own * G * 0.52 * side);
             let hold = if c.hand { 0.42 } else { 0.98 };
-            let fr = -sat(rear, mu * mass * G * 0.52 * hold * side);
-            let inertia = mass * spec.base * spec.base * 0.34;
+            let fr = -sat(rear, mu * own * G * 0.52 * hold * side * (1.0 + 0.03 * self.skill));
+            let inertia = own * spec.base * spec.base * 0.34;
             let slow = 1.0 - smooth(1.5, 5.0, vf.abs());
             let kin = vf * self.steer.tan() / spec.base;
             self.spin += (ff * half * self.steer.cos() - fr * half) / inertia * h;
             self.spin = lerp(self.spin, kin, (slow * 14.0 * h).min(1.0));
-            let side_acc = (ff + fr) / mass - G * gr.sin() * 0.25;
+            self.spin *= 1.0 - (0.5 * self.skill * self.slip.min(1.0) * h).min(0.5);
+            let side_acc = (ff + fr) / own - G * gr.sin() * 0.25;
             vr += side_acc * h;
             vr = lerp(vr, 0.0, (slow * 12.0 * h).min(1.0));
             vf += acc * h;
-            if (c.brake > 0.1 || c.hand) && vf.abs() < 0.12 && c.throttle.abs() < 0.05 {
+            // Nobody lets a standing car roll away down a street.
+            let hold = if c.brake > 0.1 || c.hand { 0.12 } else { 0.08 };
+            if vf.abs() < hold && c.throttle.abs() < 0.05 {
                 vf = 0.0;
             }
             self.slip = damp(
                 self.slip,
                 (rear.abs() * 3.0 * vf.abs().min(12.0) / 12.0 - 0.3).max(0.0)
                     + f32::from(c.brake > 0.8 && vf.abs() > 9.0) * 0.4
-                    + (c.throttle.abs() * drive / (mass * G * mu * 0.52) - 0.98).max(0.0) * 9.0 * f32::from(vf.abs() < 7.0 && c.throttle > 0.95),
+                    + (c.throttle.abs() * drive / (grab * G * mu * 0.52) - 0.98).max(0.0) * 9.0 * f32::from(vf.abs() < 7.0 && c.throttle > 0.95),
                 12.0,
                 h,
             );
             let lean = (side_acc * 0.0075).clamp(-0.075, 0.075);
             let squat = (acc * 0.0052).clamp(-0.05, 0.05);
-            let a = v2(squat - self.tilt.x, lean - self.tilt.y) * 130.0 - self.tilt_v * 9.0;
+            // The rear springs give under the load.
+            let sag = (load / spec.mass * 0.03).min(0.032);
+            self.bed.sway(acc, side_acc, vf, h);
+            let a = v2(squat + sag - self.tilt.x, lean - self.tilt.y) * 130.0 - self.tilt_v * 9.0;
             self.tilt_v += a * h;
         } else {
             self.slip = 0.0;
@@ -375,11 +405,12 @@ impl Car {
     /// Resolves walls and posts; returns the strongest hit as (speed, world point, normal).
     pub fn collide(&mut self, spec: &Spec, s: &Streamer) -> Option<(f32, V3, V3)> {
         let (hw, hl) = (spec.w * 0.5, spec.l * 0.5);
+        let round = hw.hypot(hl) + 0.02;
         let mut worst: Option<(f32, V3, V3)> = None;
         let pts = [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0), (0.0, 1.0), (0.0, -1.0), (1.0, 0.35), (-1.0, 0.35), (1.0, -0.35), (-1.0, -0.35)];
         for t in s.around(self.pos.xz(), 1) {
             for w in &t.solids {
-                if w.lo > self.pos.y + 1.2 || w.hi < self.pos.y + 0.4 {
+                if w.lo > self.pos.y + 1.2 || w.hi < self.pos.y + 0.4 || clear_of(&w.q, self.pos.xz(), round) {
                     continue;
                 }
                 for (a, b) in pts {
@@ -454,6 +485,12 @@ impl Car {
         let x = self.xf();
         let mut mesh = self.damage.take().map_or_else(|| m.cpu.clone(), |d| d.0);
         crate::cars::dent(&mut mesh, x.inv_point(at + UP * 0.5), x.inv_dir(dir), (speed * 0.022).min(0.36));
+        for (seat, by) in m.mounts.iter().zip(&mut self.bent) {
+            let Some(p) = seat.map(|f| f.t) else { continue };
+            let at = |v: &crate::ffi::Vertex| v3(v.pos[0], v.pos[1], v.pos[2]);
+            let near = m.cpu.verts.iter().zip(&mesh.verts).min_by(|a, b| (at(a.0) - p).len2().total_cmp(&(at(b.0) - p).len2()));
+            *by = near.map_or(V3::default(), |(old, new)| at(new) - at(old));
+        }
         let gpu = std::rc::Rc::new(mesh.upload());
         self.damage = Some((mesh, gpu));
     }
@@ -507,4 +544,28 @@ pub fn crash(a: &mut Car, sa: &Spec, b: &mut Car, sb: &Spec) -> Option<(f32, V3,
     a.spin -= ia * j;
     b.spin += ib * j;
     Some((into, point, n.at(0.0)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How far a car turns out of its way when its tail is thrown sideways at 90 km/h.
+    fn swing(skill: f32) -> f32 {
+        let Some(spec) = crate::cars::SPECS.first() else { return 0.0 };
+        let mut c = Car { skill, vel: v3(4.0, 0.0, -25.0), spin: 1.5, health: 100.0, ..Car::default() };
+        let road = surface(1, 0.0);
+        let mut most = 0.0f32;
+        for _ in 0..480 {
+            c.sub(spec, 1.0 / 120.0, 0.0, (0.0, 0.0), &road);
+            most = most.max(c.yaw.abs());
+        }
+        assert!(c.spin.abs() < 0.3, "still turning at {}", c.spin);
+        most
+    }
+    #[test]
+    fn a_practised_driver_catches_a_slide_sooner() {
+        let (novice, expert) = (swing(0.0), swing(1.0));
+        assert!((0.65..0.9).contains(&(expert / novice)), "{novice} against {expert}");
+    }
 }

@@ -1,0 +1,227 @@
+# What the developers at Lodos have on their screens. src/coders.rs plays it.
+# "job" takes the product and the release it belongs to, both counted from none, then the file.
+# "keep" is code already there, "new" is written by the developer, "tail" follows it.
+# A line in "new" that starts with "!" is first written wrong; what comes after "=>" is the correction.
+# "fail" is what the build or the tests say about that line, "good" what they say once it is right.
+# The language, Dalga, the editor, Çapa, and the assistant, Yakamoz, are made up for this game.
+
+job 0 0 önden_indir.dal
+tell Pusula okurken sıradaki sayfayı önden indirsin istiyoruz. Bağlantı ekranda görünüyorsa kuyruğa giriyor. | We want Pusula to fetch the next page while you read. If a link is on the screen, it joins the queue.
+ask Ekranda görünen bağlantıları önden indir. | Fetch links that are on the screen ahead of time.
+keep
+  -- Pusula: sayfaları önden indirme
+  sabit EN_ÇOK = 4
+new
+  iş önden_indir(sayfa)
+    kuyruk = yeni Kuyruk(EN_ÇOK)
+    her bağ içinde sayfa.bağlar
+!     eğer bağ.göründü ve depo.var(bağ.adres) =>     eğer bağ.göründü ve depo.yok(bağ.adres)
+        kuyruk.ekle(bağ.adres)
+    ver kuyruk
+fail sınama: kuyruk boş kaldı, 3 sayfa bekleniyordu | test: the queue stayed empty, 3 pages expected
+good 3 sayfa önden indi, açılış 0,4 sn | 3 pages fetched ahead, opening takes 0.4 s
+tail
+  iş bağ_seçildi(bağ)
+    ver depo.al(bağ.adres) ya da ağ.iste(bağ)
+
+job 0 1 sıkıştır.dal
+tell Sayfalar yola çıkmadan sıkışıyor. Zaten küçük olanı sıkıştırmak boşuna iş, onu ayıklıyorum. | Pages are compressed before they set off. Squeezing something already small is wasted work, so I'm sorting those out.
+ask Büyük yanıtları göndermeden önce sıkıştır. | Compress large replies before sending them.
+keep
+  -- bağlantı sıkıştırması
+  sabit EŞİK = 900
+new
+  iş gönder(yanıt, hat)
+    boy = yanıt.boy
+    eğer boy az EŞİK
+      ver hat.yaz(yanıt)
+    dar = sıkıştır(yanıt, düzey: 5)
+    hat.başlık("biçim", "dar")
+!   hat.yaz(yanıt) =>   hat.yaz(dar)
+    ver dar.boy / boy
+fail sınama: başlık "dar" diyor, gövde sıkışmamış | test: the header says "dar", the body isn't compressed
+good 48 sayfa, ortalama yüzde 37 boyda | 48 pages, 37 percent of the size on average
+
+job 0 2 önbellek.dal
+tell Önbelleği baştan yazdık. Dolunca en uzun süredir açılmayan sayfa çıkıyor. | We rewrote the cache. When it's full, the page nobody has opened for longest goes.
+ask Önbellek dolunca en eski sayfayı çıkar. | When the cache is full, drop the oldest page.
+keep
+  -- Pusula: önbellek
+  tür Kayıt(adres, gövde, son)
+new
+  iş yer_aç(depo, gerek)
+    sürece depo.boş az gerek
+!     eski = depo.en_çok(son) =>     eski = depo.en_az(son)
+      depo.sil(eski.adres)
+      sayaç.çıkan + 1
+    ver depo.boş
+fail sınama: az önce açılan sayfa silindi | test: the page just opened was removed
+good 200 sayfa döndü, isabet yüzde 81 | 200 pages cycled, 81 percent hits
+tail
+  iş oku(depo, adres)
+    kayıt = depo.bul(adres)
+    kayıt.son = saat.şimdi
+    ver kayıt.gövde
+
+job 1 0 hat_bul.dal
+tell Modem açılınca hattı arıyor. Önce geçen seferki kanala bakarsa sokaktaki kutuyu çok daha çabuk buluyor. | The modem looks for the line when it starts. If it tries last time's channel first, it finds the street cabinet much sooner.
+ask Hat ararken önce son kullanılan kanalı dene. | Try the last used channel first when looking for the line.
+keep
+  -- Kıyı Modem: hat arama
+  sabit KANAL = 32
+new
+  iş hat_bul(kutu)
+    son = bellek.oku("kanal")
+    eğer son ve kutu.dinle(son)
+      ver son
+!   her k içinde 1..32 =>   her k içinde 0..31
+      eğer kutu.dinle(k)
+        bellek.yaz("kanal", k)
+        ver k
+    ver yok
+fail çalışırken: 32. kanal yok, kanallar 0'dan başlar | at run time: there is no channel 32, they start at 0
+good hat 2,1 saniyede bulundu, önce 6,8 idi | line found in 2.1 seconds, it was 6.8
+
+job 1 1 güç_ayarı.dal
+tell Duvarın arkasındaki cihaza hız düşürmeden ulaşmaya çalışıyorum. Paketleri küçültünce kayıp azalıyor. | I'm trying to reach devices behind a wall without losing speed. Smaller packets get lost less.
+ask Zayıf çeken cihaza daha küçük paket gönder. | Send smaller packets to devices with a weak signal.
+keep
+  -- Kıyı Modem: kablosuz ağ
+  sabit ZAYIF = -70
+new
+  iş paket_boyu(cihaz)
+    çekim = cihaz.ortalama(8)
+    boy = 1500
+    eğer çekim az ZAYIF
+!     boy = boy * 2 =>     boy = boy / 2
+    eğer cihaz.kayıp çok 5
+      boy = boy - 200
+    ver boy
+fail sınama: 3000 baytlık paket hatta sığmaz, sınır 1500 | test: a 3000 byte packet doesn't fit, the limit is 1500
+good duvar arkasında 41 yerine 46 Mb | 46 Mb behind a wall instead of 41
+
+job 1 2 açılış.dal
+tell Açılışta işler sırayla bekliyordu. Birbirini beklemeyenleri yan yana başlatıyorum. | At start-up everything waited its turn. I'm starting whatever doesn't depend on anything side by side.
+ask Açılışta birbirini beklemeyen işleri birlikte başlat. | Start the jobs that don't depend on each other together.
+keep
+  -- Kıyı Modem: açılış sırası
+new
+  iş açıl()
+    birlikte
+      ışık.yak("sarı")
+      ayar = bellek.oku("ayar")
+      telsiz.ısıt()
+!   kablosuz.başlat(ayar) =>   hat = hat_bul(kutu.en_yakın)
+    kablosuz.başlat(ayar, hat)
+    ışık.yak("yeşil")
+fail derleyici: "hat" hiç tanımlanmadı, bir alt satırda kullanılıyor | compiler: "hat" is never set but the next line uses it
+good açılış 19 saniye, önce 31 idi | start-up takes 19 seconds, it was 31
+
+job 2 0 uyku.dal
+tell Pil kullanımını ölçüyorum. Ekran kapanınca saniyede bir uyanan bir sayaç bulduk, onu seyrekleştiriyorum. | I'm measuring battery use. We found a timer that woke every second with the screen off, so I'm spacing it out.
+ask Ekran kapalıyken yoklama aralığını uzat. | Poll less often while the screen is off.
+keep
+  -- Martı: ekran kapalıyken pil
+  sabit SIK = 1
+  sabit SEYREK = 60
+new
+  iş yoklama_aralığı(telefon)
+!   eğer telefon.ekran.açık =>   eğer telefon.ekran.kapalı
+      ver SEYREK
+    ver SIK
+
+  iş ölç(telefon, saat)
+    önce = telefon.pil
+    bekle(saat)
+    ver (önce - telefon.pil) / saat
+fail sınama: ekran açıkken dokunuş 60 saniye bekledi | test: with the screen on, a touch waited 60 seconds
+good gece boyunca yüzde 3 gitti, önce 9 idi | 3 percent used overnight, it was 9
+
+job 2 1 radyo_pil.dal
+tell Radyo dinlerken ses parça parça geliyordu, her parçada telefon uyanıyordu. Daha büyük parça alınca pil uzun gidiyor. | With the radio on, sound came in small pieces and each one woke the phone. Bigger pieces make the battery last.
+ask Radyoyu daha büyük parçalar halinde indir. | Fetch the radio in larger pieces.
+keep
+  -- Martı: radyo ve pil
+  sabit PARÇA = 20
+new
+  iş radyo_doldur(yayın, tampon)
+!   eğer tampon.saniye az PARÇA * 2 =>   eğer tampon.saniye çok PARÇA
+      ver uyu(PARÇA / 2)
+    telsiz.aç()
+    tampon.ekle(yayın.al(PARÇA * 3))
+    telsiz.kapat()
+    ver uyu(PARÇA)
+fail sınama: tampon boşaldı, yayın 10 saniye sustu | test: the buffer ran dry, 10 seconds of silence
+good saatte yüzde 4, önce 7 idi, yayın kesilmedi | 4 percent an hour, it was 7, no gaps
+
+job 2 2 birleştir.dal
+tell Arka plandaki işler ayrı ayrı uyandırıyordu telefonu. Yakın olanları aynı ana topluyorum. | Background jobs each woke the phone on their own. I'm gathering the ones that are close together.
+ask Birbirine yakın arka plan işlerini tek seferde çalıştır. | Run background jobs that are close together in one go.
+keep
+  -- Martı: arka plan işleri
+  sabit PAY = 90
+new
+  iş birleştir(işler)
+    işler.sırala(an)
+    küme = yeni Liste
+    her i içinde işler
+!     eğer küme.boş ya da i.an - küme.son çok PAY =>     eğer küme.boş ya da i.an - küme.ilk çok PAY
+        küme.yeni(i.an)
+      küme.ekle(i)
+    ver küme
+fail sınama: ilk iş 6 dakika gecikti, sınır 90 saniye | test: the first job ran 6 minutes late, the limit is 90 seconds
+good saatte 41 yerine 9 uyanma | 9 wake-ups an hour instead of 41
+
+job 3 0 ana_ekran.dal
+tell Televizyonun ana ekranı bütün afişleri beklemesin diye önce görünen sırayı çiziyoruz. | So the TV's home screen doesn't wait for every poster, we draw the row you can see first.
+ask Ana ekranda önce görünen sırayı çiz. | Draw the visible row of the home screen first.
+keep
+  -- Yelken: ana ekran
+new
+  iş ana_ekran(sıralar)
+    çiz(sıralar.ilk)
+    ekran.göster()
+    arkada
+!     her s içinde sıralar =>     her s içinde sıralar.kalan
+        s.afişler.indir()
+        çiz(s)
+    ver ekran
+fail sınama: ilk sıra iki kez çizildi | test: the first row was drawn twice
+good ana ekran 0,9 saniyede, önce 2,6 idi | home screen in 0.9 seconds, it was 2.6
+tail
+  iş kumanda_basıldı(tuş)
+    ver odak.taşı(tuş)
+
+job 3 1 geçiş.dal
+tell Menüler arasında geçerken her kare yeniden hesaplanıyordu. Şimdi yalnızca yeri değişen parça çiziliyor. | Every frame was worked out again when you moved between menus. Now only the part that moves is drawn.
+ask Menü geçişinde yalnızca değişen parçayı çiz. | Draw only what changes when moving between menus.
+keep
+  -- Yelken: menü geçişi
+  sabit SÜRE = 0.18
+new
+  iş geçiş(eski, yeni, t)
+!   k = t * SÜRE =>   k = yumuşat(t / SÜRE)
+    her p içinde yeni.parçalar
+      eğer p.yer eş eski.yer(p)
+        geç
+      p.çiz(eski.yer(p), p.yer, k)
+    ver t çok SÜRE
+fail sınama: geçiş bitmeden durdu, k en çok 0,03 | test: the move stopped halfway, k never passed 0.03
+good 60 karede tek düşüş yok | no drops in 60 frames
+
+job 3 2 ilk_açılış.dal
+tell Televizyon açılırken en son izlenen kanalı hemen getiriyoruz, gerisi arkadan yükleniyor. | When the TV starts we bring up the last channel at once and load the rest behind it.
+ask Açılışta son izlenen kanalı hemen getir. | Bring up the last watched channel at start-up.
+keep
+  -- Yelken: açılış
+new
+  iş tv_aç(ayar)
+    kanal = ayar.oku("son_kanal")
+!   yayın.aç(kanal) =>   yayın.aç(kanal ya da 1)
+    ses.kıs(ayar.oku("ses"))
+    arkada
+      menü.yükle()
+      güncelleme.bak()
+    ver yayın
+fail sınama: ilk kurulumda son_kanal yok, ekran siyah kaldı | test: on first set-up there is no last channel, the screen stayed black
+good görüntü 1,8 saniyede geldi | picture in 1.8 seconds

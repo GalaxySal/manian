@@ -100,6 +100,65 @@ impl Tape {
         });
     }
 
+    /// Electric piano: a struck tine heard through a small amplifier that pulses.
+    pub fn keys(&mut self, at: f32, beats: f32, note: f32, vel: f32) {
+        let (f, hold) = (hz(note), beats * self.beat);
+        let (mut p, mut q) = (0.0f32, 0.0f32);
+        self.lay(at, hold + 0.35, (note - 62.0) / 50.0, 0.3, move |t| {
+            p = (p + f / RATE).fract();
+            q = (q + f * 7.02 / RATE).fract();
+            let bite = vel * 1.9 * (-t * 3.2).exp() + 0.12;
+            let body = (p * TAU + (p * TAU).sin() * bite).sin();
+            let tine = (q * TAU).sin() * (-t * 16.0).exp() * vel * 0.22;
+            let fade = (t * 260.0).min(1.0) * (-t * (0.5 + f / 900.0)).exp() * (1.0 - smooth(hold, hold + 0.33, t));
+            (body + tine) * fade * (0.88 + 0.12 * (t * 4.3 * TAU).sin()) * vel * 0.5
+        });
+    }
+    /// Plays the whole recording from a tired record: slow drift in pitch, dull highs, dust and hiss.
+    pub fn worn(&mut self, dull: f32, seed: u32) {
+        let n = self.dry.len();
+        // Whole turns of the drift fit the loop, so its end meets its start.
+        let turns = (n as f32 / RATE * 0.55).round();
+        let src = self.dry.clone();
+        let cut = 1.0 - (-dull * TAU / RATE).exp();
+        let mut low = [[0.0f32; 2]; 2];
+        let mut air = Grain::new(seed);
+        let (mut pop, mut side) = (0.0f32, 0.0f32);
+        for (i, o) in self.dry.iter_mut().enumerate() {
+            let turn = i as f32 / n as f32 * turns * TAU;
+            let back = 60.0 + 34.0 * turn.sin() + 9.0 * (turn * 7.0).sin();
+            let whole = back.floor();
+            let (a, b) = (src.at((i + n - whole as usize) % n), src.at((i + n - whole as usize - 1) % n));
+            let dust = air.white();
+            if dust > 0.99988 {
+                (pop, side) = (0.05 + 0.1 * air.white().abs(), air.white());
+            }
+            pop *= -0.72;
+            let hiss = air.band(900.0, 5200.0) * 0.006;
+            for (c, o) in o.iter_mut().enumerate() {
+                let x = lerp(a.at(c), b.at(c), back - whole);
+                let [l0, l1] = low.each_mut().map(|l| l.get_mut(c));
+                if let (Some(p), Some(q)) = (l0, l1) {
+                    *p += (x - *p) * cut;
+                    *q += (*p - *q) * cut;
+                    *o = *q + hiss + pop * if c == 0 { 0.6 - side * 0.4 } else { 0.6 + side * 0.4 };
+                }
+            }
+        }
+    }
+
+    /// Brings the recording in and lets it go.
+    pub fn fade(&mut self, up: f32, down: f32) {
+        let n = self.dry.len() as f32;
+        let k = |i: usize| (i as f32 / (up * RATE)).min(1.0) * smooth(0.0, 1.0, (n - i as f32) / (down * RATE));
+        for (i, o) in self.dry.iter_mut().enumerate() {
+            *o = o.map(|x| x * k(i));
+        }
+        for (i, o) in self.wet.iter_mut().enumerate() {
+            *o *= k(i);
+        }
+    }
+
     /// Bowed section: detuned saws through a soft filter, slow in and slow out.
     pub fn strings(&mut self, at: f32, beats: f32, note: f32, vel: f32, attack: f32) {
         let hold = beats * self.beat;

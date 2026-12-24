@@ -16,16 +16,16 @@ pub struct Spec {
     pub over: f32,
     pub ride: f32,
     pub wheel: f32,
-    nose: f32,
-    belt: f32,
-    tail: f32,
+    pub nose: f32,
+    pub belt: f32,
+    pub tail: f32,
     cowl: f32,
     roof_a: f32,
     roof_b: f32,
     deck: f32,
     square: f32,
     tumble: f32,
-    panes: &'static [f32],
+    pub panes: &'static [f32],
     shell: f32,
     style: u8,
     pub mass: f32,
@@ -83,7 +83,15 @@ pub const TAXI: usize = 11;
 pub const BIKE: usize = 12;
 pub const MOTO: usize = 13;
 pub const TRACTOR: usize = 14;
-pub const COUNT: usize = 15;
+pub const LIGHT: usize = 15;
+pub const HEAVY: usize = 16;
+/// A tractor unit, and the trailers of src/semi.rs.
+pub const RIG: usize = 17;
+pub const CURTAIN: usize = 18;
+pub const REEFER: usize = 19;
+pub const TANKER: usize = 20;
+pub const LOWBED: usize = 21;
+pub const COUNT: usize = 22;
 const BED: u8 = 1;
 const CARGO: u8 = 2;
 const BARS: u8 = 4;
@@ -91,6 +99,8 @@ const ROUND: u8 = 8;
 const BEACON: u8 = 16;
 const SIGN: u8 = 32;
 const TWO: u8 = 64;
+/// A cab on an open frame, for the bodies of src/lorry.rs.
+const FRAME: u8 = 128;
 const SEDAN_SPEC: Spec = Spec {
     name: "Doruk Ege",
     l: 4.62,
@@ -347,7 +357,97 @@ pub const SPECS: [Spec; COUNT] = [
         ..BASE
     },
     Spec { name: "Yıldız Bozkır 60", l: 5.4, w: 1.96, h: 2.5, base: 2.15, over: 1.5, wheel: 0.78, mass: 2900.0, power: 48.0, top: 9.5, grip: 1.05, price: 16500, seat: v3(0.0, 1.2, 0.74), ..BASE },
+    Spec {
+        name: "Yıldız Çınar 35",
+        l: 5.9,
+        w: 2.0,
+        h: 2.2,
+        base: 3.35,
+        over: 1.02,
+        ride: 0.4,
+        wheel: 0.37,
+        nose: 1.22,
+        belt: 1.3,
+        tail: 1.3,
+        cowl: 0.1,
+        roof_a: 0.4,
+        roof_b: 1.64,
+        deck: 1.72,
+        square: 12.0,
+        tumble: 0.9,
+        panes: &[0.0, 0.66],
+        shell: 1.82,
+        style: FRAME,
+        mass: 2300.0,
+        power: 96.0,
+        top: 36.0,
+        grip: 0.84,
+        price: 38000,
+        seat: v3(-0.52, 1.02, -1.86),
+    },
+    Spec {
+        name: "Yıldız Çınar 75",
+        l: 7.6,
+        w: 2.3,
+        h: 2.62,
+        base: 4.35,
+        over: 1.2,
+        ride: 0.48,
+        wheel: 0.46,
+        nose: 1.42,
+        belt: 1.52,
+        tail: 1.52,
+        cowl: 0.1,
+        roof_a: 0.38,
+        roof_b: 1.86,
+        deck: 1.94,
+        square: 13.0,
+        tumble: 0.92,
+        panes: &[0.0, 0.64],
+        shell: 2.05,
+        style: FRAME,
+        mass: 4300.0,
+        power: 158.0,
+        top: 31.0,
+        grip: 0.82,
+        price: 62000,
+        seat: v3(-0.62, 1.22, -2.68),
+    },
+    Spec {
+        name: "Yıldız Atlas 480",
+        l: 6.0,
+        w: 2.5,
+        h: 3.06,
+        base: 3.6,
+        over: 1.38,
+        ride: 0.46,
+        wheel: 0.52,
+        nose: 1.86,
+        belt: 1.96,
+        tail: 1.96,
+        cowl: 0.1,
+        roof_a: 0.32,
+        roof_b: 2.27,
+        deck: 2.31,
+        square: 13.0,
+        tumble: 0.93,
+        panes: &[0.0, 0.52],
+        shell: 2.35,
+        style: FRAME,
+        mass: 8200.0,
+        power: 353.0,
+        top: 25.5,
+        grip: 0.86,
+        price: 118000,
+        seat: v3(-0.7, 1.78, -1.84),
+    },
+    // Trailers: `over` ends at the kingpin and `base` reaches from there to the middle axle.
+    Spec { name: "Tenteli dorse", l: 13.6, base: 7.9, h: 4.0, mass: 6900.0, ..TRAILER },
+    Spec { name: "Soğutuculu dorse", l: 13.6, base: 7.9, h: 4.0, mass: 8400.0, ..TRAILER },
+    Spec { name: "Tanker dorse", l: 12.0, base: 7.0, h: 3.6, mass: 6200.0, ..TRAILER },
+    Spec { name: "Alçak dorse", l: 13.0, base: 8.1, h: 1.35, wheel: 0.4, mass: 7600.0, ..TRAILER },
 ];
+const TRAILER: Spec = Spec { w: 2.5, over: 1.3, wheel: 0.5, top: 25.0, power: 0.0, grip: 0.9, ..BASE };
 
 pub const DARK: [u8; 4] = [26, 26, 28, 90];
 const TRIM: [u8; 4] = [40, 41, 44, 130];
@@ -362,6 +462,21 @@ impl Spec {
     pub fn two(&self) -> bool {
         self.style & TWO != 0
     }
+    /// A cab with nothing of its own behind it.
+    pub fn framed(&self) -> bool {
+        self.style & FRAME != 0
+    }
+    fn laden(&self) -> bool {
+        self.style & (CARGO | FRAME) != 0
+    }
+    /// The back wall of the cab.
+    pub fn cab_end(&self) -> f32 {
+        self.z(self.shell())
+    }
+    /// Height of the lower edge of the front plate and how far it stands off the body.
+    pub fn plate_seat(&self) -> (f32, f32) {
+        if self.framed() { (self.ride + 0.05, 0.062) } else { (self.ride + (self.nose - self.ride) * 0.42, if self.barred() { 0.066 } else { 0.022 }) }
+    }
     pub fn axles(&self) -> [f32; 2] {
         [self.over - self.l * 0.5, self.over + self.base - self.l * 0.5]
     }
@@ -371,7 +486,7 @@ impl Spec {
     fn shell(&self) -> f32 {
         if self.shell > 0.0 { self.shell } else { self.l }
     }
-    fn z(&self, from_front: f32) -> f32 {
+    pub fn z(&self, from_front: f32) -> f32 {
         from_front - self.l * 0.5
     }
     fn shoulder(&self, z: f32) -> f32 {
@@ -398,13 +513,16 @@ impl Spec {
     fn corner(&self) -> f32 {
         0.5f32.powf(1.0 / self.square)
     }
-    fn station(&self, z: f32) -> f32 {
+    pub fn station(&self, z: f32) -> f32 {
         let half = self.shell() * 0.5;
         let q = (z + self.l * 0.5 - half) / half;
         1.0 + (q / self.corner() + 1.0) * 0.5
     }
     /// Body surface at station `s` (0 nose centre, 1..2 flank, 3 tail centre) and height `y`.
-    fn skin(&self, s: f32, y: f32, off: f32) -> V3 {
+    pub fn barred(&self) -> bool {
+        self.style & BARS != 0
+    }
+    pub fn skin(&self, s: f32, y: f32, off: f32) -> V3 {
         let half = self.shell() * 0.5;
         let c = self.corner();
         let k = self.square;
@@ -424,8 +542,16 @@ impl Spec {
         };
         v3(x, y, z + half - self.l * 0.5)
     }
+    /// Where the gap in front of or behind a side window runs down the flank.
+    pub fn seam(&self, pane: f32) -> f32 {
+        lerp(self.z(self.cowl), self.z(self.deck), 0.03 + pane * 0.94)
+    }
+    /// Along the body from the front edge of the roof to its rear edge.
+    pub fn along_roof(&self, k: f32) -> f32 {
+        self.z(lerp(self.roof_a, self.roof_b, k))
+    }
     /// The same for the glasshouse; `t` runs from the belt line to the roof.
-    fn greenhouse(&self, u: f32, t: f32) -> V3 {
+    pub fn greenhouse(&self, u: f32, t: f32) -> V3 {
         let k = 9.0f32;
         let c = 0.5f32.powf(1.0 / k);
         let curve = |a: f32| (1.0 - a.abs().min(1.0).powf(k)).max(0.0).powf(1.0 / k);
@@ -609,7 +735,7 @@ impl Maker<'_> {
             }
             cells.push((b, false));
         }
-        let rear = !(s.style & CARGO != 0);
+        let rear = !s.laden();
         cells.extend([(2.0, false), (2.08, rear), (2.4, rear), (2.75, rear), (3.0, false)]);
         cells.dedup_by(|a, b| (a.0 - b.0).abs() < 0.002);
         if let Some(d) = s.door().filter(|_| self.fine) {
@@ -642,7 +768,8 @@ impl Maker<'_> {
                         self.quad(p, [22, 27, 30, 240], [1.0; 4]);
                     }
                 } else {
-                    let post = pane || (1.03..1.96).contains(&a);
+                    // The corners of a lorry cab are plain sheet metal.
+                    let post = pane || !s.framed() && (1.03..1.96).contains(&a);
                     self.quad(p, if post { DARK } else { PAINT }, [1.0; 4]);
                     if self.fine {
                         self.quad([p[1], p[0], p[3], p[2]].map(|v| v - v3(v.x * 0.012, 0.0, 0.0)), INNER, [0.8; 4]);
@@ -711,7 +838,7 @@ impl Maker<'_> {
             if s.door().is_none() || side < 0.0 {
                 seat(&mut self.m, v3(s.seat.x.abs() * side, s.seat.y - 0.06, z), cloth);
             }
-            while s.roof_b - s.l * 0.5 - z > 1.0 && s.style & CARGO == 0 {
+            while s.roof_b - s.l * 0.5 - z > 1.0 && !s.laden() {
                 z += 0.86;
                 if side > 0.0 && s.door().is_some_and(|d| z < d[1] + 0.3) {
                     continue;
@@ -775,14 +902,13 @@ impl Maker<'_> {
         }
     }
 
-    fn details(&mut self) {
+    fn details(&mut self, plate: [u8; 4]) {
         let s = *self.s;
         let bh = s.nose - s.ride;
         let y = |k: f32| s.ride + bh * k;
         let fine = self.fine;
         let _n = if fine { 5 } else { 2 };
         let old = s.style & ROUND != 0;
-        let plate = [232, 232, 226, 120];
         if s.style & BARS != 0 {
             self.patch([0.0, 0.97], [y(0.62), y(0.95)], [4, 1], 0.006, DARK);
             for i in 0..3 {
@@ -791,6 +917,29 @@ impl Maker<'_> {
             }
             self.patch([0.0, 1.03], [y(0.34), y(0.52)], [6, 1], 0.05, CHROME);
             self.patch([1.97, 3.0], [y(0.34), y(0.52)], [6, 1], 0.05, CHROME);
+        } else if s.framed() {
+            // One dark band from lamp to lamp under the windscreen, upright bars in its middle, and a steel bumper.
+            self.patch([0.0, 0.66], [y(0.5), y(0.74)], [4, 1], 0.004, DARK);
+            for i in 0..5 {
+                let u = 0.05 + i as f32 * 0.1;
+                self.patch([u, u + 0.035], [y(0.52), y(0.72)], [1, 1], 0.016, CHROME);
+            }
+            self.patch([0.0, 0.9], [y(0.8), y(0.815)], [5, 1], 0.008, CHROME);
+            self.patch([0.0, 1.12], [y(0.0), y(0.3)], [7, 2], 0.05, [74, 77, 82, 120]);
+            self.patch([0.55, 0.82], [y(0.1), y(0.2)], [2, 1], 0.056, LENS);
+            if fine {
+                let (x, top) = (s.w * 0.42, s.greenhouse(0.2, 0.96));
+                self.m.boxed(tex::FLAT, Xf { t: v3(0.0, top.y + 0.01, top.z - 0.06), ..Xf::axis(v3(1.0, 0.0, 0.0), -0.3) }, v3(x, 0.01, 0.085), 1.0, DARK);
+                for side in [-1.0f32, 1.0] {
+                    // A step under each door and a tall mirror on its arm.
+                    self.m.boxed(tex::FLAT, Xf::at(v3(side * (s.w * 0.5 - 0.1), s.ride - 0.03, s.z(s.over - s.wheel - 0.24))), v3(0.1, 0.02, 0.16), 1.0, CHROME);
+                    let a = s.greenhouse(1.06, 0.75);
+                    let m = v3(side * (s.w * 0.5 + 0.17), a.y - 0.18, a.z - 0.05);
+                    self.m.tube(tex::FLAT, &[(v3(side * a.x, a.y, a.z), 0.012), (m + UP * 0.2, 0.012), (m - UP * 0.2, 0.012), (v3(side * a.x * 1.04, a.y - 0.42, a.z), 0.012)], 6, DARK, false);
+                    self.m.boxed(tex::FLAT, Xf::at(m), v3(0.085, 0.16, 0.025), 1.0, DARK);
+                    self.m.boxed(tex::FLAT, Xf::at(m + v3(0.0, 0.0, 0.027)), v3(0.072, 0.145, 0.002), 1.0, [58, 66, 74, 235]);
+                }
+            }
         } else {
             self.patch([0.0, 0.5], [y(0.7), y(0.86)], [3, 1], 0.004, DARK);
             self.patch([0.0, 0.5], [y(0.86), y(0.885)], [3, 1], 0.01, CHROME);
@@ -802,8 +951,9 @@ impl Maker<'_> {
                 }
             }
         }
-        self.patch([0.0, 0.3], [y(0.42), y(0.42) + 0.11], [1, 1], if old { 0.06 } else { 0.012 }, plate);
-        let rear = s.style & CARGO == 0;
+        let (low, off) = s.plate_seat();
+        self.patch([0.0, 0.3], [low, low + 0.11], [1, 1], off - if old { 0.006 } else { 0.01 }, plate);
+        let rear = !s.laden();
         if rear {
             let t = s.tail - s.ride;
             self.patch([2.7, 3.0], [s.ride + t * 0.5, s.ride + t * 0.5 + 0.11], [1, 1], 0.012, plate);
@@ -812,11 +962,10 @@ impl Maker<'_> {
         if !fine {
             return;
         }
-        let door = |f: f32| s.station(lerp(s.z(s.cowl), s.z(s.deck), f));
+        let door = |p: f32| s.station(s.seam(p));
         let gap = 0.0045 / s.shell();
-        let arches: Vec<f32> = s.panes.iter().map(|p| 0.03 + p * 0.94).collect();
-        for f in arches {
-            let u = door(f);
+        for p in s.panes {
+            let u = door(*p);
             let low = s.arch(s.skin(u, s.ride, 0.0).z).max(s.ride + 0.1);
             let high = s.shoulder(s.skin(u, s.belt, 0.0).z) - 0.03;
             if low < high {
@@ -824,14 +973,14 @@ impl Maker<'_> {
             }
         }
         for w in s.panes.windows(2).take(2) {
-            let u = door(0.03 + lerp(w.at(0), w.at(1), 0.84) * 0.94);
+            let u = door(lerp(w.at(0), w.at(1), 0.84));
             let h = s.belt - 0.12;
             self.patch([u - 0.075 / s.l, u + 0.075 / s.l], [h, h + 0.024], [2, 1], 0.03, if old { CHROME } else { PAINT });
             self.patch([u - 0.07 / s.l, u + 0.07 / s.l], [h - 0.012, h], [2, 1], 0.004, DARK);
         }
         let hinge = s.skin(s.station(s.z(s.cowl) + 0.32), s.belt, 0.0);
         let eye = hinge + v3(0.1, 0.075, 0.0);
-        for side in [-1.0f32, 1.0] {
+        for side in if s.framed() { &[][..] } else { &[-1.0f32, 1.0][..] } {
             let e = v3(eye.x * side, eye.y, eye.z);
             let ring = [(-0.07, 0.03), (-0.055, 0.075), (-0.01, 0.09), (0.045, 0.085)];
             let path: Vec<(V3, f32)> = ring.iter().map(|(z, r)| (e + v3(0.0, 0.0, *z), *r)).collect();
@@ -854,6 +1003,9 @@ impl Maker<'_> {
         if s.cowl > 0.5 {
             self.ribbon(&line, v3(0.003, 0.0, 0.0), DARK);
         }
+        if s.framed() {
+            return;
+        }
         self.m.tube(tex::FLAT, &[(v3(s.w * 0.28, s.ride + 0.03, s.z(s.shell()) - 0.3), 0.03), (v3(s.w * 0.28, s.ride + 0.03, s.z(s.shell()) + 0.0), 0.032)], 8, CHROME, false);
     }
 
@@ -872,7 +1024,7 @@ impl Maker<'_> {
         };
         self.patch([a, b], [s.ride + bh * lo, s.ride + bh * hi], [n, 2], off, front);
         let t = s.tail - s.ride;
-        if s.style & CARGO == 0 {
+        if !s.laden() {
             let (a, b) = if old {
                 (2.04, 2.36)
             } else if heavy {
@@ -977,7 +1129,29 @@ fn wheel(r: f32, fine: bool, style: usize) -> Mesh {
     let mut m = Mesh::default();
     let n = if fine { 22 } else { 10 };
     let hw = 0.1 + (r - 0.3) * 0.3;
-    let profile: &[(f32, f32, [u8; 4])] = if fine {
+    // Lorries and buses roll on dished steel discs, not on alloy spokes.
+    let steel = matches!(style, TRUCK | BUS | LIGHT | HEAVY | RIG..=LOWBED);
+    let profile: &[(f32, f32, [u8; 4])] = if fine && steel {
+        &[
+            (0.66, -0.8, TYRE),
+            (0.9, -1.0, TYRE),
+            (0.985, -0.82, TYRE),
+            (1.0, -0.4, TYRE),
+            (1.0, 0.4, TYRE),
+            (0.985, 0.82, TYRE),
+            (0.9, 1.0, TYRE),
+            (0.67, 0.88, TYRE),
+            (0.65, 0.92, WORN),
+            (0.62, 0.86, WORN),
+            (0.59, 0.35, WORN),
+            (0.42, 0.05, WORN),
+            (0.27, 0.12, WORN),
+            (0.24, 0.14, WORN),
+            (0.21, 0.62, DARK),
+            (0.17, 0.72, DARK),
+            (0.0, 0.74, DARK),
+        ]
+    } else if fine {
         &[
             (0.66, -0.8, TYRE),
             (0.9, -1.0, TYRE),
@@ -1002,10 +1176,21 @@ fn wheel(r: f32, fine: bool, style: usize) -> Mesh {
                 let (sn, cs) = (k as f32 / n as f32 * TAU).sin_cos();
                 v3(x * hw, sn * rr * r, cs * rr * r)
             };
-            m.quad(tex::FLAT, [p(i, r0, x0), p(i, r1, x1), p(i + 1, r1, x1), p(i + 1, r0, x0)].map(|v| v3(v.x, v.y, -v.z)), [[0.0; 2]; 4], col);
+            m.quad(tex::FLAT, [p(i, r0, x0), p(i, r1, x1), p(i + 1, r1, x1), p(i + 1, r0, x0)], [[0.0; 2]; 4], col);
         }
     }
-    if fine {
+    if fine && steel {
+        let ring = |n: usize, rr: f32| (0..n).map(move |i| (i as f32 / n as f32 * TAU, rr * r));
+        for (a, d) in ring(10, 0.32) {
+            let (sn, cs) = a.sin_cos();
+            m.tube(tex::FLAT, &[(v3(hw * 0.06, sn * d, cs * d), r * 0.028), (v3(hw * 0.3, sn * d, cs * d), r * 0.024)], 6, CHROME, true);
+        }
+        // Hand holes near the rim.
+        for (a, d) in ring(8, 0.5) {
+            let (sn, cs) = a.sin_cos();
+            m.tube(tex::FLAT, &[(v3(hw * 0.12, sn * d, cs * d), r * 0.055), (v3(hw * 0.225, sn * d, cs * d), r * 0.055)], 9, TYRE, true);
+        }
+    } else if fine {
         let spokes = [5, 10, 8, 6, 7].at(style % 5);
         for i in 0..spokes {
             let a = i as f32 / spokes as f32 * TAU;
@@ -1026,6 +1211,7 @@ fn wheel(r: f32, fine: bool, style: usize) -> Mesh {
 pub struct Model {
     pub spec: Spec,
     pub cpu: Mesh,
+    pub panes: Mesh,
     pub body: [Shared; 2],
     pub glass: Shared,
     pub lights: [Shared; 2],
@@ -1036,6 +1222,8 @@ pub struct Model {
     pub crank: [Shared; 2],
     /// The two leaves of a bus door, frame and pane, each hanging from its outer edge.
     pub leaves: Vec<[Shared; 2]>,
+    /// Seats of the front and the rear number plate.
+    pub mounts: [Option<Xf>; 2],
 }
 
 /// Near and far bodies with their glass, lamps, beacons and wheels.
@@ -1057,12 +1245,20 @@ pub fn shape(i: usize) -> Parts {
         let (near, far, lamps, wheels, extra) = crate::tractor::shape(&spec);
         return (spec, (near, Mesh::default()), (far, Mesh::default()), lamps, Default::default(), wheels, extra);
     }
+    if crate::semi::is_trailer(i) {
+        return crate::semi::shape(i, &spec);
+    }
     let body = |fine: bool| {
         let mut k = Maker { s: &spec, m: Mesh::default(), glass: Mesh::default(), fine };
         k.shell();
         k.cabin();
-        k.details();
+        k.details(crate::plates::board(i));
         k.extras(i);
+        if i == RIG {
+            crate::semi::chassis(&mut k.m, &spec, fine);
+        } else if spec.framed() {
+            crate::lorry::frame(&mut k.m, &spec, fine);
+        }
         k.open();
         if !fine {
             let w = wheel(spec.wheel, false, 0);
@@ -1077,6 +1273,9 @@ pub fn shape(i: usize) -> Parts {
         let mut k = Maker { s: &spec, m: Mesh::default(), glass: Mesh::default(), fine: true };
         let none = [0; 4];
         k.lamps_into(0.007, if front { rgb(1.0, 0.95, 0.85, 1.0) } else { none }, if front { none } else { rgb(1.0, 0.08, 0.05, 1.0) });
+        if spec.framed() && !front {
+            crate::lorry::tail_lamps(&mut k.m, &spec);
+        }
         let keep = |v: u32| k.m.verts.get(v as usize).is_some_and(|v| v.col[3] > 0);
         for (_, l) in &mut k.m.tris {
             *l = l.as_chunks::<3>().0.iter().filter(|t| t.iter().all(|i| keep(*i))).flatten().copied().collect();
@@ -1106,8 +1305,10 @@ pub fn load() -> Vec<Model> {
     });
     let up = |m: &Mesh| Rc::new(m.upload());
     made.into_iter()
-        .map(|(spec, near, far, lights, beacons, wheels, [fork, crank, pedal])| Model {
+        .enumerate()
+        .map(|(i, (spec, near, far, lights, beacons, wheels, [fork, crank, pedal]))| Model {
             spec,
+            mounts: crate::plates::mounts(i, &spec),
             body: [up(&near.0), up(&far.0)],
             glass: up(&near.1),
             lights: lights.each_ref().map(up),
@@ -1117,6 +1318,7 @@ pub fn load() -> Vec<Model> {
             crank: [up(&crank), up(&pedal)],
             leaves: if spec.door().is_some() { [1.0, -1.0].map(|s| leaf(&spec, s).each_ref().map(up)).to_vec() } else { Vec::new() },
             cpu: near.0,
+            panes: near.1,
         })
         .collect()
 }
@@ -1156,7 +1358,7 @@ fn leaf(s: &Spec, way: f32) -> [Mesh; 2] {
 /// What a firm adds to a van or lorry: its lettering, and panels in place of a van's rear side windows.
 pub fn board(kind: usize, firm: usize) -> Mesh {
     let s = SPECS.get(kind).copied().unwrap_or(BASE);
-    let (_, [[_, low], _, [_, high], _]) = crate::cargo::strip(firm);
+    let (sheet, [[_, low], _, [_, high], _]) = crate::cargo::strip(firm);
     let mut m = Mesh::default();
     let n = 8;
     let paint = crate::cargo::body_paint(firm).map(|v| (v * 255.0) as u8);
@@ -1183,7 +1385,7 @@ pub fn board(kind: usize, firm: usize) -> Mesh {
             };
             let u = |i: i32| if side > 0.0 { k(i) } else { 1.0 - k(i) };
             let (a, b) = if side > 0.0 { (i, i + 1) } else { (i + 1, i) };
-            m.quad(tex::LIVERY, [p(a, 0.0), p(b, 0.0), p(b, 1.0), p(a, 1.0)], [[u(a), low], [u(b), low], [u(b), high], [u(a), high]], [255, 255, 255, 150]);
+            m.quad(sheet, [p(a, 0.0), p(b, 0.0), p(b, 1.0), p(a, 1.0)], [[u(a), low], [u(b), low], [u(b), high], [u(a), high]], [255, 255, 255, 150]);
         }
     }
     m
@@ -1206,9 +1408,13 @@ pub fn dent(m: &mut Mesh, at: V3, dir: V3, depth: f32) {
 pub const COLORS: [u32; 14] = [0xd9d9d6, 0x1c1d20, 0x8d9195, 0x5b6067, 0x7a1f1c, 0x24375a, 0xc8c2b2, 0x31503f, 0xa88a5c, 0x3e2c25, 0xb5532a, 0x6f8fa3, 0xe3d9bd, 0x42454a];
 /// Kinds a private seller may offer.
 pub fn on_sale() -> Vec<usize> {
-    (0..COUNT).filter(|k| !matches!(*k, BUS | POLICE | GENDARME | TAXI)).collect()
+    (0..COUNT).filter(|k| !matches!(*k, BUS | POLICE | GENDARME | TAXI | CURTAIN..=LOWBED)).collect()
 }
 impl Model {
+    /// Whether its driver gets in by a door of its own.
+    pub fn hinged(&self) -> bool {
+        !self.spec.two() && !self.panes.is_empty() && self.leaves.is_empty()
+    }
     /// Hands over the wheels in place, with everything that turns along with them.
     pub fn wheels(&self, c: &Car, xf: Xf, far: bool, add: &mut dyn FnMut(&Shared, Xf)) {
         if self.spec.two() {
@@ -1219,14 +1425,43 @@ impl Model {
         }
         let [near, distant] = &self.wheel;
         let wheel = if far { distant } else { near };
+        if crate::semi::is_trailer(c.kind) {
+            return crate::semi::wheels(&self.spec, c, xf, wheel, add);
+        }
         for (k, z) in self.spec.axles().iter().enumerate() {
             for side in [1.0f32, -1.0] {
                 let turn = if side > 0.0 { 0.0 } else { PI } + if k == 0 { c.steer } else { 0.0 };
                 let base = Xf::yaw(turn, v3(self.spec.track() * side, self.spec.wheel - c.tilt.x * z - c.tilt.y * side * 0.5, *z));
-                add(wheel, xf.then(base).then(Xf::axis(v3(1.0, 0.0, 0.0), -c.roll_angle * side)));
+                // Lorries stand on pairs of wheels at the back.
+                let pair = self.spec.framed() && k == 1;
+                for d in if pair && !far { &[0.0f32, 0.62][..] } else { &[0.0][..] } {
+                    let at = Xf { t: v3(-d * self.spec.wheel, 0.0, 0.0), ..Xf::axis(v3(1.0, 0.0, 0.0), -c.roll_angle * side) };
+                    add(wheel, xf.then(base).then(at));
+                }
             }
         }
     }
+}
+pub const COLOR_NAMES: [[&str; 2]; 14] = [
+    ["beyaz", "white"],
+    ["siyah", "black"],
+    ["gümüş", "silver"],
+    ["füme", "slate grey"],
+    ["bordo", "maroon"],
+    ["lacivert", "navy"],
+    ["bej", "beige"],
+    ["çam yeşili", "pine green"],
+    ["hardal", "tan"],
+    ["kahverengi", "brown"],
+    ["kiremit", "brick red"],
+    ["buz mavisi", "ice blue"],
+    ["krem", "cream"],
+    ["gri", "grey"],
+];
+/// The nearest colour that has a name.
+pub fn colour_name(tint: [f32; 4]) -> [&'static str; 2] {
+    let far = |c: &u32| [16, 8, 0].iter().zip(tint).map(|(s, t)| ((c >> s & 255) as f32 / 255.0 - t).powi(2)).sum::<f32>();
+    COLORS.iter().zip(COLOR_NAMES).min_by(|a, b| far(a.0).total_cmp(&far(b.0))).map_or(["", ""], |x| x.1)
 }
 pub fn paint(kind: usize, seed: u32) -> [f32; 4] {
     let c = match kind {

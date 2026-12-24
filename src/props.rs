@@ -29,7 +29,9 @@ pub const WHEAT: usize = 22;
 pub const SUNFLOWER: usize = 23;
 /// Street cabinet of the fibre network; the front faces -z.
 pub const CABINET: usize = 24;
-pub const KINDS: usize = 25;
+/// Pull-up bar in the parks.
+pub const RACK: usize = 25;
+pub const KINDS: usize = 26;
 
 /// Trunk or post radius used for collision, zero for walk-through scenery.
 pub fn solid(kind: usize) -> f32 {
@@ -257,6 +259,15 @@ pub fn build(kind: usize, low: bool) -> Mesh {
                 }
             }
         }
+        RACK => {
+            let (steel, grip) = (rgb(0.16, 0.36, 0.44, 0.45), rgb(0.62, 0.64, 0.66, 0.7));
+            for x in [-0.72, 0.72] {
+                m.tube(tex::FLAT, &[(v3(x, 0.0, 0.0), 0.045), (v3(x, crate::skill::BAR + 0.14, 0.0), 0.045)], 10, steel, true);
+                m.boxed(tex::CONCRETE, Xf::at(v3(x, 0.02, 0.0)), v3(0.16, 0.03, 0.16), 2.0, WHITE);
+            }
+            let y = crate::skill::BAR;
+            m.tube(tex::METAL, &[(v3(-0.72, y, 0.0), 0.017), (v3(0.72, y, 0.0), 0.017)], 8, grip, false);
+        }
         BENCH => {
             for k in 0..4 {
                 m.boxed(tex::WOOD, Xf::at(v3(0.0, 0.45, -0.2 + k as f32 * 0.13)), v3(0.9, 0.02, 0.055), 1.5, WHITE);
@@ -353,14 +364,41 @@ pub fn build(kind: usize, low: bool) -> Mesh {
 }
 
 /// A phone lying in the palm: glass towards the face, camera bump on the back.
-pub fn handset(shell: [u8; 4]) -> Mesh {
+pub fn handset(shell: [u8; 4], best: bool) -> Mesh {
     let mut m = Mesh::default();
     let body = Xf::axis(v3(1.0, 0.0, 0.0), 0.9).then(Xf::at(v3(0.0, 0.045, -0.035)));
     let at = |x: f32, y: f32, z: f32| Xf { t: body.point(v3(x, y, z)), ..body };
-    m.boxed(tex::FLAT, at(0.0, 0.0, 0.0), v3(0.036, 0.077, 0.0032), 1.0, shell);
-    m.boxed(tex::FLAT, at(0.0, 0.0, 0.0033), v3(0.0335, 0.0745, 0.0006), 1.0, rgb(0.5, 0.62, 0.68, 0.95));
-    m.boxed(tex::FLAT, at(-0.017, 0.055, -0.0045), v3(0.013, 0.016, 0.0016), 1.0, rgb(0.05, 0.06, 0.07, 0.95));
+    let soft = crate::interior::soft;
+    let glass = rgb(0.5, 0.62, 0.68, 0.95);
+    if best {
+        flagship(&mut m, body, shell);
+        soft(&mut m, tex::FLAT, at(0.0, 0.0, 0.0036), v3(0.0349, 0.0758, 0.0006), 0.0005, glass);
+        return m;
+    }
+    soft(&mut m, tex::FLAT, at(0.0, 0.0, 0.0), v3(0.036, 0.077, 0.0034), 0.003, shell);
+    soft(&mut m, tex::FLAT, at(0.0, 0.0, 0.0033), v3(0.0335, 0.0745, 0.0006), 0.0005, glass);
+    soft(&mut m, tex::FLAT, at(-0.017, 0.055, -0.0045), v3(0.013, 0.016, 0.0016), 0.0014, rgb(0.05, 0.06, 0.07, 0.95));
+    // The socket the lead goes into.
+    m.boxed(tex::FLAT, at(0.0, -0.0771, 0.0), v3(0.0045, 0.0003, 0.0014), 1.0, rgb(0.02, 0.02, 0.02, 0.3));
     m
+}
+/// The best phone of the house: a metal frame, a long eye across its shoulders and the ring that finds the disc.
+pub fn flagship(m: &mut Mesh, body: Xf, shell: [u8; 4]) {
+    let at = |x: f32, y: f32, z: f32| Xf { t: body.point(v3(x, y, z)), ..body };
+    let soft = crate::interior::soft;
+    let (metal, dark) = (rgb(0.62, 0.6, 0.57, 0.95), rgb(0.03, 0.035, 0.045, 0.97));
+    soft(m, tex::FLAT, at(0.0, 0.0, 0.0), v3(0.0364, 0.0776, 0.0031), 0.0029, metal);
+    soft(m, tex::FLAT, at(0.0, 0.0, -0.0008), v3(0.0352, 0.0764, 0.003), 0.0026, shell);
+    soft(m, tex::FLAT, at(0.0, 0.0555, -0.0042), v3(0.0315, 0.0088, 0.0015), 0.0014, dark);
+    for (k, r) in [0.0066, 0.0066, 0.0048, 0.0022].into_iter().enumerate() {
+        let c = at([-0.0215, -0.0035, 0.0125, 0.0245].at(k), 0.0555, -0.0057);
+        let o = |z: f32| c.point(v3(0.0, 0.0, -z));
+        m.tube(tex::FLAT, &[(o(0.0), r), (o(0.0011), r), (o(0.0011), r * 0.78)], 20, metal, false);
+        m.tube(tex::FLAT, &[(o(0.0009), r * 0.78), (o(0.0006), 0.0)], 20, if k == 3 { rgb(0.95, 0.9, 0.74, 0.5) } else { dark }, false);
+    }
+    let ring: Vec<(V3, f32)> = (0..=40).map(|k| k as f32 / 40.0 * TAU).map(|a| (body.point(v3(a.cos() * 0.0235, a.sin() * 0.0235 - 0.008, -0.0037)), 0.0006)).collect();
+    m.tube(tex::FLAT, &ring, 5, metal, false);
+    m.boxed(tex::FLAT, at(0.0, -0.0777, 0.0), v3(0.0045, 0.0003, 0.0014), 1.0, rgb(0.02, 0.02, 0.02, 0.3));
 }
 /// The small rounded phone Selim had before prison: a home key under the screen and a shell like a pebble.
 pub fn old_handset() -> Mesh {

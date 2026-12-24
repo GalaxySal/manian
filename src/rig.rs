@@ -1,10 +1,12 @@
 //! The desk at home: the laptop, the gear bought for it, and the lighting that runs through all of it.
 use crate::agents::Role;
 use crate::audio::{self, Snd};
-use crate::cars::{self, SPECS};
+use crate::boot;
+use crate::cars;
 use crate::den;
 use crate::game::Game;
 use crate::interior::{Fit, soft};
+use crate::lorry::{Bed, Form};
 use crate::math::*;
 use crate::mesh::{Mesh, Shared, WHITE, rgb};
 use crate::render::{Lamp, Object, Scene};
@@ -15,8 +17,12 @@ use std::rc::Rc;
 
 /// Pixels of the laptop's own picture, and the rows of light cells kept below it in the same target.
 pub const SCREEN: [u32; 2] = [576, 360];
-pub const CELLS: [usize; 2] = [48, 4];
-pub const TARGET: [u32; 2] = [576, 376];
+pub const CELLS: [usize; 2] = [48, 5];
+pub const TARGET: [u32; 2] = [576, 380];
+/// Row of light cells that runs round the back of the monitor, and what it can follow.
+pub const RING: usize = 4;
+pub const WATCH: usize = 1;
+pub const RINGS: [[&str; 2]; 3] = [["Masayla aynı", "Same as the desk"], ["Ekranı izle", "Follow the screen"], ["Kapalı", "Off"]];
 /// Emissive codes telling the renderer which picture a mesh shows.
 pub const SHOWS_SCREEN: f32 = 20.0;
 pub const SHOWS_LIGHT: f32 = 30.0;
@@ -87,6 +93,14 @@ pub struct Rig {
     pub pace: f32,
     pub level: f32,
     pub lit: bool,
+    /// What the ring behind the monitor follows, and the colours it saw on the screen.
+    pub ring: usize,
+    pub aura: [V3; CELLS[0]],
+    /// How far the light has come up with the current, and how hard the fans blow.
+    pub wake: f32,
+    pub air: f32,
+    /// Choices kept on the main board.
+    pub board: [usize; boot::KEPT],
     /// Light, dark or by the hour, and what that comes to now.
     pub theme: usize,
     pub dark: bool,
@@ -123,6 +137,11 @@ impl Default for Rig {
             pace: 0.4,
             level: 0.8,
             lit: true,
+            ring: 0,
+            aura: [V3::default(); CELLS[0]],
+            wake: 1.0,
+            air: 0.0,
+            board: boot::KEEP,
             theme: 2,
             dark: false,
             glass: true,
@@ -170,6 +189,13 @@ impl Rig {
             return V3::default();
         }
         let (u, t) = (i as f32 / CELLS[0] as f32, self.clock);
+        if j == RING {
+            return match self.ring {
+                0 => self.light((((u * TAU).cos() * 0.5 + 0.5) * (CELLS[0] - 1) as f32) as usize, 1),
+                WATCH => self.aura.at(i) * (self.level * self.wake),
+                _ => V3::default(),
+            };
+        }
         let own = spectrum(self.hue);
         let c = match GLOWS.get(self.glow).map_or(Glow::Still, |g| g.0) {
             Glow::Still => own,
@@ -194,7 +220,12 @@ impl Rig {
                 own.lerp(spectrum(self.hue + 0.35), 1.0 - near) * (0.08 + smooth(1.0 - lift, 1.15 - lift, near + 0.12) * 0.92)
             }
         };
-        c * self.level
+        // The light runs along the desk as the machine comes on.
+        c * (self.level * smooth(0.0, 0.12, self.wake * 1.12 - u))
+    }
+    /// Light of the ring's left and right sides.
+    pub fn back(&self) -> [V3; 2] {
+        [CELLS[0] / 2, CELLS[0]].map(|mid| (0..5).map(|k| self.light((mid + k * 2 - 4) % CELLS[0], RING)).fold(V3::default(), |a, b| a + b) * 0.2)
     }
     /// Average light thrown on the room.
     pub fn wash(&self) -> V3 {
@@ -416,11 +447,12 @@ impl Game {
         Some(r.frame.then(Xf::yaw(f.yaw + PI, f.pos)))
     }
     pub fn own_room(&self) -> bool {
-        self.room.as_ref().is_some_and(|r| self.homes.contains(&r.building.id))
+        self.room.as_ref().is_some_and(|r| self.homes.contains(&r.home))
     }
     pub fn draw_desk(&self, s: &mut Scene) {
         self.draw_den(s);
         let Some(f) = self.fixture_frame(Fit::Laptop) else { return };
+        self.draw_adapter(s, f);
         let mut push = |mesh: &Shared, emissive: f32| s.indoor.push(Object { mesh: mesh.clone(), xf: f, tint: [1.0; 4], shadow: false, emissive });
         push(&self.kit.body, 0.0);
         if !self.rig.tower {
@@ -503,7 +535,7 @@ impl Game {
         }
     }
     /// Buys a vehicle from the listings and has it left at the kerb nearest to the player.
-    pub fn buy_car(&mut self, kind: usize, price: i64, colour: usize) -> [&'static str; 2] {
+    pub fn buy_car(&mut self, kind: usize, price: i64, colour: usize, plate: u32) -> [&'static str; 2] {
         if self.me.money < price {
             return ["Bakiyen yetmiyor.", "Your balance is too low."];
         }
@@ -515,10 +547,12 @@ impl Game {
         let Some(u) = self.cars.get_mut(i) else { return ["İlan yayından kalkmış.", "The listing is gone."] };
         u.touched = true;
         u.car.livery = 0;
+        u.car.plate = plate;
+        u.car.bed = Bed::new(Form::of(kind, plate));
         u.car.tint = [(h >> 16 & 255) as f32 / 255.0, (h >> 8 & 255) as f32 / 255.0, (h & 255) as f32 / 255.0, 0.86];
         self.last_car = u.car.id;
         self.me.money -= price;
-        let name = SPECS.get(kind).map_or("", |s| s.name);
+        let name = crate::lorry::title(kind, Form::of(kind, plate));
         self.cell.why = Some([format!("Rıhtım İlan · {name}"), format!("Rıhtım Listings · {name}")]);
         audio::ui(Snd::Cash);
         ["Satın alındı, kapının önünde.", "Bought. It's parked outside."]
@@ -534,6 +568,8 @@ impl Game {
         );
         let [a, b, c] = r.tints.map(|t| t as f32);
         m.insert("rig_look".into(), join(&[r.theme as f32, f32::from(r.glass), f32::from(r.compact), a, b, c]));
+        let [a, b, c, d, e] = r.board.map(|v| v as f32);
+        m.insert("rig_board".into(), join(&[r.ring as f32, a, b, c, d, e]));
         m.insert("rig_race".into(), join(&[r.lap[0], r.wins as f32, r.lap[1]]));
         m.insert("rig_photo".into(), r.photo.clone());
     }
@@ -554,6 +590,12 @@ impl Game {
             r.tints = [a, b, c].map(|t| t as usize);
         } else if r.dark {
             r.theme = 1;
+        }
+        if let [ring, kept @ ..] = &crate::config::list(m, "rig_board")[..] {
+            r.ring = (*ring as usize).min(RINGS.len() - 1);
+            for (k, (o, v)) in r.board.iter_mut().zip(kept).enumerate() {
+                *o = boot::allowed(k, *v as usize);
+            }
         }
         if let [lap, wins, rest @ ..] = &crate::config::list(m, "rig_race")[..] {
             (r.lap, r.wins) = ([lap.max(0.0), rest.first().map_or(0.0, |l| l.max(0.0))], *wins as u32);

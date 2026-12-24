@@ -156,7 +156,15 @@ impl Menu {
                     u.text(Font::Text, x, u.h - 120.0 + i as f32 * 26.0, l, ink);
                 }
             } else {
-                u.text(Font::Text, x, u.h - 62.0, tr("Kordelya · Taşhisar · Demirkent", "Kordelya · Taşhisar · Demirkent"), ink);
+                let own = tr(
+                    "Bağımsız, özgün bir oyun. Rockstar Games, Take-Two veya başka bir şirketle bağlantısı ya da onayı yoktur.",
+                    "An independent, original game. Not affiliated with or endorsed by Rockstar Games, Take-Two or any other company.",
+                );
+                let lines = u.wrap(Font::Tiny, own, wide - 100.0);
+                for (i, l) in lines.iter().enumerate() {
+                    u.text(Font::Tiny, x, u.h - 28.0 - (lines.len() - i) as f32 * 18.0, l, [ink[0], ink[1], ink[2], 170]);
+                }
+                u.text(Font::Text, x, u.h - 64.0 - lines.len() as f32 * 18.0, tr("Kordelya · Taşhisar · Demirkent", "Kordelya · Taşhisar · Demirkent"), ink);
             }
         } else {
             let t = match self.page {
@@ -280,6 +288,7 @@ impl Menu {
             (["Efektler", "Effects"], part(s.volume[1])),
             (["Müzik", "Music"], part(s.volume[2])),
             (["Karanlık tema", "Dark theme"], yes(s.dark)),
+            (["Geri manevra yardımı", "Help in reverse"], yes(s.assist)),
         ])
     }
     fn change(s: &mut Settings, row: usize, d: i32) {
@@ -289,6 +298,7 @@ impl Menu {
             1 => s.mouse = (s.mouse + k * 0.1).clamp(0.2, 3.0),
             2 => s.invert = !s.invert,
             6 => s.dark = !s.dark,
+            7 => s.assist = !s.assist,
             _ => {
                 if let Some(v) = s.volume.get_mut(row - 3) {
                     *v = turn(*v + k * 0.1);

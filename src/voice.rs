@@ -148,7 +148,7 @@ mod tests {
         }
         assert!(lines.len() > 180);
         // Every speaker of the small talks and errands who has been cast.
-        for l in [include_str!("../assets/defne.mn"), include_str!("town.rs")].iter().flat_map(|t| t.lines()).map(str::trim) {
+        for l in [include_str!("../assets/defne.mn"), include_str!("../assets/neighbours.mn"), include_str!("town.rs")].iter().flat_map(|t| t.lines()).map(str::trim) {
             let quoted: Vec<&str> = l.split('"').skip(1).step_by(2).collect();
             if let ([who, a, b], true) = (quoted.as_slice(), l.starts_with("say(")) {
                 lines.extend([a, b].map(|t| (who.to_string(), t.to_string())));
@@ -162,6 +162,7 @@ mod tests {
         for l in crate::derby::CLERK_LINES.map(|l| l.map(String::from)).into_iter().chain(days) {
             lines.extend(crate::derby::CLERK_NAMES.map(String::from).into_iter().zip(l));
         }
+        lines.push((crate::onair::HOST.into(), crate::mike::SHOUT[0].into()));
         for (who, text) in lines {
             let secs = find(&who, &text).map_or(0.0, |t| t.secs());
             let letters = text.chars().count() as f32;

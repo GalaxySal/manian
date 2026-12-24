@@ -9,27 +9,32 @@ use crate::frost::{Look, THEMES, theme_name};
 use crate::gadgets::PARTS;
 use crate::game::Game;
 use crate::hud::Atlas;
+use crate::lorry::Form;
+use crate::mall::{Deal, KERVAN, Leaf, MANDAL, RIHTIM};
 use crate::math::*;
 use crate::mesh::Shared;
 use crate::photo::{Album, Shot};
 use crate::radio::{STATIONS, on_air};
 use crate::render::{Env, Object, Renderer, Scene};
-use crate::rig::{CELLS, GEAR, GLOWS, Glow, HEADSET};
+use crate::rig::{CELLS, GEAR, GLOWS, Glow, HEADSET, RINGS};
+use crate::stall;
 use crate::tv::sky_name;
 use crate::ui::{Col, Font, fade, icon, tr, upper};
 use crate::weapons::ALL;
 use std::path::Path;
 
 const NOTES: &str = "save/notes";
-const GOOD: Col = [34, 134, 82, 255];
+pub const GOOD: Col = [34, 134, 82, 255];
 const SHOT: [u32; 2] = [320, 180];
 const OFFERS: usize = 8;
 /// Address, name and look of a site, with the weight of its page in megabytes.
 pub type Entry = (Site, &'static str, [&'static str; 2], char, Col, f32);
-pub const SITES: [Entry; 10] = [
+pub const SITES: [Entry; 12] = [
     (Site::Post, "aksampostasi.kiyi", ["Akşam Postası", "Evening Post"], icon::NOTE, [170, 48, 40, 255], 3.0),
     (Site::Store, "lodos.kiyi/magaza", ["Lodos Mağaza", "Lodos Store"], icon::CART, [20, 104, 130, 255], 7.0),
     (Site::Cars, "rihtimilan.kiyi", ["Rıhtım İlan", "Rıhtım Listings"], icon::CAR, [214, 128, 28, 255], 9.0),
+    (Site::Kervan, "kervansepet.kiyi", ["Kervansepet", "Kervansepet"], icon::PARCEL, [16, 88, 82, 255], 8.0),
+    (Site::Mandal, "mandalli.kiyi", ["Mandallı", "Mandallı"], icon::TAG, [126, 40, 74, 255], 8.0),
     (Site::Bank, "korfezbank.kiyi", ["Körfez Bank", "Körfez Bank"], icon::CARD, [28, 66, 112, 255], 2.0),
     (Site::Sky, "havadurumu.kiyi", ["Hava Durumu", "Weather"], icon::SUN, [58, 138, 190, 255], 2.5),
     (Site::Guide, "korfezrehberi.kiyi", ["Körfez Rehberi", "Gulf Guide"], icon::PIN, [128, 98, 58, 255], 5.0),
@@ -202,6 +207,9 @@ impl Desk {
                     ("ışık | light <0-5>", "ışık efekti", "light effect"),
                     ("ses | volume <0-100>", "ses düzeyi", "volume"),
                     ("ağ | net", "bağlantı durumu", "connection status"),
+                    ("pil | battery", "laptobun pili", "the laptop's battery"),
+                    ("sistem | system", "sistem ve donanım", "system and hardware"),
+                    ("işlemler | tasks", "çalışan işlemler", "what is running"),
                     ("temizle | clear", "ekranı boşaltır", "empties the screen"),
                     ("çıkış | exit", "pencereyi kapatır", "closes the window"),
                 ] {
@@ -242,6 +250,23 @@ impl Desk {
                 say(format!("%{:.0}", set.volume[0] * 100.0));
             }
             "ağ" | "ag" | "net" => say(if g.online() { format!("{}  {}/4  {:.0} Mbit/s", g.net.air.name, g.wifi(), g.speed()) } else { tr("İnternet yok", "No internet").into() }),
+            "pil" | "battery" => {
+                let s = if self.here { tr("Bu bilgisayarın pili yok.", "This computer has no battery.").into() } else { self.supply_line(g) };
+                self.lines.push_back((s, false));
+            }
+            "sistem" | "system" => {
+                say(format!("{:<20}{}", tr("İşletim sistemi", "Operating system"), g.system_name(crate::rollout::LAPTOP)));
+                for (name, v) in crate::vitals::specs(g, self.here) {
+                    say(format!("{name:<20}{v}"));
+                }
+            }
+            "işlemler" | "islemler" | "tasks" => {
+                let [a, b] = &self.pulse;
+                for q in &if self.here { b } else { a }.list {
+                    let [cpu, mem, ..] = q.need.0;
+                    say(format!("{:<24}%{:<8}{mem:.0} MB", tr(q.name[0], q.name[1]), crate::vitals::num(cpu, 1)));
+                }
+            }
             "temizle" | "clear" => self.lines.clear(),
             "çıkış" | "cikis" | "exit" => self.close(App::Prompt),
             _ => say(format!("{}: {word}", tr("Bilinmeyen komut", "Unknown command"))),
@@ -321,13 +346,16 @@ impl Desk {
             | Tap::Unpeek
             | Tap::Expand(_) => self.web.act(g, t),
             Tap::Order(k) => self.said = Some((g.order(k), 4.0)),
-            Tap::Ride(i) => {
-                if let Some(o) = offers(g.day).get(i) {
-                    let before = g.me.money;
-                    self.said = Some((g.buy_car(o.kind, o.price, o.colour), 4.0));
-                    if g.me.money < before {
-                        self.sold.push((g.day, i));
-                    }
+            Tap::Deal(d) => {
+                if let Deal::Turn(..) = d {
+                    self.web.rewind();
+                }
+                if let Some(s) = g.trade(d) {
+                    self.said = Some((s, 4.0));
+                }
+                match d {
+                    Deal::Pay(s) if g.mall.in_basket(s).next().is_none() => put(&mut g.mall.leaf, s, Leaf::Orders),
+                    _ => {}
                 }
             }
             Tap::Subscribe(k) => self.said = Some((g.subscribe(k), 4.0)),
@@ -353,7 +381,13 @@ impl Desk {
                 g.reroute();
             }
             Tap::Here => self.chart.0 = g.me.pos.xz(),
-            Tap::Tune(k) => g.cell.tune = if g.cell.tune == k { 0 } else { k },
+            Tap::Tune(k) => {
+                g.cell.tune = if g.cell.tune == k { 0 } else { k };
+                g.deck.on = false;
+            }
+            Tap::Piece(k) if g.deck.on && g.deck.now == k => g.toggle_lofi(),
+            Tap::Piece(k) => g.play_piece(k),
+            Tap::Leaf(_) | Tap::Part(_) | Tap::Column(_) | Tap::Proc(_) => self.manage(t),
             Tap::Key(c) => self.calc.press(c),
             Tap::Plot(k) => {
                 self.mines.dig(k, g.tick);
@@ -368,6 +402,7 @@ impl Desk {
             Tap::Again if self.top() == Some(App::Snake) => self.snake = Snake::fresh(g.tick),
             Tap::Again => self.mines = Mines::fresh(),
             Tap::Glow(k) => (g.rig.glow, g.rig.lit) = (k, true),
+            Tap::Ring(k) => (g.rig.ring, g.rig.lit) = (k, true),
             Tap::Lit => g.rig.lit = !g.rig.lit,
             Tap::Slide(Slide::Volume) => set.volume[0] = set.volume[0].clamp(0.0, 1.0),
             _ => {}
@@ -396,13 +431,13 @@ impl Desk {
                 p.u.mid(Font::Label, mid, r[1] + r[3] * 0.5, tr("Bu bilgisayarın ekran kartı oyuna yetmiyor.", "This computer's graphics card can't run the game."), p.look.ink);
                 p.u.mid(Font::Small, mid, r[1] + r[3] * 0.5 + 28.0, tr("Evdeki oyun odasındaki bilgisayarda aç.", "Open it on the computer in your games room."), p.look.dim);
             }
-            App::Monitor => self.monitor(p, r),
+            App::Monitor => self.monitor(p, r, g),
             App::Programs => self.programs(p, g),
         }
     }
 
     /// Left column of a window; leaves the pen on the rest.
-    fn side(p: &mut Pen, r: [f32; 4], w: f32, items: &[(char, String, Tap, bool)], scroll: f32) {
+    pub fn side(p: &mut Pen, r: [f32; 4], w: f32, items: &[(char, String, Tap, bool)], scroll: f32) {
         let [x, y, ww, h] = r;
         let Look { ink, tone, card, line, .. } = p.look;
         p.u.rect(x, y, w, h, fade(ink, 0.03));
@@ -476,7 +511,7 @@ impl Desk {
                 p.y += 44.0;
             }
             _ => {
-                p.heading("Lodos Defter 14");
+                p.heading(crate::vitals::machine(self.here).name);
                 let all = weigh(Path::new("save"));
                 let photos = weigh(Path::new(crate::photo::FOLDER));
                 let notes = weigh(Path::new(NOTES));
@@ -677,45 +712,9 @@ impl Desk {
                 }
                 p.y = top + (GEAR.len() as f32 / n).ceil() * (tall + 14.0);
             }
-            Site::Cars => {
-                p.u.rect(x, p.y, w, 62.0, [214, 128, 28, 255]);
-                p.u.text(Font::Head, x + 24.0, p.y + 14.0, tr("Rıhtım İlan", "Rıhtım Listings"), WHITE);
-                let s = tr("Bugünün ilanları", "Today's listings");
-                let e = p.u.measure(Font::Label, s);
-                p.u.text(Font::Label, x + w - 26.0 - e, p.y + 21.0, s, WHITE);
-                p.y += 76.0;
-                for (i, o) in offers(g.day).iter().enumerate() {
-                    let Some(spec) = SPECS.get(o.kind) else { continue };
-                    let c = [x + 20.0, p.y, w - 40.0, 116.0];
-                    p.card(c);
-                    let pic = if narrow { [106.0, 60.0] } else { [178.0, 100.0] };
-                    self.picture(p, i, [c[0] + 8.0, c[1] + 8.0, pic[0], pic[1]]);
-                    let tx = c[0] + pic[0] + 26.0;
-                    p.u.text(Font::Text, tx, c[1] + 12.0, spec.name, ink);
-                    let km = money(i64::from(o.km));
-                    let km = km.trim_start_matches('₺');
-                    let about = if o.kind == cars::BIKE {
-                        format!("{km} km   ·   {}", tr("Şehir bisikleti", "City bicycle"))
-                    } else {
-                        format!("{km} km   ·   {:.0} kW   ·   {:.0} km/h", spec.power, spec.top * 3.6)
-                    };
-                    let about = p.cut(Font::Small, &about, c[0] + c[2] - tx - 14.0);
-                    p.u.text(Font::Small, tx, c[1] + 42.0, &about, dim);
-                    p.u.text(Font::Small, tx, c[1] + 64.0, tr("Kapına teslim", "Delivered to your door"), GOOD);
-                    let price = money(o.price);
-                    let e = p.u.measure(Font::Head, &price);
-                    let at = if narrow { v2(c[0] + 12.0, c[1] + 74.0) } else { v2(c[0] + c[2] - 20.0 - e, c[1] + 12.0) };
-                    p.u.text(Font::Head, at.x, at.y, &price, ink);
-                    let gone = self.sold.contains(&(g.day, i));
-                    p.button(
-                        [c[0] + c[2] - 140.0, c[1] + 66.0, 120.0, 34.0],
-                        if gone { tr("Satıldı", "Sold") } else { tr("Satın al", "Buy") },
-                        true,
-                        (!gone && g.me.money >= o.price).then_some(Tap::Ride(i)),
-                    );
-                    p.y += 128.0;
-                }
-            }
+            Site::Kervan => stall::page(p, g, KERVAN, &|_, _, _| {}),
+            Site::Mandal => stall::page(p, g, MANDAL, &|_, _, _| {}),
+            Site::Cars => stall::page(p, g, RIHTIM, &|p, k, r| self.picture(p, k, r)),
             Site::Bank => {
                 p.u.rect(x, p.y, w, 128.0, [28, 66, 112, 255]);
                 p.u.text(Font::Label, x + 30.0, p.y + 18.0, "Körfez Bank", WHITE);
@@ -852,15 +851,20 @@ impl Desk {
         let scroll = r[1] - p.y;
         let col = about(App::Music).2;
         let now = g.cell.tune.checked_sub(1).and_then(|i| STATIONS.get(i).map(|s| (i, s)));
+        let piece = g.lofi().map(|(on, _)| (on.song, crate::lofi::PIECES.get(on.song)));
         p.u.rect(x, y, w, 132.0, [36, 22, 34, 255]);
         // The last seconds of real loudness, newest at the right.
         let n = self.loud.len().max(1);
         for (i, v) in self.loud.iter().enumerate() {
-            let bar = if now.is_some() { (v * 420.0).min(104.0) } else { 0.0 } + 2.0;
+            let bar = if now.is_some() || piece.is_some() { (v * 420.0).min(104.0) } else { 0.0 } + 2.0;
             let k = w / 90.0;
             p.u.round([x + w - (n - i) as f32 * k, y + 116.0 - bar, k - 2.0, bar], 1.5, fade(col, 0.35 + 0.5 * i as f32 / n as f32));
         }
         match now {
+            _ if let Some((_, Some(q))) = piece => {
+                p.u.text(Font::Head, x + 26.0, y + 16.0, q.title, WHITE);
+                p.u.text(Font::Label, x + 27.0, y + 52.0, tr("Oyuncu odası · lofi", "Games room · lofi"), [232, 208, 222, 255]);
+            }
             Some((i, s)) => {
                 p.u.text(Font::Head, x + 26.0, y + 16.0, s.name, WHITE);
                 let song = on_air(i, g.air).song().map_or(String::new(), |t| format!("{} · {}", t.title, t.band));
@@ -882,6 +886,17 @@ impl Desk {
         p.u.text(Font::Small, x + w - 24.0 - e, y + 20.0, out, [200, 176, 192, 255]);
         p.view([x, y + 132.0, w, r[3] - 132.0]);
         p.y = y + 144.0 - scroll;
+        if g.fixture_frame(crate::interior::Fit::Tower).is_some() {
+            p.label(tr("Oda müziği, büyük masanın hoparlöründen", "Room music, from the speakers on the big desk"));
+            for (i, q) in crate::lofi::PIECES.iter().enumerate() {
+                let on = piece.is_some_and(|n| n.0 == i);
+                let dim = p.look.dim;
+                let long = format!("{}:{:02}", q.length() as u32 / 60, q.length() as u32 % 60);
+                p.row((if on { icon::PAUSE } else { icon::PLAY }, if on { p.look.tone } else { col }), q.title, q.mood(), (&long, dim), Some(Tap::Piece(i)));
+            }
+            p.y += 6.0;
+            p.label(tr("Radyo istasyonları", "Radio stations"));
+        }
         for (i, s) in STATIONS.iter().enumerate() {
             let on = g.cell.tune == i + 1;
             let song = on_air(i, g.air).song().map_or(String::new(), |t| format!("{} · {}", t.band, t.title));
@@ -998,6 +1013,13 @@ impl Desk {
             }
             p.y += 38.0;
         }
+        if g.at_tower() {
+            p.label(tr("Monitörün arkası", "Behind the monitor"));
+            for (k, [a, b]) in RINGS.into_iter().enumerate() {
+                p.button([x + 20.0 + k as f32 * 178.0, p.y, 170.0, 34.0], tr(a, b), g.rig.ring == k, Some(Tap::Ring(k)));
+            }
+            p.y += 48.0;
+        }
         p.button([x + 20.0, p.y + 4.0, 150.0, 34.0], if g.rig.lit { tr("Işıkları kapat", "Lights off") } else { tr("Işıkları aç", "Lights on") }, false, Some(Tap::Lit));
         if own(HEADSET) {
             p.button([x + 180.0, p.y + 4.0, 170.0, 34.0], if g.rig.worn { tr("Kulaklığı çıkar", "Take headset off") } else { tr("Kulaklığı tak", "Put headset on") }, g.rig.worn, Some(Tap::Wear));
@@ -1008,6 +1030,9 @@ impl Desk {
     fn settings(&self, p: &mut Pen, r: [f32; 4], g: &Game, set: &Settings, album: &Album) {
         let [x, _, w, _] = r;
         let Look { ink, dim, .. } = p.look;
+        p.heading(tr("Bu bilgisayar", "This computer"));
+        self.nameplate(p, g);
+        self.battery_page(p, g, Tap::Saver);
         p.heading(tr("Kişiselleştirme", "Personalisation"));
         p.label(tr("Tema", "Theme"));
         let tw = (w - 40.0 - 24.0) / THEMES as f32;
@@ -1096,9 +1121,6 @@ impl Desk {
         if !g.rig.owned.iter().chain(&g.rig.parts).any(|o| *o) {
             p.label(tr("Bağlı ekipman yok.", "No gear connected."));
         }
-        p.label(tr("Hakkında", "About"));
-        let driver = ["", "Direct3D 10", "OpenGL 3.3", "Direct3D 9"].at(self.load.2 as usize % 4);
-        p.row((icon::LAPTOP, about(App::Settings).2), "Lodos Defter 14", &format!("{}   ·   {driver}", g.system_name(crate::rollout::LAPTOP)), ("Selim Karaca", dim), None);
     }
 
     fn calculator(&self, p: &mut Pen, r: [f32; 4]) {
@@ -1257,50 +1279,6 @@ impl Desk {
         p.y = y;
     }
 
-    fn monitor(&self, p: &mut Pen, r: [f32; 4]) {
-        let [x, y, w, _] = r;
-        let scroll = r[1] - p.y;
-        let Look { ink, dim, tone, .. } = p.look;
-        let n = self.laps.len().max(1);
-        let mean = self.laps.iter().sum::<f32>() / n as f32;
-        let worst = self.laps.iter().copied().fold(0.0, f32::max);
-        let c = [x + 18.0, y + 16.0 - scroll, w - 36.0, 128.0];
-        p.card(c);
-        p.u.text(Font::Head, c[0] + 16.0, c[1] + 8.0, &format!("{:.0} fps", 1000.0 / mean.max(0.1)), ink);
-        let s = format!("{} {mean:.1} ms   ·   {} {worst:.1} ms", tr("ortalama", "average"), tr("en uzun", "longest"));
-        let e = p.u.measure(Font::Small, &s);
-        p.u.text(Font::Small, c[0] + c[2] - 16.0 - e, c[1] + 16.0, &s, dim);
-        let span = (worst * 1.15).max(12.0);
-        let at = |i: usize, v: f32| v2(c[0] + 14.0 + (c[2] - 28.0) * i as f32 / 119.0, c[1] + 118.0 - 66.0 * v / span);
-        for (i, (a, b)) in self.laps.iter().zip(self.laps.iter().skip(1)).enumerate() {
-            let (a, b) = (at(i, *a), at(i + 1, *b));
-            p.u.shape([a, b, v2(b.x, c[1] + 118.0), v2(a.x, c[1] + 118.0)], fade(tone, 0.16));
-            p.u.line(a, b, 1.6, tone);
-        }
-        p.y += 158.0;
-        let (draws, tris, _, scale) = self.load;
-        let cw = (w - 36.0 - 20.0) / 3.0;
-        for (i, (name, v)) in [
-            (tr("Çizim çağrısı", "Draw calls"), draws.to_string()),
-            (tr("Üçgen", "Triangles"), format!("{:.0}K", tris as f32 / 1000.0)),
-            (tr("Çözünürlük", "Resolution"), format!("%{:.0}", scale * 100.0)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = [x + 18.0 + i as f32 * (cw + 10.0), p.y, cw, 58.0];
-            p.card(b);
-            p.u.text(Font::Small, b[0] + 14.0, b[1] + 7.0, name, dim);
-            p.u.text(Font::Text, b[0] + 14.0, b[1] + 26.0, &v, ink);
-        }
-        p.y += 72.0;
-        p.label(tr("Açık programlar", "Open programs"));
-        for w in &self.wins {
-            let (name, sign, col, _) = about(w.app);
-            p.row((sign, col), name, "", (tr("Sonlandır", "End"), RED), Some(Tap::Close(w.app)));
-        }
-    }
-
     /// Photographs what the open shop page sells, one item each frame.
     pub fn shoot(&mut self, g: &Game, r: &mut Renderer) {
         let shown = g.rig.on && self.wins.iter().any(|w| w.app == App::Web);
@@ -1322,7 +1300,7 @@ impl Desk {
             let list = offers(g.day);
             let Some(o) = list.get(k) else { return };
             self.taken += 1;
-            (k, g.advert(o.kind, o.colour))
+            (k, g.advert(o.kind, o.colour, Form::of(o.kind, g.offered(g.day, k, o.kind))))
         } else {
             self.turn = (self.turn + 1) % GEAR.len();
             (OFFERS + self.turn, g.still_life(self.turn))
@@ -1342,15 +1320,19 @@ impl Game {
         let env = Env::at(11.0, 0.55, 0.0, 0.0, self.age);
         Scene { env, fov: 0.5, ..Scene::default() }
     }
-    fn advert(&self, kind: usize, colour: usize) -> Scene {
+    fn advert(&self, kind: usize, colour: usize, form: Form) -> Scene {
         let mut s = self.portrait(kind, cars::COLORS.at(colour));
+        if let Some(b) = self.rack.whole(form) {
+            let tint = if form == Form::Tent { crate::lorry::canvas(self.day) } else { s.objects.last().map_or([1.0; 4], |o| o.tint) };
+            s.objects.push(Object { mesh: b.clone(), xf: Xf::ID, tint, shadow: false, emissive: 0.0 });
+        }
         let Some(m) = self.models.get(kind) else { return s };
         let c = Xf::from_yp(PI - 0.72, -0.17, V3::default());
         let far = m.spec.l * 1.32 + 1.3;
         s.cam = Xf { t: v3(0.0, m.spec.h * 0.42, 0.0) + c.z * far, ..c };
         s
     }
-    fn still_life(&self, k: usize) -> Scene {
+    pub fn still_life(&self, k: usize) -> Scene {
         let mut s = self.studio();
         s.env = Env::at(20.4, 0.7, 0.0, 0.0, self.age);
         s.env.ambient = v3(0.34, 0.36, 0.4);

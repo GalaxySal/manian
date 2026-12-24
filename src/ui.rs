@@ -44,94 +44,39 @@ pub enum Font {
     /// Fixed width, for the laptop's console.
     Mono,
 }
-const FACES: [(Font, &str, f32, i32); 11] = [
-    (Font::Tiny, "Bahnschrift", 14.0, 400),
-    (Font::Text, "Bahnschrift", 19.0, 400),
-    (Font::Head, "Bahnschrift", 27.0, 600),
-    (Font::Figure, "Bahnschrift", 46.0, 300),
-    (Font::Name, "Constantia", 32.0, 400),
-    (Font::Title, "Constantia", 92.0, 400),
-    (Font::Small, "Segoe UI", 13.0, 400),
-    (Font::Label, "Segoe UI", 15.5, 600),
-    (Font::Clock, "Segoe UI", 54.0, 300),
-    (Font::Icon, "Segoe MDL2 Assets", 24.0, 400),
-    (Font::Mono, "Consolas", 15.0, 400),
+/// The faces travel with the game; none comes from Windows.
+const FILES: [&[u8]; 6] = [
+    include_bytes!("../assets/fonts/AlegreyaSans-Light.ttf"),
+    include_bytes!("../assets/fonts/AlegreyaSans-Regular.ttf"),
+    include_bytes!("../assets/fonts/AlegreyaSans-Bold.ttf"),
+    include_bytes!("../assets/fonts/AlumniSans.ttf"),
+    include_bytes!("../assets/fonts/Brygada1918.ttf"),
+    include_bytes!("../assets/fonts/SometypeMono.ttf"),
 ];
+pub const READING: &str = "Alegreya Sans";
+pub const SIGN: &str = "Alumni Sans";
+/// Face, size, weight, and where the layouts expect the baseline and the next line.
+const FACES: [(Font, &str, f32, i32, [f32; 2]); 10] = [
+    (Font::Tiny, READING, 16.0, 400, [13.9, 16.8]),
+    (Font::Text, READING, 21.6, 400, [18.9, 22.8]),
+    (Font::Head, "Alumni Sans SemiBold", 34.0, 600, [26.8, 32.4]),
+    (Font::Figure, "Alumni Sans Light", 57.0, 300, [45.7, 55.2]),
+    (Font::Name, "Brygada 1918", 30.0, 400, [30.5, 39.1]),
+    (Font::Title, "Brygada 1918", 86.0, 400, [87.6, 112.3]),
+    (Font::Small, READING, 15.0, 400, [14.0, 17.3]),
+    (Font::Label, READING, 17.4, 700, [16.7, 20.6]),
+    (Font::Clock, "Alegreya Sans Light", 62.0, 300, [58.3, 71.8]),
+    (Font::Mono, "Sometype Mono", 14.2, 400, [13.8, 17.6]),
+];
+const ICON: f32 = 24.0;
+/// Where the reading face keeps the even-height figures that suit clocks and prices.
+const EVEN_ZERO: u32 = 0x8000_0000 | 1686;
 const ATLAS: u32 = 2048;
 /// Side of the filled circle baked into the atlas for rounded shapes.
 const DOT: u32 = 128;
 
 /// Glyphs of the system icon font used by the phone.
-pub mod icon {
-    pub const PIN: char = '\u{E707}';
-    pub const CHAT: char = '\u{E8BD}';
-    pub const CALL: char = '\u{E717}';
-    pub const CAMERA: char = '\u{E722}';
-    pub const PHOTO: char = '\u{E91B}';
-    pub const GEAR: char = '\u{E713}';
-    pub const CARD: char = '\u{E8C7}';
-    pub const CAR: char = '\u{E804}';
-    pub const SUN: char = '\u{E706}';
-    pub const CLOUD: char = '\u{E753}';
-    pub const MUSIC: char = '\u{E8D6}';
-    pub const PARCEL: char = '\u{E7B8}';
-    pub const HOME: char = '\u{E80F}';
-    pub const BACK: char = '\u{E72B}';
-    pub const NEXT: char = '\u{E76C}';
-    pub const CLOSE: char = '\u{E711}';
-    pub const BIN: char = '\u{E74D}';
-    pub const HANG: char = '\u{E778}';
-    pub const PERSON: char = '\u{E77B}';
-    pub const STAR: char = '\u{E735}';
-    pub const WRENCH: char = '\u{E90F}';
-    pub const HEART: char = '\u{E95E}';
-    pub const PAPER: char = '\u{E12A}';
-    pub const PLAY: char = '\u{E768}';
-    pub const PAUSE: char = '\u{E769}';
-    pub const MOON: char = '\u{E708}';
-    pub const BELL: char = '\u{EA8F}';
-    pub const MUTE: char = '\u{E7ED}';
-    pub const TAG: char = '\u{E8EC}';
-    pub const GO: char = '\u{E819}';
-    pub const FOLDER: char = '\u{EC50}';
-    pub const GLOBE: char = '\u{E774}';
-    pub const MAIL: char = '\u{E715}';
-    pub const CALC: char = '\u{E8EF}';
-    pub const GAME: char = '\u{E7FC}';
-    pub const PROMPT: char = '\u{E756}';
-    pub const SEARCH: char = '\u{E721}';
-    pub const WIFI: char = '\u{E701}';
-    pub const VOLUME: char = '\u{E767}';
-    pub const LEAST: char = '\u{E921}';
-    pub const MOST: char = '\u{E922}';
-    pub const LESS: char = '\u{E923}';
-    pub const CROSS: char = '\u{E8BB}';
-    pub const POWER: char = '\u{E7E8}';
-    pub const LOCK: char = '\u{E72E}';
-    pub const BULB: char = '\u{EA80}';
-    pub const KEYS: char = '\u{E765}';
-    pub const MOUSE: char = '\u{E962}';
-    pub const HEADSET: char = '\u{E7F6}';
-    pub const SPEAKER: char = '\u{E7F5}';
-    pub const AGAIN: char = '\u{E72C}';
-    pub const NOTE: char = '\u{E70B}';
-    pub const LAPTOP: char = '\u{E7F8}';
-    pub const MINE: char = '\u{E7C1}';
-    pub const PLUS: char = '\u{E710}';
-    pub const CHART: char = '\u{E9D9}';
-    pub const COLOUR: char = '\u{E790}';
-    pub const UP: char = '\u{E74A}';
-    pub const CART: char = '\u{E7BF}';
-    pub const SCISSORS: char = '\u{E8C6}';
-    pub const PANEL: char = '\u{E89F}';
-    pub const PAIR: char = '\u{E89A}';
-    pub const WIDE: char = '\u{E740}';
-    pub const ALL: [char; 63] = [
-        PIN, CHAT, CALL, CAMERA, PHOTO, GEAR, CARD, CAR, SUN, CLOUD, MUSIC, PARCEL, HOME, BACK, NEXT, CLOSE, BIN, HANG, PERSON, STAR, WRENCH, HEART, PAPER, PLAY, PAUSE, MOON, BELL, MUTE, TAG, GO,
-        FOLDER, GLOBE, MAIL, CALC, GAME, PROMPT, SEARCH, WIFI, VOLUME, LEAST, MOST, LESS, CROSS, POWER, LOCK, BULB, KEYS, MOUSE, HEADSET, SPEAKER, AGAIN, NOTE, LAPTOP, MINE, PLUS, CHART, COLOUR, UP,
-        CART, SCISSORS, PANEL, PAIR, WIDE,
-    ];
-}
+pub use crate::icons::icon;
 
 struct Letter {
     g: Glyph,
@@ -168,27 +113,42 @@ impl Ui {
         let mut pen = (12 + DOT, 0u32, DOT);
         let mut px = vec![0u8; 256 * 256];
         let set: Vec<char> = (' '..='~').chain("çğıöşüÇĞİÖŞÜâîû·–—’“”•°₺→←↑↓×÷√±…".chars()).collect();
-        for (f, face, size, weight) in FACES {
-            let (h, asc, line) = ffi::font_open(face, (size * baked) as i32, weight);
-            u.metric.insert(f, (asc as f32, line as f32));
-            for c in if f == Font::Icon { &icon::ALL[..] } else { &set[..] } {
+        let mut keep = |u: &mut Self, f: Font, c: char, g: Glyph, px: &[u8]| {
+            if pen.0 + g.w + 2 > ATLAS {
+                pen = (0, pen.1 + pen.2 + 2, 0);
+            }
+            if pen.1 + g.h + 2 > ATLAS {
+                return;
+            }
+            if g.w > 0 {
+                ffi::texture_update(atlas, pen.0, pen.1, g.w, g.h, px);
+            }
+            let s = 1.0 / ATLAS as f32;
+            u.letters.insert((f, c), Letter { g, uv: [pen.0 as f32 * s, pen.1 as f32 * s, (pen.0 + g.w) as f32 * s, (pen.1 + g.h) as f32 * s] });
+            pen = (pen.0 + g.w + 2, pen.1, pen.2.max(g.h));
+        };
+        FILES.into_iter().for_each(ffi::font_add);
+        for (f, face, size, weight, rests) in FACES {
+            let h = ffi::font_open(face, (size * baked) as i32, weight).0;
+            // The console face has no lira sign of its own.
+            let lira = (f == Font::Mono).then(|| ffi::font_open(READING, (16.0 * baked) as i32, 400).0);
+            let [asc, line] = rests.map(|v| v * baked);
+            u.metric.insert(f, (asc, line));
+            for c in &set {
                 if f == Font::Title && !c.is_alphabetic() || f == Font::Clock && !c.is_ascii() && *c != '°' {
                     continue;
                 }
-                let Some(g) = ffi::font_glyph(h, *c as u32, &mut px) else { continue };
-                if pen.0 + g.w + 2 > ATLAS {
-                    pen = (0, pen.1 + pen.2 + 2, 0);
+                let from = lira.filter(|_| *c == '₺').unwrap_or(h);
+                let code = c.to_digit(10).filter(|_| face.starts_with(READING)).map_or(*c as u32, |d| EVEN_ZERO + d);
+                if let Some(g) = ffi::font_glyph(from, code, &mut px) {
+                    keep(&mut u, f, *c, g, &px);
                 }
-                if pen.1 + g.h + 2 > ATLAS {
-                    break;
-                }
-                if g.w > 0 {
-                    ffi::texture_update(atlas, pen.0, pen.1, g.w, g.h, &px);
-                }
-                let s = 1.0 / ATLAS as f32;
-                u.letters.insert((f, *c), Letter { g, uv: [pen.0 as f32 * s, pen.1 as f32 * s, (pen.0 + g.w) as f32 * s, (pen.1 + g.h) as f32 * s] });
-                pen = (pen.0 + g.w + 2, pen.1, pen.2.max(g.h));
             }
+        }
+        let side = (ICON * baked) as u32;
+        u.metric.insert(Font::Icon, (side as f32, side as f32));
+        for (c, art) in icon::ART {
+            keep(&mut u, Font::Icon, *c, Glyph { w: side, h: side, x: 0, y: side as i32, advance: side as f32 }, &crate::icons::print(art, side));
         }
         u
     }

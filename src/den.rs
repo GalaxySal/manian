@@ -5,7 +5,7 @@ use crate::interior::{Fit, soft};
 use crate::math::*;
 use crate::mesh::{Mesh, Shared, WHITE, rgb};
 use crate::render::{Lamp, Object, Scene};
-use crate::rig::{CELLS, KEYBOARD, MAT, MOUSE, SCREEN, SHOWS_LIGHT, SHOWS_SCREEN, STRIP, TARGET};
+use crate::rig::{CELLS, KEYBOARD, MAT, MOUSE, RING, SCREEN, SHOWS_LIGHT, SHOWS_SCREEN, STRIP, TARGET};
 use crate::tex;
 use std::rc::Rc;
 
@@ -44,6 +44,18 @@ fn ring(m: &mut Mesh, f: Xf, r: f32, thick: f32, u: f32, row: usize) {
         m.quad(tex::FLAT, [p(k, r - thick), p(k, r), p(k + 1, r), p(k + 1, r - thick)], uv, WHITE);
     }
 }
+/// The ring on the monitor's back, each part with a cell of its own.
+fn halo(m: &mut Mesh, f: Xf) {
+    let n = CELLS[0];
+    let p = |k: usize, r: f32| {
+        let (s, c) = (k as f32 / n as f32 * TAU).sin_cos();
+        // Counted as seen from the front, where left and right change places.
+        f.point(v3(-c * r, s * r, 0.0))
+    };
+    for k in 0..n {
+        m.quad(tex::FLAT, [p(k + 1, 0.128), p(k + 1, 0.143), p(k, 0.143), p(k, 0.128)], [cell((k as f32 + 0.5) / n as f32, RING); 4], WHITE);
+    }
+}
 fn bar(m: &mut Mesh, f: Xf, from: f32, to: f32, half: f32, row: usize) {
     const N: usize = 40;
     let x = |k: usize| lerp(from, to, k as f32 / N as f32);
@@ -70,7 +82,7 @@ impl Den {
         }
         s.tube(tex::FLAT, &[(v3(-0.78, -0.3, 0.05), 0.018), (v3(0.78, -0.3, 0.05), 0.018)], 8, black, true);
         bar(&mut l, Xf::at(v3(0.0, -0.017, 0.4415)), -0.88, 0.88, 0.0045, 3);
-        monitor(&mut s, black, steel);
+        monitor(&mut s, &mut l, black, steel);
         tower(&mut s, &mut l, black, steel);
         for x in [-0.5f32, 0.42] {
             let f = Xf::at(v3(x, 0.0, -0.13)).then(Xf::yaw(x * 0.9, V3::default()));
@@ -121,10 +133,50 @@ impl Den {
         Self { solid: up(&s), screen: up(&screen), light: up(&l) }
     }
 }
-fn monitor(s: &mut Mesh, black: [u8; 4], steel: [u8; 4]) {
+/// The maker's name in straight strokes: three gusts, then the letters, standing on `f`'s x axis and centred.
+fn badge(m: &mut Mesh, f: Xf, h: f32, col: [u8; 4]) {
+    const P: &[[f32; 2]] = &[[0.0, 0.0], [0.0, 1.0], [0.42, 1.0], [0.56, 0.86], [0.56, 0.6], [0.42, 0.46], [0.0, 0.46]];
+    const O: &[[f32; 2]] = &[[0.16, 0.0], [0.0, 0.18], [0.0, 0.82], [0.16, 1.0], [0.46, 1.0], [0.62, 0.82], [0.62, 0.18], [0.46, 0.0], [0.16, 0.0]];
+    const NAME: [&[&[[f32; 2]]]; 6] = [
+        &[P],
+        &[O],
+        &[&[[0.0, 1.0], [0.3, 0.48], [0.6, 1.0]], &[[0.3, 0.48], [0.3, 0.0]]],
+        &[P, &[[0.28, 0.46], [0.58, 0.0]]],
+        &[&[[0.0, 0.0], [0.3, 1.0], [0.6, 0.0]], &[[0.11, 0.34], [0.49, 0.34]]],
+        &[&[[0.0, 1.0], [0.58, 1.0], [0.0, 0.0], [0.58, 0.0]]],
+    ];
+    const STEP: f32 = 0.95;
+    let wide = (NAME.len() as f32 + 1.3) * STEP;
+    let mut stroke = |a: V2, b: V2, thick: f32, col: [u8; 4]| {
+        let d = (b - a).norm();
+        let n = v2(-d.y, d.x) * thick;
+        let e = d * (thick * 0.6);
+        let p = [a - n - e, b - n + e, b + n + e, a + n - e].map(|p| f.point(v3((p.x - wide * 0.5) * h, (p.y - 0.5) * h, 0.0)));
+        m.quad(tex::FLAT, p, [[0.0; 2]; 4], col);
+    };
+    for k in 0..3 {
+        let (y, long) = (0.88 - k as f32 * 0.38, 1.0 - k as f32 * 0.22);
+        stroke(v2(0.0, y), v2(long, y), 0.1, if k == 0 { rgb(0.72, 0.16, 0.08, 0.4) } else { col });
+    }
+    for (i, letter) in NAME.into_iter().enumerate() {
+        let x = (i as f32 + 1.5) * STEP;
+        for s in letter.iter().flat_map(|l| l.windows(2)) {
+            let [a, b] = [s.at(0), s.at(1)].map(|q| v2(x + q[0], q[1]));
+            stroke(a, b, 0.065, col);
+        }
+    }
+}
+fn monitor(s: &mut Mesh, l: &mut Mesh, black: [u8; 4], steel: [u8; 4]) {
     let g = glass();
     soft(s, tex::FLAT, Xf { t: g.point(v3(0.0, -0.004, -0.0115)), ..g }, v3(HALF.x + 0.008, HALF.y + 0.012, 0.0105), 0.004, black);
-    soft(s, tex::FLAT, Xf { t: g.point(v3(0.0, 0.0, -0.035)), ..g }, v3(0.17, 0.1, 0.022), 0.02, black);
+    // A round housing on the back carries the ring of light and the maker's name.
+    let back = |z: f32| g.point(v3(0.0, 0.0, z));
+    s.tube(tex::FLAT, &[(back(-0.02), 0.158), (back(-0.046), 0.152), (back(-0.051), 0.146), (back(-0.052), 0.0)], 40, black, false);
+    let behind = Xf { x: -g.x, z: -g.z, ..g };
+    halo(l, Xf { t: back(-0.0525), ..behind });
+    let pale = rgb(0.62, 0.64, 0.66, 0.5);
+    badge(s, Xf { t: g.point(v3(0.0, 0.07, -0.0528)), ..behind }, 0.014, pale);
+    badge(s, Xf { t: g.point(v3(0.0, -HALF.y - 0.0085, -0.0006)), ..g }, 0.0062, pale);
     s.boxed(tex::FLAT, Xf { t: g.point(v3(0.0, 0.0, -0.0009)), ..g }, v3(HALF.x + 0.001, HALF.y + 0.001, 0.0003), 1.0, rgb(0.015, 0.015, 0.02, 0.85));
     s.tube(tex::FLAT, &[(v3(0.0, 0.01, -0.2), 0.024), (v3(0.0, 0.34, -0.19), 0.022)], 14, steel, true);
     s.tube(tex::FLAT, &[(v3(0.0, 0.34, -0.19), 0.02), (v3(0.0, 0.34, -0.155), 0.02)], 12, steel, true);
@@ -229,8 +281,12 @@ impl Game {
         }
         if self.rig.lit {
             let c = self.rig.wash();
-            s.lamps.insert(0, Lamp { pos: f.point(v3(0.0, 0.62, 0.3)), color: c * 1.9, range: 4.2, spot: None });
-            s.lamps.insert(1, Lamp { pos: f.point(v3(0.0, 1.45, 0.9)), color: c * 1.5, range: 6.0, spot: None });
+            s.lamps.insert(0, Lamp { pos: f.point(v3(0.0, 0.62, 0.3)), color: c * 1.1, range: 4.2, spot: None });
+            // Two lights behind the monitor, so a rainbow keeps its two ends apart on the wall.
+            for (x, c) in [-0.17f32, 0.17].into_iter().zip(self.rig.back()) {
+                s.lamps.insert(0, Lamp { pos: f.point(v3(x, 0.35, -0.22)), color: c * 3.4, range: 0.95, spot: None });
+            }
+            s.lamps.insert(1, Lamp { pos: f.point(v3(0.0, 1.45, 0.9)), color: c * 0.95, range: 6.0, spot: None });
         }
     }
 }
