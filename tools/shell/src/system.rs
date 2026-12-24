@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 
 type Ptr = *mut c_void;
-type Guid = [u8; 16];
+pub(crate) type Guid = [u8; 16];
 
 const PROGRAM: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Manian";
 const USER: isize = 0x8000_0001_u32 as i32 as isize;
@@ -86,17 +86,17 @@ pub fn free_space(dir: &Path) -> Option<u64> {
 }
 
 /// A COM object, released when dropped.
-struct Com(Ptr);
+pub(crate) struct Com(pub Ptr);
 impl Com {
     fn new(class: &Guid, id: &Guid) -> Option<Self> {
         let mut p = null_mut();
         unsafe {
             CoInitializeEx(null_mut(), 2);
-            (CoCreateInstance(class, null_mut(), 1, id, &mut p) == 0 && !p.is_null()).then_some(Self(p))
+            (CoCreateInstance(class, null_mut(), 1, id, &mut p) == 0 && !p.is_null()).then(|| Self(p))
         }
     }
     /// The `i`th method; `F` must be its true signature.
-    unsafe fn method<F: Copy>(&self, i: usize) -> F {
+    pub unsafe fn method<F: Copy>(&self, i: usize) -> F {
         unsafe {
             let table = *(self.0 as *const *const Ptr);
             std::mem::transmute_copy(&*table.add(i))
@@ -169,6 +169,12 @@ pub fn registered() -> Option<PathBuf> {
     let found = unsafe { RegGetValueW(USER, wide(PROGRAM).as_ptr(), wide("InstallLocation").as_ptr(), 2, null_mut(), buf.as_mut_ptr().cast(), &mut n) == 0 };
     let text = String::from_utf16_lossy(&buf.iter().copied().take_while(|c| *c != 0).collect::<Vec<_>>());
     (found && !text.is_empty()).then(|| PathBuf::from(text))
+}
+/// Whether Windows is set to let things shine through.
+pub fn clear() -> bool {
+    let (mut v, mut n) = (0u32, 4);
+    let key = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+    unsafe { RegGetValueW(USER, key.as_ptr(), wide("EnableTransparency").as_ptr(), 0x10, null_mut(), (&raw mut v).cast(), &mut n) == 0 && v == 1 }
 }
 pub fn unregister() {
     unsafe { RegDeleteTreeW(USER, wide(PROGRAM).as_ptr()) };

@@ -1,6 +1,6 @@
 //! Starts the game and holds the choices worth making before it opens.
 #![windows_subsystem = "windows"]
-use shell::paint::{BODY, HEAD, INK, Image, OXIDE, PAPER, fade, theme};
+use shell::paint::{BODY, HEAD, INK, Image, NAME, OXIDE, PAPER, fade, theme};
 use shell::window::{self, App, Do, Page};
 use shell::{GAME, VERSION, here, read_map, system, write_map};
 use std::collections::BTreeMap;
@@ -24,10 +24,13 @@ struct Launcher {
     street: Option<Image>,
     game: Option<(Child, Instant)>,
     said: Option<[&'static str; 2]>,
+    /// The way the last arrow pointed.
+    way: f32,
+    away: bool,
 }
 impl Launcher {
     fn new(root: PathBuf) -> Self {
-        let mut l = Self { root, set: BTreeMap::new(), slot: BTreeMap::new(), street: None, game: None, said: None };
+        let mut l = Self { root, set: BTreeMap::new(), slot: BTreeMap::new(), street: None, game: None, said: None, way: 1.0, away: false };
         l.refresh();
         l
     }
@@ -43,9 +46,6 @@ impl Launcher {
     }
     fn tr(&self, [t, e]: [&'static str; 2]) -> &'static str {
         if self.number("lang", 0) == 1 { e } else { t }
-    }
-    fn dark(&self) -> bool {
-        self.number("dark", 1) == 1
     }
     fn quality(&self) -> Option<usize> {
         let near = |k: &str, want: &str| {
@@ -95,7 +95,8 @@ impl Launcher {
         match Command::new(self.root.join(GAME)).current_dir(&self.root).spawn() {
             Ok(c) => {
                 self.game = Some((c, Instant::now()));
-                Do::Hide
+                // The street comes closer while the game opens; tick() hides the window.
+                Do::Repaint
             }
             Err(_) => {
                 self.said = Some(["manian.exe bulunamadı. Kurucuyu yeniden çalıştır.", "manian.exe is missing. Run the installer again."]);
@@ -112,10 +113,11 @@ impl App for Launcher {
             self.street = Image::decode(include_bytes!("../../../../assets/shell/street.jpg"));
         }
         if let Some(i) = &self.street {
-            p.c.picture(i, [0.0, 0.0, left, h]);
+            let near = p.glide(PLAY, f32::from(u8::from(self.game.is_some())), 600.0);
+            p.c.picture(i, [0.0, 0.0, left, h], 1.0 + near * 0.07);
         }
         p.c.blend([0.0, h * 0.5, left, h * 0.5], ([0.0, h * 0.5 - 1.0], fade(INK, 0.0)), ([0.0, h], fade(INK, 0.92)));
-        p.c.text(HEAD, 74.0, true, [34.0, h - 172.0], "Manian", PAPER);
+        p.c.text(NAME, 74.0, false, [34.0, h - 172.0], "Manian", PAPER);
         let list = |k: &str| self.slot.get(k).map(|v| v.split(' ').filter_map(|x| x.parse::<f32>().ok()).collect::<Vec<_>>()).unwrap_or_default();
         let (time, stats) = (list("time"), list("stats"));
         match (time.as_slice(), self.slot.get("money")) {
@@ -130,8 +132,8 @@ impl App for Launcher {
                 ];
                 let mut x = 38.0;
                 for (k, v) in facts {
-                    let a = p.c.text(BODY, 12.5, false, [x, h - 68.0], k, fade(PAPER, 0.7));
-                    let b = p.c.text(HEAD, 20.0, false, [x, h - 50.0], &v, PAPER);
+                    let a = p.c.text(BODY, 12.5, false, [x, h - 80.0], k, fade(PAPER, 0.7));
+                    let b = p.c.text(HEAD, 20.0, false, [x, h - 62.0], &v, PAPER);
                     x += a.max(b) + 36.0;
                 }
             }
@@ -139,17 +141,18 @@ impl App for Launcher {
                 p.c.text(BODY, 15.0, false, [38.0, h - 60.0], self.tr(["Kayıt yok. Hikâye baştan başlayacak.", "No saved game. The story starts from the beginning."]), fade(PAPER, 0.85));
             }
         }
-        let t = theme(self.dark());
-        p.c.rect([left, 0.0, SIDE, h], t.back);
+        p.c.text(BODY, 10.5, false, [38.0, h - 21.0], self.tr(shell::OWN), fade(PAPER, 0.6));
+        let t = theme(false).mix(theme(true), p.glide(0, f32::from(u8::from(self.dark())), 180.0));
+        p.panel([left, 0.0, SIDE, h], t.back);
         let x = left + 34.0;
         for (i, (name, value)) in self.rows().into_iter().enumerate() {
             let y = 74.0 + i as f32 * 62.0;
             p.c.text(BODY, 12.5, false, [x, y], self.tr(name), fade(t.ink, 0.62));
-            p.c.text(HEAD, 20.0, false, [x, y + 17.0], &value, t.ink);
+            p.turning(i as u32, (HEAD, 20.0, false), [x, y + 17.0], &value, t.ink, self.way);
             for (k, dir) in [(0u32, -1.0f32), (1, 1.0)] {
                 let r = [w - 34.0 - 72.0 + k as f32 * 38.0, y + 8.0, 34.0, 34.0];
-                let over = p.hit(r, i as u32 * 2 + k);
-                p.c.round(r, 3.0, fade(t.ink, if over { 0.2 } else { 0.08 }));
+                let over = p.warmth(r, i as u32 * 2 + k);
+                p.c.round(r, 3.0, fade(t.ink, 0.08 + over * 0.12));
                 let (cx, cy) = (r[0] + 17.0, r[1] + 17.0);
                 p.c.shape(&[[cx + dir * 5.0, cy], [cx - dir * 3.5, cy - 6.0], [cx - dir * 3.5, cy + 6.0]], t.ink);
             }
@@ -168,6 +171,7 @@ impl App for Launcher {
     }
     fn tap(&mut self, id: u32) -> Do {
         match id {
+            PLAY if self.game.is_some() => return Do::Nothing,
             PLAY => return self.play(),
             FOLDERS.. => {
                 let dir = self.root.join(["save/photos", "mods", "save"].get((id - FOLDERS) as usize).copied().unwrap_or("save"));
@@ -175,18 +179,28 @@ impl App for Launcher {
                     self.said = Some(["Klasör açılamadı.", "The folder could not be opened."]);
                 }
             }
-            _ => self.turn(id / 2, if id.is_multiple_of(2) { 3 } else { 1 }),
+            _ => {
+                self.way = if id.is_multiple_of(2) { -1.0 } else { 1.0 };
+                self.turn(id / 2, if id.is_multiple_of(2) { 3 } else { 1 });
+            }
         }
         Do::Repaint
+    }
+    fn dark(&self) -> bool {
+        self.number("dark", 1) == 1
     }
     /// Comes back once the game has ended.
     fn tick(&mut self) -> Do {
         let Some((c, since)) = &mut self.game else { return Do::Nothing };
-        let Ok(Some(code)) = c.try_wait() else { return Do::Nothing };
+        let Ok(Some(code)) = c.try_wait() else {
+            let hide = !self.away && since.elapsed().as_millis() > 500;
+            self.away |= hide;
+            return if hide { Do::Hide } else { Do::Nothing };
+        };
         if !code.success() && since.elapsed().as_secs() < 30 {
             self.said = Some(["Oyun açılırken kapandı. Başka bir sürücü seçip yeniden dene.", "The game closed while starting. Pick another renderer and try again."]);
         }
-        self.game = None;
+        (self.game, self.away) = (None, false);
         self.refresh();
         Do::Show
     }

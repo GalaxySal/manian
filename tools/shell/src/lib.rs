@@ -1,4 +1,7 @@
 //! Shared by the launcher and the installer: a small painted window, Windows shell calls and the package format.
+mod gdi;
+mod gpu;
+mod motion;
 pub mod pack;
 pub mod paint;
 pub mod system;
@@ -8,6 +11,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const OWN: [&str; 2] = [
+    "Bağımsız, özgün bir oyun. Rockstar Games, Take-Two veya başka bir şirketle bağlantısı ya da onayı yoktur.",
+    "An independent, original game. Not affiliated with or endorsed by Rockstar Games, Take-Two or any other company.",
+];
 pub const GAME: &str = "manian.exe";
 pub const LAUNCHER: &str = "launcher.exe";
 

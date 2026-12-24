@@ -3,7 +3,7 @@
 //! Without a window: `--silent [--dir <folder>] [--portable]` installs, `--silent [--purge]` removes.
 //! `--portable` makes no shortcuts and no entry in the list of installed programs.
 #![windows_subsystem = "windows"]
-use shell::paint::{BODY, Col, HEAD, INK, Image, OXIDE, PAPER, fade, theme};
+use shell::paint::{BODY, Col, HEAD, INK, Image, NAME, OXIDE, PAPER, fade, theme};
 use shell::window::{self, App, Do, Page};
 use shell::{LAUNCHER, VERSION, here, pack, read_map, system, write_map};
 use std::collections::BTreeMap;
@@ -81,8 +81,8 @@ fn remove(dir: &Path, saves: bool) -> Result<(), Words> {
 
 struct Setup {
     exe: Arc<Vec<u8>>,
-    /// Unpacked size when installing; nothing when removing.
-    size: Option<usize>,
+    /// Room the installed files take, the uninstaller among them; nothing when removing.
+    size: Option<u64>,
     plan: Plan,
     earlier: bool,
     purge: bool,
@@ -97,7 +97,7 @@ struct Setup {
 }
 impl Setup {
     fn new(exe: Vec<u8>, dir: Option<PathBuf>) -> Self {
-        let size = pack::find(&exe).map(|f| f.1);
+        let size = pack::find(&exe).map(|(own, files)| (own + files) as u64);
         let old = system::registered();
         let usual = system::local().unwrap_or_else(here).join("Programs").join("Manian");
         let earlier = size.is_some() && dir.is_none() && old.as_ref().is_some_and(|d| d.join(LAUNCHER).exists());
@@ -150,16 +150,16 @@ impl App for Setup {
         if self.art.is_none() {
             self.art = Image::decode(include_bytes!("../../../../assets/shell/street.jpg"));
         }
-        let t = theme(self.dark);
-        p.c.rect([0.0, 0.0, w, h], t.back);
+        let t = theme(false).mix(theme(true), p.glide(THEME, f32::from(u8::from(self.dark)), 180.0));
+        p.panel([LEFT, 0.0, w - LEFT, h], t.back);
         if let Some(i) = &self.art {
-            p.c.picture(i, [0.0, 0.0, LEFT, h]);
+            p.c.picture(i, [0.0, 0.0, LEFT, h], 1.0);
         }
         p.c.blend([0.0, h * 0.5, LEFT, h * 0.5], ([0.0, h * 0.5 - 1.0], fade(INK, 0.0)), ([0.0, h], fade(INK, 0.92)));
-        p.c.text(HEAD, 50.0, true, [24.0, h - 100.0], "Manian", PAPER);
+        p.c.text(NAME, 50.0, false, [24.0, h - 100.0], "Manian", PAPER);
         p.c.text(BODY, 12.5, false, [27.0, h - 38.0], &format!("{} {VERSION}", self.tr("Sürüm", "Version")), fade(PAPER, 0.75));
         let (x, wide) = (LEFT + 40.0, w - LEFT - 80.0);
-        p.c.text(HEAD, 34.0, true, [x, 60.0], self.title(), t.ink);
+        p.turning(GO, (HEAD, 34.0, true), [x, 60.0], self.title(), t.ink, 1.0);
         let note = |p: &mut Page, y: f32, s: &str, c: Col| p.c.block(14.0, [x, y], wide, s, c);
         match (self.step, self.size) {
             (Step::Ask, Some(size)) => {
@@ -171,9 +171,9 @@ impl App for Setup {
                 p.c.clip(None);
                 p.button([x + wide - 88.0, 150.0, 84.0, 32.0], self.tr("Değiştir", "Change"), t.ink, t.back, Some(CHOOSE));
                 let free = system::free_space(&self.plan.dir);
-                let need = size as u64;
-                let room = free.is_none_or(|f| f > need * 2);
-                let text = format!("{} {}   ·   {} {}", self.tr("Gereken", "Needed"), megabytes(need), self.tr("boş", "free"), free.map_or("?".into(), megabytes));
+                // New files are written beside the old ones first, so an update needs the same room again.
+                let room = free.is_none_or(|f| f > size + size / 10);
+                let text = format!("{} {}   ·   {} {}", self.tr("Gereken", "Needed"), megabytes(size), self.tr("boş", "free"), free.map_or("?".into(), megabytes));
                 note(p, 194.0, &text, if room { fade(t.ink, 0.62) } else { t.alert });
                 p.check([x, 236.0], self.tr("Masaüstüne kısayol", "Shortcut on the desktop"), self.plan.desktop, t, DESK);
                 p.check([x, 268.0], self.tr("Başlat menüsüne kısayol", "Shortcut in the Start menu"), self.plan.menu, t, MENU);
@@ -197,7 +197,8 @@ impl App for Setup {
             (Step::Work, _) => {
                 let k = self.part.load(Ordering::Relaxed) as f32 / 1000.0;
                 p.c.round([x, 150.0, wide, 10.0], 5.0, fade(t.ink, 0.12));
-                p.c.round([x, 150.0, (wide * k).max(10.0), 10.0], 5.0, OXIDE);
+                let shown = p.glide(END, k, 140.0);
+                p.c.round([x, 150.0, (wide * shown).max(10.0), 10.0], 5.0, OXIDE);
                 note(p, 174.0, &self.plan.dir.display().to_string(), fade(t.ink, 0.62));
             }
             (Step::Done, Some(_)) => {
@@ -221,6 +222,9 @@ impl App for Setup {
                 );
                 p.button([x, h - 100.0, 200.0, 52.0], self.tr("Kapat", "Close"), t.ink, t.back, Some(END));
             }
+        }
+        if self.step == Step::Ask && self.size.is_some() {
+            p.c.block(11.0, [x, h - 40.0], wide, self.tr(shell::OWN[0], shell::OWN[1]), fade(t.ink, 0.55));
         }
         p.frame(w, t.ink);
     }
@@ -264,6 +268,9 @@ impl App for Setup {
         }
         Do::Repaint
     }
+    fn dark(&self) -> bool {
+        self.dark
+    }
     fn may_close(&self) -> bool {
         self.step != Step::Work
     }
@@ -295,12 +302,10 @@ fn main() {
     let removed = after("--remove");
     #[cfg(feature = "probe")]
     if let Some(path) = after("--shot") {
-        let mut s = Setup::new(exe, after("--dir"));
-        if has("--undo") {
-            s.size = None;
-        } else {
-            s.size = Some(7_000_000);
-        }
+        // The figures on the page come from a real installer.
+        let whole = after("--of").and_then(|p| std::fs::read(p).ok()).unwrap_or(exe);
+        let mut s = Setup::new(whole, after("--dir"));
+        s.dark = !has("--light");
         window::shot(&mut s, SIZE, &path.display().to_string());
         return;
     }
