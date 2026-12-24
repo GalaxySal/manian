@@ -594,3 +594,11 @@ Bugün oyun tuşları harfe göre okur. Türkçe F klavyede W, A, S ve D klavyen
 - Eski kayıtlardaki tuş ayarları yeni düzene çevrilir, kimsenin ayarı kaybolmaz.
 - Mini oyunlarda ve laptoptaki kısayollarda sabit yazılmış harfler de aynı yoldan geçer.
 - Denenecekler: Türkçe Q, Türkçe F ve İngilizce Q; her işlevin tuşu, çakışan tuş olmaması, oyun açıkken dizilim değiştirme.
+
+## İlk kararlı sürüm
+
+Sıra: önce `EKSIKLER.md` içindekiler, sonra 16. ve 17. adımlar, en son sürüm.
+
+- **Kurucu GitHub'da derlenir.** Yalnızca sürüm etiketiyle ya da elle başlatılır, her gönderimde çalışmaz. İşe 30 dakikalık kendi sınırımız konur; GitHub'ın sınırı 6 saattir. Bu bilgisayarda sürüm derlemesi 4 dakika 19 saniye sürer.
+- Rust 1.100.1 ve Zig 0.17.1 sürümleri sabitlenir. Testler ve Clippy geçmezse kurucu yayımlanmaz.
+- Ses modeli gerekmez; bitmiş sesler depodadır.
