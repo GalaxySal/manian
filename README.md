@@ -2,6 +2,10 @@
 
 Rust ve Zig ile sıfırdan yazılmış, açık dünya aksiyon oyunu. Selim Karaca altı yıl sonra liman kenti Kordelya'ya döner ve kayıp kardeşini arar.
 
+Manian bağımsız ve özgün bir oyundur. Rockstar Games, Take-Two Interactive veya başka bir şirketle bağlantısı yoktur; hiçbirince onaylanmamış ya da desteklenmemiştir. Oyundaki kişiler, markalar ve kurumlar kurgudur.
+
+Manian is an independent, original game. It is not affiliated with, endorsed or sponsored by Rockstar Games, Take-Two Interactive or any other company. Its people, brands and institutions are fictional.
+
 ## Çalıştırma
 
 Gerekenler: Windows 10/11, Rust (2024 edition), PATH'te Zig 0.17.
@@ -43,7 +47,7 @@ tools/shell/target/release/pack.exe target/ManianKurulum.exe
 |---|---|---|---|
 | WASD | Yürü / sür | F | Araca bin / in |
 | Shift, Space, Ctrl | Koş, zıpla / el freni, çömel | E | Kapı, lamba, musluk, TV, mağaza, görev |
-| Sol / sağ fare | Ateş / nişan | R, Q | Şarjör, silah değiştir (basılı tut: silah çarkı) |
+| Sol / sağ fare | Ateş / nişan | R, Q | Şarjör (kamyonette: kasayı aç, damperi kaldır), silah değiştir (basılı tut: silah çarkı) |
 | V | Birinci / üçüncü şahıs | M | Harita |
 | C | Radyo (basılı tut: radyo çarkı) | J | Taksi işi veya kargo vardiyası |
 | H, L | Korna / siren, far | T | Telefon |
@@ -63,17 +67,29 @@ Aile evindeki oyun odasında ayrı bir oyuncu bilgisayarı vardır. Laptopla ayn
 
 Yeni oyun prologla başlar; Enter veya Space sahneyi geçer.
 
+Selim yaptığı işte ustalaşır: koşmak, yük taşımak, temiz araç kullanmak, atış yapmak ve kendi aracını onarmak becerilerini geliştirir. Kademeler telefondaki Beceriler sayfasındadır ve hiç gerilemez. Parklardaki demirde E ile asılıp Space ile barfiks çekilir. Av bayiindeki atış hattında on mermilik deneme yapılır. Hasarlı aracın önünde E motoru onarır; gerisini tamirci yapar.
+
+Her şehirde bir spor kulübü vardır; ilk ders ücretsiz, üyelik aylıktır. Antrenör boks, güreş, judo ve tekvandodan birer teknik gösterir, Selim üç kez tekrar eder. Sınav ve dostça müsabaka da oradadır. Eli boşken sol tık vurur (basılı tut: sert vuruş), sağ tık savunur, savunurken Space yana kaçar. Öğrendikten sonra Space tekme atar, R tutup yere indirir; yön tuşu tekniği seçer. Çıplak elle kimse ölmez. Kavgayı Selim başlatırsa polis arar, kendini savunması suç sayılmaz, pes edene vurmak suçtur.
+
+Pencerede E perdeyi sonuna kadar açar ya da kapatır; basılı tutulursa bırakıldığı yerde durur. Pencerenin ortasına bakınca tül, kenarına bakınca fon perde çekilir. Güneş açık pencereden yere düşer, tülde yumuşar; karartma perdesi kapalıyken uyku daha çok dinlendirir. Yeni takımlar Kervansepet'in Ev reyonundan alınır, pencerede R ile değiştirilir. Defne sabah açar, akşam kapatır, Selim'in yeni yaptığını bozmaz.
+
 Laptopun ve telefonun interneti evdeki modemden gelir. Modem E ile açılıp kapanır, abonelik ve hız testi tarayıcıdaki Kıyı Fiber sayfasındadır.
 
 Modemin kendi sayfası tarayıcıda `modem.kiyi` adresindedir ve abonelik bitse de açılır. Ağın durumunu düz cümlelerle söyler; ağ adı ve şifresi, bağlı cihazlar, gece kapatma, ışıklar ve yeniden başlatma oradadır. Fabrika şifresi kolay tahmin edilir: değiştirilmezse komşunun telefonu hattın bir kısmını kullanır.
+
+Oyuncu bilgisayarı kapalıyken masaya oturunca açılır: monitörün markası, anakart ekranı, sistem ve kilit ekranı sırayla gelir. `Del` anakart ayarlarını açar, başka bir tuş açılışı hızlandırır. Monitörün arkasındaki ışık halkası Işık Stüdyosu'ndan masayla eşlenir, ekranı izler ya da kapanır. Büyük masanın yanında `C` oda müziğini açar, bir daha basınca sıradaki parçaya geçer, basılı tutunca kapatır.
 
 Masaüstündeki Programlar penceresi programları açar, kapatır, kaldırır, internetten geri kurar ve açılışta başlatır.
 
 Yatakta E ile yatılır: A/D uyku pozisyonunu (yan, sırtüstü, yüzüstü; Defne de aynısına döner), W/S süreyi seçer, R yorganı açar ya da örter (hazirandan eylüle ve sıcak odada kendiliğinden açıktır), E uyutur, Esc kaldırır. Uyuyunca oyun kaydedilir. Uzun süre uyumayan Selim daha çabuk nefessiz kalır.
 
-Telefon ancak prize takılınca ya da arabada şarj olur. Şarj aleti komodinin üstünde ve çalışma masasındadır; E takar, yine E geri alır.
+Telefon prizde, arabada ya da taşınabilir pille şarj olur. Şarj aleti komodinin üstünde ve çalışma masasındadır; E takar, yine E geri alır. Takılıyken telefon kullanılabilir, kablonun boyunu aşınca kablo çıkar. Laptobun kendi pili ve adaptörü vardır; yanındayken C adaptörü takıp çıkarır. Kalan süre saat olarak telefonda Ayarlar > Pil sayfasında, laptopta görev çubuğunda ve Ayarlar'da yazar. Hızlı şarj aleti Lodos 9, 9 Uzun, 10 Zirve ve laptopta işe yarar; Lodos 10 Zirve mıknatıslı diske de konur (C). Sigorta kapalıyken prizler çalışmaz. R şarj aletini yanına alır; kafe masalarında ve bürolarda da priz vardır. Zirve için mıknatıslı masa standı, araç tutacağı ve kart cüzdanı satılır: standda saat, araçta sıradaki dönüş görünür, cüzdan otobüs biletini ucuzlatır, taşınabilir pil telefonun arkasına yapışır.
 
 Televizyonda E, Yelken TV'yi açar: canlı kanallar, Vizör videoları, radyolar, hava, telefondaki fotoğraflar ve ayarlar. Yön tuşları gezdirir, E seçer, Esc geri gider, + ve - sesi değiştirir, Q kapatır. Videoda sol/sağ on saniye atlatır, yukarı/aşağı video değiştirir. Vizör'deki filmler oyun motoruyla izlenirken çekilir. Altıncı kanal Körfez Spor, oynanan maçı canlı verir: spiker Vedat Akarsel maç öncesinde, devre arasında ve maç sonunda saha kenarından konuşur, oyunu altyazıyla anlatır. E aynı saatteki diğer maça geçer; maç yokken fikstür, sonuçlar ve puan durumu görünür.
+
+Yayalara, duraktaki yolculara ve dükkân sahiplerine E ile seslenilir. Yukarı/aşağı ne söyleneceğini, sol/sağ tavrı (sıcak, resmî, kısa) seçer; E söyler, F ayrılır. Yol sorulunca kişi eliyle gösterir ve yer haritaya işaretlenir. Aynı mahallede aynı insanlar yaşar: adını öğrendiklerin seni hatırlar, kaba davrandıkların soğur ve özür dilenince ya da zamanla yumuşar.
+
+Bütün motorlu araçların plakası vardır (`KD 214 ALV`): harfler bölgeyi gösterir, taksi, resmî araç, jandarma ve traktörün rengi ayrıdır. Aynı araç hep aynı plakayı taşır. Oto Sanayi'de araba yıkatılır ve özel plaka seçilir: rakam ve harfler yazılır, Enter takar. Aranırken polis telsizi bindiğin aracın rengini ve plakasını okur.
 
 Haritada üç şehir, 14 kasaba ve 26 köy vardır. Aralarında kaleler, antik tiyatrolar, rüzgâr santralleri, vericiler, kamplar, seralar ve mola tesisleri bulunur; hepsinin yolu vardır ve listesi tarayıcıdaki Körfez Rehberi'ndedir.
 
@@ -87,6 +103,8 @@ Her kasaba ve köyde bir muhtarlık vardır. Muhtar günde bir iş verir ve sat�
 
 Her yerleşimde bir Kırlangıç Posta şubesi vardır. Burada iş verilmez; şube Selim'in yükünü alır. Ev faturaları gişede ödenir ya da ödeme talimatı verilir: talimat varken faturalar her pazartesi kendiliğinden ödenir (telefondaki Körfez Bank'tan da açılıp kapanır). Defne'ye kart, Safiye Teyze'ye erzak kolisi gönderilebilir; götürmek gerekmez. Gelen mektuplar aile evinin kapısının içine bırakılır, istediğin zaman okunur. Hiçbirinde süre yoktur.
 
+Telefonda ve laptopta üç alışveriş yeri vardır. **Kervansepet** telefon, aksesuar, bilgisayar parçası, oyuncu donanımı ve perde, **Mandallı** kıyafet satar; kıyafet fotoğrafları Selim'in kendi üzerinde çekilir. Her gün başka ürünler indirime girer, kalple işaretlenen ürün indirime girince mesaj gelir. Sipariş hazırlanır, bir kargo firmasıyla yola çıkar ve ertesi sabah (hızlı gönderimde üç saat içinde) aile evinin kapısının içine ya da seçilirse şubeye bırakılır; paket E ile açılır. Hazırlanan sipariş iptal edilir, açılmamış paket ve giyilmemiş kıyafet geri verilir. Kurye firmasının aracıyla gelir: Selim evdeyse kapıyı çalar, dışarıdaysa paket elden alınabilir, ilgilenilmezse paket kapının içine kalır. Ürünlerin yıldızları ve yorumları oyun günleri geçtikçe çoğalır, Selim de açtığı ürünlere puan verir. **Rıhtım İlan**'da araç ve ikinci el eşya alınır, bir kez pazarlık edilir; Selim de kıyafetlerini ve oradan aldığı araçları satışa koyup gelen tekliflerden birini kabul eder ya da karşı teklif verir. Satıcıların da Selim'in de puanı vardır; iyi puanlı satıcı aynı gün gönderir, Selim'in puanı yükseldikçe teklifler çabuklaşır. Üçünün de her şehirde birer yeri vardır; Rıhtım İlan'ın görevlisi günün araçlarını sayar ve ücret karşılığı ilanları öne çıkarır. Satın alınan araçlar bırakıldıkları yerde kalır. Hiçbir paketin ya da teklifin peşinden koşmak gerekmez.
+
 Tiyatro basamaklarına ve kale surlarına çıkılabilir. Ormanlık yerlerde geyik, geceleri tilki görülür; çömelerek yaklaşan onları daha geç ürkütür.
 
 Okullar hafta içi açıktır: çocuklar sabah yürüyerek gelir, teneffüste bahçeye çıkar, öğleden sonra evlerine döner. Okula silahla girilmez; ders saatleri dışında ve polis ararken kapı kapalıdır. Danışmadan iş alınır, kütüphaneye kitap bağışlanır.
@@ -95,9 +113,13 @@ Okullar hafta içi açıktır: çocuklar sabah yürüyerek gelir, teneffüste ba
 
 Otobüsler semtler ve stadyumlar arasında numaralı hatlarda çalışır. Duraklar küçük haritada, atlasta ve telefon ile laptop haritasında otobüs simgesiyle durur. Durakta beklenince gelen hat ve süresi üstte yazar. Otobüs ön kapısını durağın önüne getirir, önce inenler iner; durağın içindeyken E ile binilir (kişi başı ₺15), yanından binilmez. Bekleyen başka yolcular da biner. İçeride E sonraki durakta indirir, Boşluk son durağa kadar uyuklatır. 01.00-05.30 arasında sefer yoktur; polis ararken şoför kapıyı açmaz.
 
-Lodos Yazılım'ın ofislerinde geliştiriciler hafta içi çalışır. Laptop, modem, telefon ve televizyon için çıkardıkları sürümler laptopta Ayarlar > Güncellemeler'den yüklenir ve cihazı gerçekten iyileştirir. Turuncu yelekli saha ekipleri sokaktaki dolapları günceller; aynı iş ofisten alınabilir, dolabın başında E basılı tutulur.
+Lodos Yazılım'ın ofislerinde geliştiriciler hafta içi çalışır. Laptop, modem, telefon ve televizyon için çıkardıkları sürümler laptopta Ayarlar > Güncellemeler'den yüklenir ve cihazı gerçekten iyileştirir. Turuncu yelekli saha ekipleri sokaktaki dolapları günceller; aynı iş ofisten alınabilir, dolabın başında E basılı tutulur. Geliştiriciler F klavyede on parmak yazar; bastıkları harf o anda ekranlarında çıkar. Kimi kodunu elle yazar, kimi kurgusal yardımcı Yakamoz'un önerilerini okur, kimi ona görev verip gelen satırları inceler. Yanlarına gidince ekranları okunur, E ile ne yaptıkları sorulur. Arada tahta başına, kahveye ya da bir arkadaşının ekranına giderler.
+
+Tır kullanmak için telefondan Kılavuz Sürüş Kursu'na yazılınır (₺1500); belgeyi alan Uzunyol Lojistik'in dorse işlerine çıkar. Çekiciyle dorsenin altına geri girilince bağlanır; inip mafsalın yanında E sıradaki işi yapar (hava hortumu, ayaklar, pim), R takmayla ayırma arasında geçer. Geri manevrada kılavuz çizgileri görünür, ayarlardan kapatılır. Dinlenme tesislerinin yedisinde tır parkı vardır; park hâlinde kabinde E ile uyunur.
 
 Çay köşesinde E ile çay veya kahve pişirilir, hazır olunca yine E ile doldurulur. Ayakta sol tık, otururken E veya sol tık bir yudum aldırır; koltuktan F ile kalkılır.
+
+Apartmanlarda her daireye zil çalınır. Evde biri varsa kapıyı açar; çaya girilebilir, yardım teklif edilebilir. Girişteki panel kimin nerede oturduğunu gösterir. Boş dairenin kapısındaki ilandan ev haftalık kiralanır ya da satın alınır. Kira ödenemezse daire bırakılır, başka ceza yoktur. Ricaların süresi yoktur.
 
 Çiftliklerin yerini tarayıcıdaki Toprak Birliği sayfası gösterir. Kâhyayla konuşup hasatta çalışılır: ekin orakla ya da ambarın önündeki traktörle biçilir, ücret biçilen sıraya göre ödenir.
 
@@ -107,7 +129,7 @@ Bisiklet ve motosiklette W hızlandırır, Shift bisiklette daha sert pedal çev
 
 Berberde on saç kesimi, sekiz sakal biçimi ve dokuz boya vardır. Saç ve sakal oyun günleriyle uzar; kısa saça uzun model ancak ek ücretle yapılır. Kıyafet terzide alınır, evdeki gardıropta değiştirilir. Kimse görmezken görünüş değiştirmek üç yıldıza kadar aranmayı siler.
 
-Telefoncuda yeni telefon, kılıf, hızlı şarj aleti ve taşınabilir şarj; bilgisayarcıda hızlı disk, ağ kartı, ağ güçlendirici ve ışıklı donanım satılır. Hepsinin etkisi vardır; ikisi de telefondaki haritada listelidir.
+Telefoncuda yeni telefon, kılıf, hızlı şarj aleti, mıknatıslı disk ve taşınabilir şarj; yıpranan pil de yenilenir; bilgisayarcıda hızlı disk, ağ kartı, ağ güçlendirici ve ışıklı donanım satılır. Hepsinin etkisi vardır; ikisi de telefondaki haritada listelidir.
 
 Sokaktaki kediler E ile sevilir.
 
@@ -126,17 +148,30 @@ Menüdeki Grafik sayfasında kalite düzeyi, çözünürlük ölçeği, gölge, 
 | `src/film.rs` | Prologun kameraları, oyuncu yerleşimi ve yazıları |
 | `src/farm.rs`, `src/tractor.rs` | Tarlalar, işçiler, hasat işi ve traktör |
 | `src/stock.rs`, `src/fauna.rs`, `src/wild.rs` | Çiftlik hayvanları; sokaktaki kediler ve güvercinler; geyik ve tilki |
-| `src/spouse.rs`, `assets/defne.mn` | Defne'nin günü ve konuşmaları |
+| `src/spouse.rs`, `assets/defne.mn`, `assets/neighbours.mn` | Defne'nin günü ve konuşmaları |
 | `src/interior.rs`, `src/stairs.rs` | Odalar ve eşyaları; merdivenler ve asansörler |
 | `src/utility.rs` | Evin ısınması, elektriği, gazı, suyu, faturası ve çamaşırı |
 | `src/town.rs`, `src/shore.rs`, `src/flag.rs` | Muhtarlıklar ve işleri; plajdakiler; bayraklar |
 | `src/mail.rs` | Posta şubeleri, ödeme talimatı, kart, koli ve mektuplar |
 | `src/league.rs`, `src/arena.rs`, `src/derby.rs` | Lig, fikstür, kadrolar ve oyun tarzları; stadyumlar ve seyirciler; canlı maç, gişe ve skor |
+| `src/boot.rs`, `src/halo.rs`, `src/lofi.rs` | Bilgisayarların açılışı ve kapanışı; ekranı izleyen ışık; oda müziği |
+| `src/vitals.rs`, `src/manager.rs` | Bilgisayarların donanımı ve yükü; Görev Yöneticisi |
 | `src/tally.rs`, `src/mike.rs`, `src/onair.rs` | Maç istatistikleri; anlatım metinleri; canlı yayın ve spiker |
 | `src/bus.rs` | Otobüs hatları, duraklar ve yolculuk |
 | `src/school.rs`, `src/rollout.rs`, `src/chat.rs` | Okullar; yazılım sürümleri, ofisler ve saha ekipleri; sokakta kısa konuşmalar |
 | `src/desk.rs`, `src/suite.rs`, `src/frost.rs`, `src/pusula.rs` | Laptopun masaüstü, uygulamaları, temaları ve tarayıcısı |
 | `src/modem.rs`, `src/programs.rs` | Modemin sayfası; programları kurma ve kaldırma |
+| `src/power.rs` | Telefonun ve laptobun pili, şarj aletleri ve kabloları |
+| `src/clips.rs` | Mıknatıslı stand, araç tutacağı, cüzdan ve şarj aletini taşıma |
+| `src/skill.rs` | Beceriler, parktaki barfiks demiri, atış hattı, yolda onarım |
+| `src/typist.rs`, `src/coders.rs` | Bürolarda on parmak yazanlar, molaları ve ekranları; ekran metinleri `assets/coders.mn` içinde |
+| `src/semi.rs`, `src/longhaul.rs` | Çekici, dorseler ve mafsal; takma ve ayırma, kurs, dorse işleri, tır parkları, kabinde uyku |
+| `src/lorry.rs`, `src/haul.rs` | Kamyonet kasaları, görünen ve kayan yük, damper; yükçülerle yürüyen taşıma işleri |
+| `src/patrol.rs` | Trafik polisi ve trafik jandarması: uygulama noktası, durdurma, kavşak, maç günü, kaza ve yol yardımı |
+| `src/fight.rs`, `src/club.rs` | Silahsız dövüş, teknikler ve denge; spor kulübü, dersler, sınav ve müsabaka |
+| `src/flats.rs`, `src/neighbours.rs` | Apartman daireleri; komşular, günlük düzenleri, ricalar ve kira |
+| `src/folk.rs`, `assets/chat.mn` | Sokaktaki insanlarla konuşma, tanışıklık ve cümleler |
+| `src/plates.rs` | Plakalar: üretim, çizim, özel plaka ve araç kiri |
 | `src/gadgets.rs`, `src/showroom.rs` | Telefoncuyla bilgisayarcının malları ve dükkânları |
 | `src/den.rs`, `src/race.rs` | Oyun odası ve bilgisayarı; içindeki yarış oyunu |
 | `src/sleep.rs`, `src/tv.rs`, `src/reel.rs` | Uyku ve yorgan; akıllı televizyon ve videoları |

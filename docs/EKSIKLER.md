@@ -5,7 +5,7 @@
 - Trafik ölçümü: üç noktada toplam bir saatlik araç zamanında iki sollama, sıfır çarpma. Sürücüler yalnızca kır yolunda ve otoyolda, önleri açıksa sollar; şehir içinde şerit değiştirmez.
 - Hikâyenin on iki görevi otomatik ilerletmeyle bitirildi. Zorluk ve süre elle oynanarak dengelenmedi.
 - Gamepad ve tuş değiştirme gerçek donanımla denenmedi.
-- 349 replik seslidir; sesi olmayan satırlar yalnızca altyazıyla geçer. Ağız hareketi altyazının harflerini izler.
+- 381 replik seslidir; sesi olmayan satırlar yalnızca altyazıyla geçer. Ağız hareketi altyazının harflerini izler.
 - 100 FPS ölçümü i7-2600 + Radeon R7 200 üzerinde, 1440x900 ekranda yapıldı. Sahne 950x594'e kadar iner. Son ölçümde ayçiçeği tarlası, daire, kale ve plajda üç sürücü de 101 FPS'nin altına inmedi; OpenGL ve Direct3D 9 daha yoğun noktalarda 86-100 arasına düşebilir. Direct3D 9 ilk açılışta gölgelendiricileri derler (yaklaşık 14 sn, sonra 3 sn).
 - Yeni bir bölgeye ışınlanınca veya binaya girince tek kareler 25-45 ms sürebilir.
 - Kurulum dosyası dijital olarak imzalı değil; Windows ilk açılışta uyarı gösterebilir.
@@ -22,26 +22,40 @@
 - Laptoptaki buzlu cam, pencerenin arkasındaki masaüstünü bulanıklaştırır; üst üste binen pencereler birbirinin içinden görünmez.
 - Oyun odası yalnızca aile evindedir. Kıyı Ligi'nin iki pisti vardır; zorluğu ve sesi elle oynanarak ayarlanmadı.
 - Uyku ve pil süreleri elle oynanarak dengelenmedi.
+- Arabalar yalnızca Selim sürerken kirlenir; ötekiler ilk göründükleri kadar kirli kalır. Plaka yazısı 22 metreden uzakta çizilmez.
+- Ağır hasarlı arabada plaka göçükle birlikte kayar ama kendisi bükülmez.
 - Vizör videolarında anlatım altyazıyladır, konuşma yoktur. Canlı TV'de haber yazıyla geçer.
-- Asansörü yalnızca Selim ve yanındaysa Defne kullanır; komşular asansöre binmez. Motor sesi kodla üretildi, kulakla ayarlanmadı.
+- Komşular yalnızca Selim binadayken yürür; dışarıdayken yerleri saatten hesaplanır. Sokağa çıkan komşu kapıda kaybolur, işine kadar izlenemez. Komşuların ses kaydı yoktur, konuşmaları altyazılıdır.
+- Dövüşte vuruş gücü, denge ve rakiplerin zorluğu elle dengelenmedi. Antrenörün ve gece karşısına çıkan yabancının ses kaydı yoktur. Kulüpte ayrı soyunma odası yoktur.
+- Beceri etkileri ve kazanma hızları elle dengelenmedi. Onarım sırasında kaput açılmaz. Atış hattı yalnızca içi yeterince geniş av bayilerinde vardır.
+- Komşuya taşınan koli kapıya bırakılınca içeri alınmış sayılır. Aşure kâsesi elde görünmez. Kira ve ev fiyatları elle dengelenmedi.
+- Diğer apartmanların pencere ışıkları saate göre genel olarak azalır; tek tek evdekilere bağlı değildir.
+- Asansörü Selim, yanındaysa Defne ve bazı komşular kullanır. Motor sesi kodla üretildi, kulakla ayarlanmadı.
 - Türbinlere tırmanılmaz. Kalelerde kapı ve yıkık bölüm dışındaki her sura merdiven vardır; biri çıkılarak denendi. Kulelerin tepesine çıkılmaz.
 - Muhtarların dört tür işi vardır; dördü de otomatik ilerletmeyle bitirildi. Ücretler elle dengelenmedi.
 - Telefoncu ve bilgisayarcıdaki satıcılar yalnızca altyazıyla konuşur; oradaki fiyatlar elle dengelenmedi.
 - Duvar saatleri tıkırtıyı yalnızca dakika başında verir; sesi kulakla ayarlanmadı.
 - Yeni sesler onay almadan üretilmeyecek.
-- Sokakta konuşulan öğrenci, öğretmen, yazılımcı, teknisyen ve plajdakiler yalnızca altyazıyla konuşur.
+- Sokaktaki yayalar, esnaf ve duraktaki yolcularla konuşma yalnızca altyazılıdır. İnsanlar birbirleriyle konuşmaz. İşlenen konu sayısı sınırlıdır; tarif edilen yer bölgede yoksa kişi bilmediğini söyler. Ofis çalışanları, postane ve bilet gişesi görevlisiyle uzun sohbet edilemez.
+- Öğrenci, öğretmen, yazılımcı, teknisyen ve plajdakiler yalnızca altyazıyla konuşur.
 - Bütün evlerin faturası tek hesaptadır ve tutarlar elle dengelenmedi. Satın alınan evde sayaç ve kurutma makinesi yoktur: fatura telefondan ödenir, çamaşır makinesi kurutmayı da yapar.
 - 43 yerleşimin 34'ünde okul vardır; kalanlarda uygun arsa yok. Yalnızca görünen okulun öğrencileri canlandırılır; okulda öğrenciye zarar verilemez.
 - Yazılım sürümleri her ürün için üçtür. Saha ekipleri dolabın başında çalışır, dolaplar arasında yürümez.
-- Okul ve yazılım ofisinde ölçülen en düşük değerler: Direct3D 10'da 104, OpenGL'de 91, Direct3D 9'da 96 FPS.
+- Okulda ölçülen en düşük değerler: Direct3D 10'da 104, OpenGL'de 91, Direct3D 9'da 96 FPS. Yazılım ofisinde, yazanlar ve canlı ekranlarla: 105, 108 ve 108.
+- Bürolar: yazarken shift tuşuna basılmaz. En yakın dört ekran canlıdır, uzaktakiler ortak bir görüntü gösterir. Memurların mektupları ve kodun kendisi İngilizce oyunda da Türkçedir. Tahta başındakiler ve birbirinin ekranına bakanlar sesli konuşmaz. Tuş sesi oyunun menü tıkırtısıyla aynıdır. Mola yerine yürüyen kişi önüne çıkan Selim'in çevresinden dolaşmaz.
 - Vantilatör ve makine sesleri kulakla ayarlanmadı.
 - Maç canlı oynanır ama goller fikstürün belirlediği dakikada gelir; goller nadiren kafayla atılır. Kartlar ve oyuncu değişiklikleri de fikstürden gelir, faul ve ofsayt sahada oluşur. Penaltı yoktur: ceza sahası içinde faul çalınmaz. Avantaj kuralı uygulanmaz.
 - Yalnızca yakındaki veya televizyonda izlenen maç canlandırılır; bir maça ortasından girilince baştan o ana kadarki kısmı hızla oynatılır, istatistik oradan gelir. Bir maç üç dakika sürdüğü için pas ve şut sayıları gerçek bir maçtan düşüktür. Seyirciler oturduğu yerde zıplar, kalkıp yürümez; tribüne araçla girilmez.
-- Maç anlatımı yalnızca televizyonda ve altyazıyladır; spiker seslendirilmedi; biletçinin sesi seçildi, kayıtları yarım (20 / 32).
+- Maç anlatımı yalnızca televizyonda ve altyazıyladır. Spikerin yalnızca gol çağrısı seslidir ve kaydı Türkçedir; İngilizcede tribün sesi ve altyazı vardır. Biletçi seslidir.
+- Bilgisayarlarda kapanışta güncelleme kurma, ve güç tuşuna uzun basma yok. Görev Yöneticisi'ndeki işlemci, bellek ve ekran kartı değerleri Selim'in bilgisayarının benzetimidir; gerçek ölçüm yalnızca "Görüntü" bölümündedir.
 - Otobüste yalnızca ön kapı vardır, binen de inen de onu kullanır. Hatlar şehir içinde ve stadyuma kadardır, şehirler arasında otobüs yoktur. Yan hakemler ofsaytta bayrak kaldırır, taç ve kornerde kaldırmaz.
 - Postanedeki görevli ve mektuplar yalnızca altyazıyla konuşur. Sokakta dolaşan postacı yoktur; mektup günde bir kez, saat 10'dan sonra kapıya bırakılır. Posta ücretleri elle dengelenmedi.
 - Stadyumda ölçülen en düşük değerler: Direct3D 10'da 105, OpenGL'de 105, Direct3D 9'da 104 FPS. Bunun için iç çözünürlük yoğun sahnede %66'ya kadar inebilir (önceki sınır %72).
 - Bu turda ölçülen en düşük değerler (Direct3D 10 / OpenGL / Direct3D 9): kalabalık meydandaki durakta 104 / 109 / 103, otobüsün içinde (Direct3D 9) 112, gişede 104 / 106 / 106, televizyonda maç 203 / 247 / 195 FPS.
+- E-ticarette ürünler oyunda gerçekten işe yarayanlarla sınırlıdır: 18 elektronik ürün, 53 kıyafet ve 5 perde takımı. Her ürünün kendi yorumları vardır, metinler elle yazılmıştır. Alıcılara tek bir karşı teklif verilebilir, serbestçe yazışılmaz. Kuryeler ve şube görevlileri yalnızca altyazıyla konuşur; kayıtları, sesleri dinlenip onaylanmadan yapılmayacak. Fiyatlar iş kazançlarına göre hesapla ve testlerle dengelendi, uzun süre oynanarak denenmedi. Rıhtım İlan ofisinde, önündeki sokakta ve kurye sahnesinde ölçülen en düşük değerler: Direct3D 10'da 103, OpenGL'de 101, Direct3D 9'da 104 FPS.
+- Kamyonetlerde yükü bağlamak, kasayı açmak ve damperi kaldırmak Selim'in, yükü doldurup boşaltmak yükçülerin işidir. Kabin kapısı açılır, bağlanmamış yük kasadan düşer ve elle geri konur; süren iş kayda yazılır. Ayrı bir pazar yeri yoktur, büyük haritayla birlikte düşünülecek.
+- Tırlar: dorseye çarpınca çizilir ama yanmaz ve devrilmez. Alçak dorsedeki traktör ve iş makinesi indirilmez, yük dorseyle birlikte teslim edilir. Kabinin içindeki yatak görünmez; uyku ekranda zaman akışıyla geçer. Hava freni, kilit ve soğutucu sesleri kodla üretildi, kulakla ayarlanmadı. Ücretler ve teslim süreleri elle oynanarak dengelenmedi. Trafikteki tırın köşe dönüşü testle ölçüldü (dorse kaldırıma en çok 5 cm girer), oyunda gözle izlenmedi. Ölçülen en düşük değerler: şehirde tırla Direct3D 10'da 105, OpenGL'de 107, Direct3D 9'da 105 FPS.
+- Trafik ekipleri yalnızca altyazıyla konuşur; düdük sesi maçlardaki hakem düdüğüyle aynıdır. Ekipler kayda yazılmaz, oyun açılınca yeniden kurulur. Şehirde kaza yeri kapatması yalnızca düz ve boş bir yol parçasında kurulur; köşede olan kazada şerit kapanmaz ve çekici gelmez. Ambulans, minibüs modelinin giydirmesidir ve başka sürücüler ona yol açmaz. Park cezası yazılmaz.
 - Online mod yok; planı [PLAN.md](PLAN.md) içinde.
 - Selim'in güneş gözlüğü yalnızca gündüz dışarıda görünür.
-- Ev perdeleri kapanmaz ve ışığı değiştirmez; diğer binalarda perde yoktur. Planı [PLAN.md](PLAN.md) içinde.
+- Perdeler: pencereler açılmadığı için rüzgârla dalgalanmaz, kapalı perdenin arkasında siluet görünmez, motorlu perde yoktur. Sokaktan yalnızca Selim'in kendi pencereleri içerideki gerçek hâlini gösterir; diğer evlerin pencereleri dokudur. Perde, ray, zincir ve jaluzi sesleri kodla üretildi, kulakla ayarlanmadı. Güneş alan, meydana bakan salonda ölçülen en düşük değerler: Direct3D 10'da 104, OpenGL'de 103, Direct3D 9'da 99 FPS (tül kapalıyken); perdeler kapalıyken üçü de 115'in üstünde.

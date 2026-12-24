@@ -4,27 +4,28 @@ Bu belge ileride yapılacak büyük işleri anlatır. Bilinen küçük eksikler 
 
 ## Sıra
 
-Aşağıdakilerin hiçbirinin kodu henüz yazılmadı. Sıra, her adım bir öncekinin üstüne kurulsun diye böyle seçildi.
+0–12, 14 ve 15 numaralı işler yapıldı; 13, 16 ve 17'nin kodu henüz yazılmadı. Sıra, her adım bir öncekinin üstüne kurulsun diye böyle seçildi.
 
 | # | İş | Neden bu sırada |
 |---|---|---|
-| 0 | Yarım kalanlar: spikerin gol bağırışı, biletçinin kayıtları, bağımsızlık yazısı | Küçük işler; ses testi biletçi bitmeden geçmiyor |
-| 1 | [Perdeler](#perdeler) | Öncelikli eksik; daireler ve oyuncu odası da bunu kullanır |
-| 2 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Oyundan bağımsız; bağımsızlık yazısı da buraya konacak |
-| 3 | [Oyuncu odası](#oyuncu-odası): monitör ve lofi müzik | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
-| 4 | [Şarj aletleri ve pil ömrü](#şarj-aletleri-ve-pil-ömrü) | Oyuncu odası ve laptopla aynı yerlere dokunur |
-| 5 | [Plakalar](#plakalar) | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
-| 6 | [İnsanlarla konuşma](#insanlarla-konuşma) | Komşular ve kulüpteki antrenör bunu kullanır |
-| 7 | [Daireler ve komşular](#daireler-ve-komşular) | Büyük haritadaki yeni binalar da baştan daireli kurulur |
-| 8 | [Beceriler](#beceriler) | Dövüş ve kamyon sürüşü buna bağlanacak |
-| 9 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) | Beceri kaydını kullanır |
-| 10 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
-| 11 | [Kamyonetler](#kamyonetler) | Tek parça araç; mevcut fizik yeter |
-| 12 | [Tırlar](#tırlar) | Yeni fizik ister: çekici ve dorse |
+| 0 | Yarım kalanlar: bağımsızlık yazısı **bitti**, biletçinin kayıtları **bitti**, spikerin gol bağırışı örnek onayı bekliyor | Küçük işler |
+| 1 | [Perdeler](#perdeler) **bitti** | Daireler ve oyuncu odası da bunu kullanır |
+| 2 | [Kurucu ve launcher görünümü](#kurucu-ve-launcher-görünümü) | Yapıldı |
+| 3 | [Oyuncu odası](#oyuncu-odası): yapıldı | Küçük ve bağımsız; ses işleriyle birlikte yapılır |
+| 4 | [Şarj aletleri ve pil ömrü](#şarj-aletleri-ve-pil-ömrü): yapıldı | Oyuncu odası ve laptopla aynı yerlere dokunur |
+| 5 | [Plakalar](#plakalar): yapıldı | Yeni araçlardan ve trafik ekiplerinden önce hazır olmalı |
+| 6 | [İnsanlarla konuşma](#insanlarla-konuşma): yapıldı | Komşular ve kulüpteki antrenör bunu kullanır |
+| 7 | [Daireler ve komşular](#daireler-ve-komşular) **bitti** | Büyük haritadaki yeni binalar da baştan daireli kurulur |
+| 8 | [Beceriler](#beceriler) **bitti** | Dövüş ve kamyon sürüşü buna bağlanacak |
+| 9 | [Yakın dövüş sanatları](#yakın-dövüş-sanatları) **bitti** | Beceri kaydını kullanır |
+| 10 | [Trafik polisi ve trafik jandarması](#trafik-polisi-ve-trafik-jandarması) **bitti** | Konuşma sistemini kullanır; kamyon ve tırlar gelince denetimleri buna eklenir |
+| 11 | [Kamyonetler](#kamyonetler) **bitti** | Tek parça araç; mevcut fizik yeter |
+| 12 | [Tırlar](#tırlar) **bitti** | Yeni fizik ister: çekici ve dorse |
 | 13 | [Büyük harita](#büyük-harita) | Yolları tırın dönüşüne göre kurulur; en riskli iş |
-| 14 | [Bürolarda F klavye](#bürolarda-f-klavye) | Bağımsız ve küçük; istenirse öne alınır |
-| 15 | [Yazılımcılar kod yazıyor](#yazılımcılar-kod-yazıyor) | F klavyedeki parmak hareketini kullanır, onunla birlikte yapılır |
+| 14 | [Bürolarda F klavye](#bürolarda-f-klavye) **bitti** | Bağımsız ve küçük; öne alındı |
+| 15 | [Yazılımcılar kod yazıyor](#yazılımcılar-kod-yazıyor) **bitti** | F klavyedeki parmak hareketini kullanır, onunla birlikte yapıldı |
 | 16 | [Online mod](#online-mod) | Diğerleri oturduktan sonra |
+| 17 | [F klavyeyle oynanış](#f-klavyeyle-oynanış) | En son: bütün işlerin tuşları belli olunca tek seferde düzenlenir |
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
@@ -50,7 +51,9 @@ Kurallar:
 - Etki küçük ve hissedilir olur: en üst kademede yaklaşık %25. Acemi Selim de oyunu bitirebilir.
 - Kademeler telefondaki yeni **Beceriler** uygulamasında görünür. Kademe atlayınca kısa bir bildirim çıkar.
 
-Teknik: yeni `src/skill.rs`; kademeler kayda eklenir, eski kayıtlarda sıfırdan başlar. Bugünkü `breath`, `punch` ve yol tutuş değerleri bu dosyadan çarpan alır.
+Durum: yakın dövüşle birlikte yedi beceri çalışıyor. Güç için spor salonu yerine parklara barfiks demiri kondu. Atış hattı, içi yeterince geniş olan av bayilerinin içindedir ve tabancayı dükkân verir. Sürüş kursu ve ağır vasıta belgesi 12. adımda tırlarla birlikte geldi.
+
+Teknik: `src/skill.rs`; kademeler kayda eklenir, eski kayıtlarda sıfırdan başlar. Bugünkü `breath`, `punch` ve yol tutuş değerleri bu dosyadan çarpan alır.
 
 ## Yakın dövüş sanatları
 
@@ -89,6 +92,8 @@ Bugün tek bir yumruk vardır ve her isabet aynı hasarı verir. Bunun yerine ku
 
 Teknik: yeni `src/fight.rs` (durumlar, teknikler, denge) ve `src/club.rs` (bina içi, ders, müsabaka); `city::Use` içine `Club`. Kulüpler mevcut binaların kullanımını değiştirir, ev ve dükkân yerleri kaymaz.
 
+**Durum:** Yapıldı (`src/fight.rs`, `src/club.rs`). Üç şehirde birer kulüp vardır; dört dalda toplam 11 teknik öğretilir. Bilinmeyen bir teknik yerine yumruk, savurma ve itme çıkar. Müsabaka 75 saniyedir ve üç kez yere düşen kaybeder. Soyunma odası ayrı bir oda değil, salondaki dolap ve banktır. Turnuva yoktur. Antrenör altyazıyla konuşur.
+
 ## Kamyonetler
 
 Kısa burunlu, kabini motorun üstünde, dayanıklı iş araçları. Çizgileri ve adları bize ait olur; gerçek bir markanın adı, amblemi veya ızgarası kullanılmaz.
@@ -104,7 +109,9 @@ Kısa burunlu, kabini motorun üstünde, dayanıklı iş araçları. Çizgileri 
 - Pazarda, sanayide, köyde ve trafikte görülür; satın alınabilir.
 - Yeni işler: köyden hale sebze, sanayiye malzeme, evden eve taşıma. Mevcut kargo sistemine (`src/cargo.rs`) firma olarak eklenir.
 
-Teknik: `src/cars.rs` bugün 15 araç tanımlar. Kabin ile kasa ayrı parça olur; böylece altı kombinasyon altı ayrı model istemez.
+Teknik: Kabin ile kasa ayrı parça olur; böylece her birleşim için ayrı model gerekmez.
+
+**Durum:** Yapıldı (`src/lorry.rs`, `src/haul.rs`). İki kabin ve beş kasa vardır. Yükü iki yükçü elle taşır, mıcırı bant doldurur, damperi Selim kaldırır. Üç firma eklendi: Bağlar Hal köyden depoya sebze ve süt, Taşkıran Malzeme sanayiye mıcır, Eşik Taşımacılık evden eve eşya taşıtır. Ayrı bir pazar yeri henüz olmadığı için kamyonetler köyde, sanayide, limanda ve trafikte görülür. Pazar yeri büyük haritayla birlikte düşünülecek.
 
 ## Tırlar
 
@@ -125,9 +132,11 @@ Teknik: `src/cars.rs` bugün 15 araç tanımlar. Kabin ile kasa ayrı parça olu
 
 Teknik: bugün römork desteği yok. `src/phys.rs` içine iki gövdeyi bağlayan bir mafsal gelir ve ilk iş olarak tek başına denenir. Trafikteki dorse çekicinin izini hesapla takip eder, tam fizik çalıştırmaz. Trafikte aynı anda en çok dört tır bulunur.
 
+**Durum:** Yapıldı (`src/semi.rs`, `src/longhaul.rs`). Çekici, dört dorse, takma ve ayırma, kurs, belge, sekizinci firma (Uzunyol Lojistik), tır parkları, kabinde uyku ve trafikteki tırlar çalışır. Dokuz mola yerinin yedisinde tır parkı vardır; Üç Yol Molası ile Son Çay'ın arsası bir tır için sığdır.
+
 ## Trafik polisi ve trafik jandarması
 
-Bugün polis şehirde, jandarma kırda devriye gezer ve suç işlenince peşe düşer; trafik kurallarını denetleyen birim yoktur.
+**Durum:** Yapıldı (`src/patrol.rs`). Uygulama noktası, devriyenin sürücü durdurması, elle yönetilen kavşak, maç günü, kaza yeri ve yolda kalana yardım çalışır. Çevrede aynı anda en çok iki ekip bulunur ve biri uygulama noktası olabilir. Kaza yerine önce ambulans, sonra çekici gelir; çekici aracı gerçekten arkasında götürür. Tır denetimine dorseli tırlar da girer. Park cezası yazılmaz.
 
 | | Trafik polisi | Trafik jandarması |
 |---|---|---|
@@ -241,7 +250,7 @@ Yanıt gelene kadar öneriler geçerlidir.
 
 ## İnsanlarla konuşma
 
-Bugün öğrenci, öğretmen, yazılımcı, saha ekibi ve plajdakiler tek bir cümle söyler; sokaktaki yayalarla konuşulamaz.
+İş başlarken öğrenci, öğretmen, yazılımcı, saha ekibi ve plajdakiler tek bir cümle söylüyordu; sokaktaki yayalarla konuşulamıyordu.
 
 - **Herkesle konuşulur:** yaya, esnaf, duraktaki yolcu, komşu. Yaklaşıp Kullan tuşuna basınca kişi durur, Selim'e döner ve bakar.
 - **Karşılıklı konuşma:** iki ile dört seçenek çıkar: selam ver, hâl hatır sor, yol sor, iş sor, vedalaş. Seçenek Selim'in tavrını da belirler: sıcak, resmî, kısa.
@@ -253,9 +262,11 @@ Bugün öğrenci, öğretmen, yazılımcı, saha ekibi ve plajdakiler tek bir c�
 
 Teknik: `src/chat.rs` tek cümleden konuşma ağacına geçer; metinler hikâyedeki gibi ayrı bir dosyada durur. Yeni sesler önce örnek olarak dinletilir, onaydan sonra kaydedilir.
 
+**Durum:** Yapıldı (`src/folk.rs`, `assets/chat.mn`). Her mahallede aynı insanlar yaşar; ad, meslek, mizaç ve tuttukları takım değişmez. Tek cümlelik eski selamlaşmalar `src/chat.rs` içinde kaldı. Konuşmalar altyazılıdır, ses kaydı yoktur. Komşular 7. adımda aynı yapıyı kullanacak.
+
 ## Daireler ve komşular
 
-Bugün apartmanlarda her katta tek bir ev vardır ve içinde komşu yaşamaz.
+Önceden apartmanlarda her katta tek bir ev vardı ve içinde komşu yaşamıyordu.
 
 ### Daireler
 
@@ -281,15 +292,18 @@ Bugün apartmanlarda her katta tek bir ev vardır ve içinde komşu yaşamaz.
 - Yalnızca Selim'in bulunduğu kat ve daire kurulur; kapalı kapıların arkası çizilmez. Aynı anda en çok altı komşu canlandırılır, diğerlerinin yeri saatten hesaplanır.
 - Yeni dosyalar: `src/flats.rs` (kat planı, kapılar), `src/neighbours.rs` (kişiler, günlük düzen, ilişki).
 
+**Durum:** Yapıldı (`src/flats.rs`, `src/neighbours.rs`). Dar binalarda katta tek daire kalabilir. Aile evinin katı bölünmedi. Selim'in apartmanında sekiz aile yaşar, 4 numara boştur. Diğer apartmanlarda yedi daireden biri boştur. Komşular yalnızca altyazıyla konuşur.
+
 ## Kurucu ve launcher görünümü
 
-Bugün ikisi de yerli Windows penceresidir, GDI+ ile çizilir ve animasyonsuzdur. Windows'un pencere yöneticisi (DWM) ile uyumlu, akıcı ve akrilik yüzeyli hâle gelirler.
+**Yapıldı.** İkisi de yerli Windows penceresidir ve ekran kartıyla çizilir (`gpu.rs`: Direct2D, DirectWrite, DirectComposition; olmazsa `gdi.rs`). Hareketler `motion.rs` içindedir. Denenmeyenler: iki ekran arasında taşıma, yüksek karşıtlık, pil tasarrufu ve eski Windows.
 
 ### Görünüm
 
 - **Akrilik yalnızca sağ paneldedir:** arkasındaki masaüstü bulanık görünür, üstünde yazının her zaman okunmasını sağlayan koyu ya da açık bir ton durur. Soldaki sokak görüntüsü net kalır.
 - Köşe yuvarlaklığı, gölge ve kenarlık Windows'un kendisinden gelir; taklit çizilmez.
-- **Yapay zekâ arayüzü gibi durmaz:** mor-mavi geçiş, parlayan kenar, her yerde yuvarlak kart, emoji, süslü slogan yoktur. Mevcut kimlik korunur: kiremit rengi, kâğıt tonu, Bahnschrift başlık, düz çizgiler ve oyundan gerçek görüntü.
+- **Yapay zekâ arayüzü gibi durmaz:** mor-mavi geçiş, parlayan kenar, her yerde yuvarlak kart, emoji, süslü slogan yoktur. Mevcut kimlik korunur: kiremit rengi, kâğıt tonu, düz çizgiler ve oyundan gerçek görüntü.
+- **Yazı tipi:** Az bilinen, şık ve serbest lisanslı fontlar oyunun içine gömülür. Ne Inter, Roboto, Poppins gibi her arayüzde görülen tipler ne de Windows'un kendi fontları kullanılır. Kural kurucu, launcher, oyun ve Selim'in bilgisayarı, telefonu ve televizyonu için aynıdır. Windows simge fontunun yerini kendi çizdiğimiz simgeler alır.
 
 ### Animasyon
 
@@ -311,7 +325,7 @@ Teknik: `tools/shell/src/paint.rs` Direct2D ve DirectComposition'a geçer; ikisi
 
 ## Şarj aletleri ve pil ömrü
 
-Bugün telefonun pili ve prizde kablolu küçük bir şarj aleti vardır; telefon açıkken takılı kalamaz. Laptobun pili yoktur. Pilin ne kadar süreceği hiçbir yerde saat olarak yazmaz.
+**Durum:** Pil hesabı, kablolar, laptop adaptörü, hızlı ve mıknatıslı şarj, Lodos 10 Zirve, pil sayfaları, tasarruf modu ve pil sağlığı yapıldı (`src/power.rs`). Masa standı, araç tutacağı, cüzdan, telefonun arkasına yapışan pil, kafe ve büro prizleri, şarj aletini yanında taşıma ve takarken elin kabloya uzanması da yapıldı (`src/clips.rs`).
 
 ### Gerçek şarj aletleri
 
@@ -369,53 +383,26 @@ Teknik: telefon ve laptop aynı pil hesabını kullanır; yeni `src/power.rs`, b
 
 ## Perdeler
 
-Öncelikli eksik. Bugün evlerin penceresinde iki yanda duran ince birer perde vardır; kapanmaz, kıpırdamaz ve ışığı değiştirmez. Diğer binalarda hiç perde yoktur.
-
-### Türler
+Yapıldı (`src/drapes.rs`). Her pencerede kullanım yerine uygun perde vardır:
 
 | Tür | Nerede |
 |---|---|
-| Tül | Salon ve oturma odası; gündüz içeriyi gizler, ışığı yumuşatır |
-| Fon perde | Salon; tülün önünde, kalın kumaş |
+| Tül ve fon perde | Salon; ayrı ayrı çekilir |
 | Karartma perdesi | Yatak odası ve oyuncu odası |
-| Stor ve zebra | Mutfak, oyuncu odası, küçük evler |
-| Jaluzi | Büro, okul, karakol |
-| Kepenk | Dükkânlar; kapanınca iner |
+| Zebra stor | Küçük daireler |
+| Jaluzi | Büro, okul, karakol, muhtarlık, postane, üst katlar |
+| Kepenk | Dükkânlar; kapanış saatinde iner |
 
-Tül ile fon perde aynı pencerede birlikte bulunur, ayrı ayrı açılır.
+Planda olup yapılmayanlar:
 
-### Kullanım
-
-- Pencereye yaklaşıp Kullan tuşuna basınca açılır ya da kapanır; basılı tutunca istenen yerde durur. Selim'in eli kumaşı gerçekten tutup çeker, storda zinciri kullanır.
-- Kumaş kornişte halkalarla kayar, açılınca pililer toplanır, kapanınca düzleşir. Bırakınca hafifçe sallanıp durur.
-- Pencere açıkken rüzgârla dalgalanır; Selim yanından geçince kıpırdar.
-- Korniş, kumaş ve stor sesleri ayrıdır.
-- Akıllı ev istenirse: motorlu perde bilgisayarcıdan alınır, telefondan ve saate göre açılır.
-
-### Işık
-
-- Oda ışığı perdeye göre değişir: açıkken güneş yere düşer, tülde yumuşar, karartmada oda gündüz bile loş olur.
-- Karartma açıkken uyumak daha iyi dinlendirir; oyuncu odasında ekran ve RGB daha belirgin görünür.
-- Gece içeride lamba yanıyorsa dışarıdan perdenin rengiyle ışıldar, kapalı perdede yalnızca siluet görünür.
-- Dışarıdan bakınca pencere, içerideki perdenin gerçek hâlini gösterir.
-
-### Dünya
-
-- Defne sabah perdeleri açar, akşam kapatır; Selim'in yaptığını hemen bozmaz.
-- Komşuların perdeleri günlük düzenlerine uyar: kimi geç kalkar, kimi hep tül kapalı oturur.
-- Ev perdesi mağazadan seçilir: renk, desen, kumaş. Kumaş renkleri odaya uyumlu gelir.
-- Her pencerenin perde durumu kayda yazılır.
-
-### Teknik ve hız
-
-- `src/interior.rs` içindeki sabit perde, hareketli ayrı bir parçaya dönüşür; yeni `src/drapes.rs`.
-- Kumaş tam benzetimle değil, pililere uyan hafif bir dalga hesabıyla oynar ve yalnızca hareket ederken hesaplanır.
-- Uzaktaki pencerelerde bugünkü gibi dokuya çizilir; perdenin açık ya da kapalı olduğu renkten anlaşılır.
-- Üç sürücüde de aynı görünmesi ve 100 FPS'nin korunması ölçülür.
+- Motorlu perde. Akıllı ev istenirse yapılacak.
+- Pencereler açılmadığı için rüzgârla dalgalanma yoktur; yalnızca çekilince ve yanından geçilince kıpırdar.
+- Kapalı perdenin arkasında siluet görünmez.
+- Diğer dairelerin perdeleri içeri girilince kendi saatine göre durur; sokaktan görünen dokuları değişmez. [Daireler ve komşular](#daireler-ve-komşular) adımında Selim'in apartmanında tamamlandı: pencereler ve perdeler evdekilere göre değişir.
 
 ## Plakalar
 
-Bugün araçların önünde ve arkasında boş, beyaz bir levha vardır.
+**Durum:** Yapıldı (`src/plates.rs`). Dorsenin plakası çekicininkinden ayrıdır ve arkasındadır. Harfler doku yaprağı yerine ince ağlarla çizilir ve plaka başına bir kez hazırlanır.
 
 - Bütün araçlarda okunabilen plaka olur: otomobil, motosiklet, otobüs, kamyonet, tır, dorse ve traktör.
 - Düzen `KD 214 ALV` gibidir: bölgenin iki harfi, üç rakam, üç harf. Kordelya `KD`, Taşhisar `TH`, Demirkent `DK`; yeni şehirler kendi kodunu alır. Düzen ve renkler kurgusaldır, gerçek bir ülkenin plakasına benzetilmez.
@@ -428,6 +415,8 @@ Bugün araçların önünde ve arkasında boş, beyaz bir levha vardır.
 Teknik: harfler tek bir doku yaprağından okunur, her araca ayrı doku üretilmez. Uzaktaki araçta yazı çizilmez.
 
 ## Oyuncu odası
+
+**Durum:** Monitör markası, arkadaki ışık halkası, "Ekranı izle", bilgisayarların açılışı ve kapanışı, PIN ve anakart ayarları yapıldı (`src/boot.rs`, `src/halo.rs`, `src/den.rs`). Oda müziği sekiz parçadır (`src/lofi.rs`): hoparlörden, masaüstünden ya da `C` ile açılır, geceye ve yağmura göre seçilir, konuşmada ve yarışta kısılır. Görev Yöneticisi işlemleri, performansı, başlangıcı ve sistemi gösterir (`src/vitals.rs`, `src/manager.rs`); sistemin adı ve logosu açılışta ve Ayarlar'dadır. Yapılmayanlar `docs/EKSIKLER.md` içindedir.
 
 ### Monitör
 
@@ -442,11 +431,13 @@ Kural: Selim'in laptobunda ve oyuncu bilgisayarında **Electron benzeri, içinde
 
 - Mevcut 15 program zaten böyledir: oyunun kendi çizim koduyla ekran kartında çizilir. Eklenecek her program aynı yolu kullanır.
 - Hikâyede de böyle görünür: programlar anında açılır, akıcı kayar ve az yer kaplar. Programlar sayfasında boyutu ve "Yerli, GPU hızlandırmalı" bilgisi yazar.
-- Görev Yöneticisi her program için ekran kartı süresi ve bellek gösterir. Değerler gerçekten ölçülür; ölçülemeyen değer uydurulmaz, gösterilmez.
+- Görev Yöneticisi iki şeyi ayırır: "Görüntü" bölümü oyunun gerçek ölçümüdür; işlemci, bellek, disk, ağ ve ekran kartı ise Selim'in kurgusal bilgisayarınındır ve o anda açık programlardan, inen veriden ve donanımdan hesaplanır.
 - Görüntüsü değişmeyen pencere yeniden çizilmez; oyunun kare hızı korunur.
 - Kurucu ve launcher da yerli programlardır, onlarda da tarayıcı motoru kullanılmaz.
 
 ### Bilgisayarların açılışı
+
+> Karar (23 Aralık 2026): işletim sistemi şu anki hâliyle kalır. Aşağıdakiler yalnızca güç düğmesi, donanım ekranı ve kapanışla ilgilidir; masaüstü, kilit ekranı ve programlar değişmez.
 
 Bugün bilgisayar kapalıyken açılınca kısa bir açılış ekranı görünür, ardından kilit ekranı gelir. Güç düğmesi, donanım denetimi ve gerçek bir kapanış yoktur; laptop ile oyuncu bilgisayarı aynı biçimde açılır.
 
@@ -488,11 +479,13 @@ Bürolarda çalışanlar Türkçe F klavye kullanır ve on parmak yazar.
 - Her harfe doğru parmak basar; basılan tuş iner, parmak sonra temel sıraya döner. Yazan kişi klavyeye değil ekrana bakar.
 - Yazma hızı ve duraklamalar kişiden kişiye değişir. Tuş sesi parmak hareketiyle aynı anda gelir.
 - Parmak hareketi yalnızca yakındaki çalışanlarda hesaplanır, uzaktakiler basit hareket kullanır; kare hızı korunur.
-- Oyuncunun kendi klavye düzeni ve oyun tuşları değişmez.
+- Bu iş oyunun tuşlarını değiştirmez; oyuncunun kendi F klavyesi [ayrı bir iştir](#f-klavyeyle-oynanış).
+
+Durum: yapıldı (`src/typist.rs`). Büro ve yazılım ofisi katlarının masaları mesai saatinde dolar. Rakam sırası ile Enter, silme ve Tab tuşları da doğru parmakla basılır; shift tuşu canlandırılmaz.
 
 ## Yazılımcılar kod yazıyor
 
-Bugün Lodos Yazılım'ın ofislerinde geliştiriciler masada çalışır ve sürüm çıkarır; ekranlarında yazdıkları kod görünmez.
+Lodos Yazılım'ın ofislerinde geliştiriciler masada çalışır ve sürüm çıkarır; yazdıkları kod ekranlarında görünür.
 
 ### Kod yazma
 
@@ -518,16 +511,18 @@ Ofiste herkes aynı biçimde çalışmaz; tarz kişiye bağlıdır ve değişmez
 
 ### Hepsi kurgusal
 
-- Kod düzenleyici, programlama dili, yapay zekâ yardımcısı, şirketler ve kişiler uydurmadır. Geçici adlar: düzenleyici **Çapa**, dil **Dalga**, yardımcı **Yakamoz**. Kullanılmadan önce gerçek ürün olup olmadıklarına bakılır.
+- Kod düzenleyici, programlama dili, yapay zekâ yardımcısı, şirketler ve kişiler uydurmadır. Adlar: düzenleyici **Çapa**, dil **Dalga**, yardımcı **Yakamoz**. İnternet aramasında bu adlarla bir yazılım ürünü çıkmadı.
 - Gerçek bir ürünün adı, simgesi veya ekran düzeni taklit edilmez. Kod metinleri bizim için yazılır, başka projeden alınmaz.
 - Yardımcının yanıtları oyunun içinde hazır yazılıdır; oyun gerçek bir yapay zekâ servisine ya da internete bağlanmaz.
 - Programlar yerli ve GPU hızlandırmalıdır (bkz. [Uygulamalar](#uygulamalar)).
 
-Teknik: yeni `src/coders.rs`, kod metinleri ayrı bir dosyada. Yalnızca oyuncunun yakınındaki ekranlar canlı çizilir, en çok dört; diğerleri durağan görüntü kullanır.
+Durum: yapıldı. On iki sürüm notunun her birine bir kod dosyası düşer; her birinde önce yanlış yazılan bir satır, onu yakalayan sınama ve düzeltmesi vardır.
+
+Teknik: `src/coders.rs`, kod metinleri `assets/coders.mn` içinde. Yalnızca oyuncunun yakınındaki ekranlar canlı çizilir, en çok dört; diğerleri durağan görüntü kullanır.
 
 ## Bağımsızlık yazısı
 
-Manian'ın bağımsız ve özgün bir oyun olduğu, Rockstar Games, Take-Two veya başka bir şirketle bağlantısı ya da onların onayı bulunmadığı Türkçe ve İngilizce yazılacak. Yerleri: README, kurucu ve oyunun ana menüsü.
+Yapıldı. README, launcher, kurucu ve ana menüde Türkçe ve İngilizce durur.
 
 ## Online mod
 
@@ -584,3 +579,16 @@ Harita, araçlar, fizik, silahlar, evler, laptop, telefon ve üç çizim sürüc
 
 - Yeni sistemler rastgeleliği `Game::rng` üzerinden almalı, saat olarak oyun zamanını kullanmalı.
 - Hikâyeye özel her şey `assets/story.mn`, `film.rs` ve görev kodunda kalmalı; dünya kodu hikâyeyi bilmemeli.
+
+## F klavyeyle oynanış
+
+Bugün oyun tuşları harfe göre okur. Türkçe F klavyede W, A, S ve D klavyenin dört yanına dağıldığı için yürümek zorlaşır.
+
+- Tuşlar harfe göre değil **klavyedeki yerine göre** okunur. Q klavyede WASD olan dört tuş, F klavyede aynı yerdeki `G U İ E` olur; el aynı yerde durur. Kullan, silah, radyo ve diğer tuşlar da aynı kurala uyar.
+- Ekrandaki ipuçları, Tuşlar sayfası ve README o an kullanılan klavyenin harfini gösterir: Q'da **E**, F'de aynı yerdeki **Ğ**.
+- Dizilim Windows'tan alınır. Oyun açıkken değiştirilirse ipuçları da hemen değişir; oyuncunun bir şey seçmesi gerekmez.
+- Yazı yazılan yerler (notlar, arama, adres çubuğu, posta) oyuncunun kendi dizilimiyle, Türkçe harflerle çalışır.
+- Tuş değiştirme sayfası Ğ, Ü, Ş, İ, Ö, Ç ve noktalama tuşlarını da kabul eder ve adlarını doğru yazar.
+- Eski kayıtlardaki tuş ayarları yeni düzene çevrilir, kimsenin ayarı kaybolmaz.
+- Mini oyunlarda ve laptoptaki kısayollarda sabit yazılmış harfler de aynı yoldan geçer.
+- Denenecekler: Türkçe Q, Türkçe F ve İngilizce Q; her işlevin tuşu, çakışan tuş olmaması, oyun açıkken dizilim değiştirme.
