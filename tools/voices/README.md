@@ -1,8 +1,8 @@
 # Sesler
 
-Konuşmalar Chatterbox Multilingual ile üretilir. Model (`model/`) ve Python ortamı (`env/`) depoda yoktur; yeniden kurulmalıdır. Bitmiş sesler `assets/voices.bin` içindedir.
+Konuşmalar Chatterbox Multilingual ile üretilir. Model, Python ortamı, seçilmiş sesler ve tüm kayıtlar `studio/` klasöründedir. 5,4 GB olduğu için depoya girmez; formattan önce bu klasör ayrıca yedeklenmelidir. Bitmiş sesler `assets/voices.bin` içindedir.
+
+Komutlar `studio/` içinden `env/Scripts/python.exe` ile çalıştırılır; `studio/all.json` oyundaki bütün cümlelerin listesidir.
 
 - `say.py işler.json out`: üretir; bitmiş kayıtları atlar, yarım kalanı sürdürür.
-- `p7.json`: biletçinin (aday 2) 32 cümlesi. 20 tanesinin ilk aşaması `out/*.pt` içinde hazır, ses dosyaları henüz yok.
-- `mk8.py`: coşkulu spiker için ikinci tur. Gol kelimesi okunmamalı; uzun ve yükselen ayrı bir bağırış olarak kaydedilmeli. Önce örnek dinletilir.
-- Biletçinin kayıtları pakete girene kadar `voice::tests::everyone_can_speak` başarısız olur.
+- Biletçinin (aday 2) 32 cümlesi ve spikerin gol çağrısı ("Ve top ağlarda! Gol!") pakettedir. Paketteki satırlardan biri eksilirse `voice::tests::everyone_can_speak` başarısız olur.

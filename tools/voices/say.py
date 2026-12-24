@@ -44,7 +44,7 @@ if todo:
         c = T3Cond(speaker_emb=c.speaker_emb, cond_prompt_speech_tokens=c.cond_prompt_speech_tokens, emotion_adv=j.get('ex', .5) * torch.ones(1, 1, 1))
         x = tok.text_to_tokens(M.punc_norm(j['text']), language_id=j['lang']); x = torch.cat([x, x]); x = F.pad(F.pad(x, (1, 0), value=t3.hp.start_text_token), (0, 1), value=t3.hp.stop_text_token)
         with torch.inference_mode():
-            y = t3.inference(t3_cond=c, text_tokens=x, max_new_tokens=min(1000, 60 + 4 * len(j['text'])), temperature=j.get('temp', .7), cfg_weight=j.get('cfg', .5), repetition_penalty=2.0, min_p=.05, top_p=1.0)[0]
+            y = t3.inference(t3_cond=c, text_tokens=x, max_new_tokens=min(1000, 60 + 4 * len(j['text'])), temperature=j.get('temp', .7), cfg_weight=j.get('cfg', .5), repetition_penalty=j.get('rep', 2.0), min_p=.05, top_p=1.0)[0]
         y = M.drop_invalid_tokens(y); torch.save(y.clone(), out / (j['id'] + '.pt'))
         print(j['id'], len(y), 'tokens', round(len(y) / 25, 1), 's speech in', round(time.time() - t, 1), 's', flush=True)
     del t3; gc.collect()

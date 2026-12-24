@@ -3,6 +3,5 @@
 /shots
 /tools/bake/target
 /tools/shell/target
-/tools/voices/model
-/tools/voices/env
+/tools/voices/studio
 __pycache__
