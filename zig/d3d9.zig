@@ -238,6 +238,10 @@ fn textureDestroy(h: u32) void {
     textures.drop(h);
 }
 fn targetCreate(tw: u32, th: u32, format: u32) u32 {
+    if (targets.full() or textures.full()) {
+        api.fail("too many render targets");
+        return 0;
+    }
     const d = dev orelse return 0;
     const obj = makeTexture(d, tw, th, 1, 1, format, 0) orelse {
         api.fail("D3D9 target allocation failed");

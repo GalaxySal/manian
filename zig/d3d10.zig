@@ -264,6 +264,10 @@ fn textureDestroy(h: u32) void {
     textures.drop(h);
 }
 fn targetCreate(tw: u32, th: u32, format: u32) u32 {
+    if (targets.full() or textures.full()) {
+        api.fail("too many render targets");
+        return 0;
+    }
     const d = dev orelse return 0;
     const cd: TexDesc = .{ .width = tw, .height = th, .format = dxgi(format), .bind = 8 | 32 };
     const dd: TexDesc = .{ .width = tw, .height = th, .format = 45, .bind = 64 };

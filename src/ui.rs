@@ -194,6 +194,10 @@ impl Ui {
         }
     }
     pub fn image(&mut self, x: f32, y: f32, w: f32, h: f32, tex: u32, uv: [f32; 4], col: Col) {
+        if tex == 0 {
+            // A picture not taken yet; the letters live under this number.
+            return self.rect(x, y, w, h, [206, 208, 210, col[3]]);
+        }
         let [a, b, c, d] = uv;
         self.quad([v2(x, y), v2(x + w, y), v2(x + w, y + h), v2(x, y + h)], [[a, b], [c, b], [c, d], [a, d]], col, tex);
     }

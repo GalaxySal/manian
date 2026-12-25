@@ -10,8 +10,8 @@ pub const Draw = extern struct {
 };
 
 pub const max_buffers = 24576;
-pub const max_textures = 512;
-pub const max_targets = 96;
+pub const max_textures = 1024;
+pub const max_targets = 256;
 pub const max_programs = 32;
 pub const low_regs = 24;
 pub const high_regs = 214;
@@ -91,6 +91,10 @@ pub fn Pool(comptime T: type, comptime n: usize) type {
             }
             fail("resource pool exhausted");
             return 0;
+        }
+        pub fn full(self: *const Self) bool {
+            for (self.used) |u| if (!u) return false;
+            return true;
         }
         pub fn get(self: *Self, h: u32) ?*T {
             if (h == 0 or h > n or !self.used[h - 1]) return null;

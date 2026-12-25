@@ -265,6 +265,10 @@ fn textureDestroy(h: u32) void {
     textures.drop(h);
 }
 fn targetCreate(tw: u32, th: u32, format: u32) u32 {
+    if (targets.full() or textures.full()) {
+        api.fail("too many render targets");
+        return 0;
+    }
     var t: Target = .{ .width = tw, .height = th };
     t.texture = textureCreate(tw, th, format, 1, null);
     const tex = textures.get(t.texture) orelse return 0;
