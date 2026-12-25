@@ -33,7 +33,6 @@ pub struct Call {
 }
 pub const SERVICES: [[&str; 2]; 4] = [["Kordon Taksi", "Kordon Cabs"], ["Yol Yardım", "Roadside Help"], ["112 Acil", "112 Emergency"], crate::longhaul::SCHOOL];
 const TOW: i64 = 180;
-const MEDIC: i64 = 120;
 /// Seconds of ringing before an answer.
 const RING: f32 = 2.6;
 
@@ -211,11 +210,6 @@ impl Game {
                 if self.me.hp >= 95.0 {
                     return ["Durumunuz acil görünmüyor.", "This doesn't sound like an emergency."];
                 }
-                if self.me.money < MEDIC {
-                    return ["Kartınızda yeterli bakiye yok.", "There isn't enough money on your card."];
-                }
-                self.me.money -= MEDIC;
-                self.cell.why = Some(SERVICES[2].map(String::from));
                 self.me.hp = 100.0;
                 self.blackout = 1.0;
                 ["Ekibimiz sizi yerinde tedavi etti.", "Our crew has treated you on the spot."]

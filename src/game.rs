@@ -215,6 +215,17 @@ pub struct Job {
     pub fare: u32,
     pub load: Load,
 }
+impl Job {
+    /// What the customer adds for being quick; nobody is fined for taking their time.
+    pub fn tip(&self) -> Option<i64> {
+        let rate = match self.kind {
+            JobKind::Taxi if self.stage % 2 == 1 => 0.8,
+            JobKind::Cargo(_) if self.stage > 0 => 0.5,
+            _ => return None,
+        };
+        Some((self.timer * rate) as i64).filter(|t| *t > 0)
+    }
+}
 pub struct Shop {
     pub usage: Use,
     /// Somebody's name instead of the shop's.
@@ -3694,10 +3705,6 @@ impl Game {
         let here = self.me.pos.xz();
         let Some(j) = &mut self.job else { return };
         j.timer -= dt;
-        if j.timer <= 0.0 {
-            self.fail(["", ""]);
-            return;
-        }
         let near = (j.target - here).len() < 13.0 && speed < 1.2 && right_car;
         if !near {
             return;
@@ -3724,8 +3731,7 @@ impl Game {
                 }
             }
             JobKind::Taxi => {
-                let tip = (j.timer * 0.8) as i64;
-                let pay = j.reward + tip;
+                let pay = j.reward + j.tip().unwrap_or(0);
                 audio::play(Snd::CarDoor, self.me.pos, 0.8);
                 self.stats.jobs += 1;
                 self.earn(pay);

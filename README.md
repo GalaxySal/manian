@@ -57,7 +57,7 @@ Suda WASD yüzer, Shift hızlandırır, Ctrl daldırır, Space yükseltir. Dalı
 
 Telefonda fare imleci gezdirir, sol tık dokunur, sağ tık geri gider, tekerlek kaydırır; ok tuşları ve Enter da çalışır. Telefon açıkken yürünebilir. Çekilen fotoğraflar `save/photos/` içine PNG olarak kaydedilir.
 
-Kargo işi telefondan ya da kamyonet, van veya kamyonda J ile alınır. Firma depodan araç verir; paket kapıya elden taşınır. Hasar ve gecikme ödemeyi ve puanı düşürür.
+Kargo işi telefondan ya da kamyonet, van veya kamyonda J ile alınır. Firma depodan araç verir; paket kapıya elden taşınır. Hasar ödemeyi ve puanı düşürür; gecikmenin cezası yoktur, çabuk teslimat bahşiş getirir.
 
 Evdeki laptopta E ile Lodos masaüstü açılır: dosyalar, tarayıcı, posta, notlar, radyo, harita, ışık stüdyosu, ayarlar ve oyunlar. Klavye, fare, mousepad, kulaklık gibi ışıklı donanım mağaza sitesinden alınır, renkleri Işık Stüdyosu'ndan ayarlanır.
 

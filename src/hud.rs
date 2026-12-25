@@ -729,7 +729,8 @@ pub fn draw(u: &mut Ui, g: &Game, set: &Settings, atlas: &Atlas) {
     if let Some(s) = &g.script {
         goal(u, tr(&s.goal[0], &s.goal[1]), s.timer);
     } else if let Some(j) = &g.job {
-        goal(u, &g.job_goal(), (j.kind != crate::game::JobKind::Course && !(j.stage == 0 && j.kind == crate::game::JobKind::Cargo(crate::longhaul::LONG))).then_some(j.timer));
+        let tip = j.tip().map_or_else(String::new, |t| format!("  ·  {} ₺{t}", tr("Bahşiş", "Tip")));
+        goal(u, &(g.job_goal() + &tip), None);
     }
     if let Some((t, left)) = &g.banner {
         let a = left.min(1.0);

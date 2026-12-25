@@ -608,12 +608,11 @@ impl Game {
     }
     pub fn drop_off(&mut self, firm: usize, f: &Firm) {
         let Some(j) = &mut self.job else { return };
-        let late = j.timer < 0.0;
         let bonus = self.cell.firms.get(firm).map_or(0, Record::bonus);
         let full = (f.base as f32 + j.load.leg * f.rate) * (1.0 + bonus as f32 / 100.0);
-        let tip = j.timer.max(0.0) * 0.5;
-        let pay = (full * j.load.goods * if late { 0.5 } else { 1.0 } + tip) as i64;
-        let stars = 5.0 * j.load.goods * if late { 0.6 } else { 1.0 };
+        let tip = j.tip().unwrap_or(0);
+        let pay = (full * j.load.goods) as i64 + tip;
+        let stars = 5.0 * j.load.goods;
         j.reward += pay;
         j.load.left = j.load.left.saturating_sub(1);
         j.load.held = false;
@@ -639,14 +638,7 @@ impl Game {
         self.job = None;
         self.reroute();
         let who = [f.name.to_string(), f.name.to_string()];
-        self.receive(
-            who.clone(),
-            [
-                format!("Vardiya tamam. Toplam ₺{total} hesabına geçti.{}", if late { " Son teslimat gecikti, dikkat." } else { "" }),
-                format!("Shift done. ₺{total} is in your account.{}", if late { " The last drop was late, mind the clock." } else { "" }),
-            ],
-            None,
-        );
+        self.receive(who.clone(), [format!("Vardiya tamam. Toplam ₺{total} hesabına geçti."), format!("Shift done. ₺{total} is in your account.")], None);
         if raised {
             let b = self.cell.firms.get(firm).map_or(0, Record::bonus);
             self.receive(who, [format!("İşinden memnunuz. Bundan sonra her teslimatta %{b} fazla ödüyoruz."), format!("We like your work. From now on every drop pays {b}% more.")], None);
@@ -688,6 +680,11 @@ impl Game {
 mod tests {
     use super::*;
 
+    #[test]
+    fn being_late_costs_nothing_but_the_tip() {
+        let job = |stage, timer| Job { kind: JobKind::Cargo(0), stage, target: V2::default(), timer, reward: 0, fare: 0, load: Load::default() };
+        assert_eq!([job(1, 60.0), job(1, 0.0), job(1, -400.0), job(0, 60.0)].map(|j| j.tip()), [Some(30), None, None, None]);
+    }
     #[test]
     fn every_firm_has_a_depot_near_a_city() {
         let w = World::generate();
