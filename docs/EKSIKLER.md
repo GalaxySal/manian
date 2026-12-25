@@ -60,3 +60,17 @@
 - Online mod yok; planı [PLAN.md](PLAN.md) içinde.
 - Selim'in güneş gözlüğü yalnızca gündüz dışarıda görünür.
 - Perdeler: pencereler açılmadığı için rüzgârla dalgalanmaz, kapalı perdenin arkasında siluet görünmez, motorlu perde yoktur. Sokaktan yalnızca Selim'in kendi pencereleri içerideki gerçek hâlini gösterir; diğer evlerin pencereleri dokudur. Perde, ray, zincir ve jaluzi sesleri kodla üretildi, kulakla ayarlanmadı. Güneş alan, meydana bakan salonda ölçülen en düşük değerler: Direct3D 10'da 104, OpenGL'de 103, Direct3D 9'da 99 FPS (tül kapalıyken); perdeler kapalıyken üçü de 115'in üstünde.
+
+## Oynarken bulunanlar
+
+Hepsinin sırası [PLAN.md](PLAN.md) içindeki "Kararlı sürüme kadar yapılacaklar" tablosundadır.
+
+- **Ev:** Ocak yalnızca açılıp kapanır, buzdolabı boştur, yemek yapılmaz. Çamaşır ve kurutma makinesinde yalnızca tambur döner. Çay demlemenin animasyonu yoktur. Duş alınmaz. Ev sessizdir, misafir gelmez, arıza çıkmaz.
+- **Defne:** Dispanserde çalıştığı söylenir ama işe gitmez.
+- **Sokak:** Yayalar ve duraktakiler yürümek ya da durmak dışında bir şey yapmaz, sesli konuşmaz. Kıraathanede ve yemek yerlerinde müşteri yoktur. Berber saçı anında değiştirir. Halıcı, zincir market, internet kafe ve büyük elektronik mağazası yoktur, yalnızca bakkal vardır. Plajlarda insan yalnızca üç yerde ve seyrektir.
+- **Görüntü:** Büro ekranları, klavyeler, ürün resimleri ve tribünler yakından bulanıktır. Şehir duvarlarının neredeyse tamamı sıvadır.
+- **Çiftlik:** Yalnızca hasat, süt sağma ve yumurta toplama vardır. Sürme, ekim, sulama, yemleme, veteriner, sebze ve meyve yoktur; çiftlik satın alınamaz.
+- **Hizmet:** Elektrikçi ve sıhhi tesisatçı yoktur. Dispanserden başka sağlık kurumu yoktur. Kargocu apartman kapısında kalır. Belediye, okul servisi, ilkokul dışında okul, Ethernet kablosu ve fiber dışında internet hattı yoktur.
+- **Ulaşım:** Takside, şehirlerarası otobüste ve feribotta yol gösterilmez. Durak yalnızca sıradaki hattı yazar, maç günü ek sefer yoktur.
+- **Hikâye:** Prologdaki eski Telva telefona ne olduğu anlatılmaz. Köylerde imece yoktur. Polise durup derdini anlatmak mümkün değildir. Selim ile Defne'nin çocukluğundan söz edilmez.
+- **Bilgisayar:** Liman'da çöp kutusu, pano, sağ tık menüsü ve bildirim merkezi yoktur. Üç oyun vardır. Telefonun sistemi Martı 5, yalnızca güncelleme listesinde geçer; kendine özgü tasarımı ve sistem sayfası yoktur, lansman izlenmez, sosyal medya yoktur.

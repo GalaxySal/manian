@@ -29,6 +29,46 @@ Bu belge ileride yapılacak büyük işleri anlatır. Bilinen küçük eksikler 
 
 Her adım tek başına oynanabilir biter: kayıtlar açılır, testler geçer, kare hızı ölçülür, sonra sıradakine geçilir.
 
+## Kararlı sürüme kadar yapılacaklar
+
+Oyun baştan sona oynandıktan sonra çıkan liste. Maddeler sırayla ve tek tek yapılır.
+
+**Ana kural:** Selim bir suç makinesi değildir ama oyun serbest dolaşma, kovalamaca, gerilim ve yapılanın sonucunu görme hissini korur. Her yeni görev, iş ve ödül buna göre tartılır. En iyi kazanç dürüst işten gelir. Trafik kuralları Selim'e uygulanmaz. Hiçbir vardiya ya da iş zorunlu değildir: geri çevirmenin, yarıda bırakmanın ya da hiç çalışmamanın cezası olmaz, kimse Selim'i sıkıştırmaz.
+
+| # | İş | Kapsam |
+|---|---|---|
+| 1 | Hemen göze çarpanlar | Başlangıç parası, televizyondaki resim hatası, ters duran telefon, Selim 191 ve Defne 178 cm **bitti**; ekranların, klavyelerin, ürünlerin ve stadyumun netliği kaldı |
+| 2 | Sesler | Önce komşular, sonra yoldakiler; örnekler onaylanmadan toplu üretim yapılmaz |
+| 3 | Evin sesleri | Buzdolabı, saat, su, komşu gürültüsü, sokak |
+| 4 | Şehrin dokuları | Tuğla, taş, seramik, ahşap; bütün cepheler sıva olmaz |
+| 5 | Defne'nin işi ve kıyafetler | Haftada beş gün dispanser, iki gün izin, haftalık maaş; Selim, Defne, komşular ve yoldakiler güne, havaya ve yaptıkları işe göre giyinir |
+| 6 | Hikâye ve şiddetsiz yollar | Prologdaki eski Telva telefonun akıbeti; Tahsilat, Hurda ve Görüş Günü görevleri; polise durup anlatma, kanıt, zararı karşılama ve uzlaşma; rüşvet yok |
+| 7 | Kapıya kadar hizmet | Kargocu daireye çıkar; ev arızaları, elektrikçi, sıhhi tesisatçı ve saha ekipleri; Ethernet kablosu; internet hatları ve tarifeleri |
+| 8 | Okul | Yürüyerek ve servisle giden çocuklar; anaokulu, ortaokul, lise, üniversite, halk eğitim |
+| 9 | Çamaşır, kurutma ve duş | Makineleri doldurma, boşaltma ve çalışma animasyonu; kapalı kapı ve buğulu cam ardında duş, çıplaklık gösterilmez, isteğe bağlıdır |
+| 10 | Mutfak ve misafir | Dolu ve no-frost buzdolabı, alışveriş, ocakta yemek, çay, kahve; Ozan'ın ve diğerlerinin gelişi; çocukluk anıları |
+| 11 | Sokak hayatı | Yolda ve durakta uğraşan insanlar, kıraathane, yemek yerleri, gerçekten tıraş eden berber, dükkânlar, halıcı, zincir marketler, eczane, internet kafe, büyük elektronik mağazaları, kalabalık ve çok sayıda plaj |
+| 12 | Duraklar ve maç günü | Ulaşım kartı ve telefon uygulaması, duraktan geçen bütün hatlar, taraftarlar, stadyum seferleri |
+| 13 | Belediye ve sağlık | Aile sağlığı merkezi, eczane, devlet hastanesi, özel hastane, diş kliniği, ambulans; Şehirlerde ve kasabalarda belediye, köylerde muhtarlık; çözüm hattı ve ekipler. Gerçek kanun, parti ve kişi geçmez |
+| 13b | Çiftlik ve imece | Köylerde imece: hasat, ev, yol, kışlık hazırlık, düğün; Sürme, ekim, sulama ve gübre; mısır, domates, zeytin, üzüm, meyve; hayvan bakımı, veteriner, süt ve peynir; satın alınan çiftlik, pazar tezgâhı; zorunlu günlük bakım yok |
+| 14 | Yolculuk ve sahne | Taksi, şehirlerarası otobüs ve feribotta gerçek, istenirse atlanan yolculuk; şarkıcılar ve konserler |
+| 15 | Bilgisayar | Liman'ın görünümü aynı kalır, içi derinleşir; telefon da öyle; Lodos telefonların sistemi Martı: kendine özgü tasarım, çekirdek, sürümler, sistem sayfası; canlı izlenen ürün lansmanları; sosyal medya; yazılımcılar için kurgusal kod deposu sitesi (depo, dal, inceleme, otomatik test, sürüm); yeni oyunlar |
+| 16 | Son hazırlık | Kalan eksikler, online mod, F klavyeyle oynanış, ilk kararlı sürüm |
+
+**Aile geçmişi:** Selim, Kordelya'nın liman mahallesinde büyüdü. Babası vinççi Yusuf öldü, annesi terzi Hatice memleketinde yaşıyor. Ozan'dan sekiz yaş büyüktür. Defne, Sarnova yakınında bir köyde büyüdü; babası öğretmen Kemal, annesi Zehra, ablası Elif. İkisi, Defne Selim'in kesilen elini dikerken tanıştı.
+
+**Telva:** Prologdaki eski telefon gözaltında emanete alınır, tahliyede geri verilir ve evde mühürlü zarfta bulunur. Lodos 7'yi eve Ozan bırakmıştır. Telefoncu Telva'ya pil bulur; açılınca eski mesajlar, fotoğraflar ve yangını haber veren arama kaydı çıkar, bu kayıt Leyla'nın dosyasına girer. Onarmak isteğe bağlıdır, hikâyenin sonu değişmez.
+
+**İnternet hatları:** Hattın türü adrese bağlıdır.
+
+| Hat | Nerede | Tarifeler (Mbit/s) |
+|---|---|---|
+| ADSL2+ | Köyler, uzak evler | 16, 24 |
+| VDSL2 (FTTC) | Kasabalar, şehirlerin çoğu; hız dolaba uzaklıkla düşer | 16, 24, 35, 50, 75, 100 |
+| FTTH | Yeni siteler, merkez, Selim'in mahallesi | 16, 24, 35, 50, 75, 100, 200, 300, 500, 1000 |
+
+Haftalık fiyatlar sırayla ₺15, 20, 27, 33, 39, 45, 60, 72, 90 ve 150'dir. Bugünkü üç tarifenin adı ve fiyatı değişmez.
+
 ## Beceriler
 
 Selim yaptığı işte zamanla ustalaşır. Puan dağıtma ekranı yoktur; beceri kullanarak ya da ders alarak gelişir.
