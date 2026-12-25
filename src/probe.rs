@@ -171,7 +171,10 @@ impl Probe {
                 "view" => g.view = if s(1) == "first" { crate::game::View::First } else { crate::game::View::Third },
                 "near" => println!("  near {} {}", s(1), g.probe_near(s(1))),
                 "saveload" => {
-                    let a = g.save();
+                    let mut a = g.save();
+                    if !s(1).is_empty() {
+                        a.insert("version".into(), s(1).to_string());
+                    }
                     let ok = g.load(&a);
                     let b = g.save();
                     for (k, v) in &a {

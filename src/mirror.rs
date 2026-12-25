@@ -289,11 +289,11 @@ impl Game {
         let Some(m) = &self.mirror else { return };
         let head = matches!(SLOTS.get(m.tab), Some((Slot::Hat | Slot::Eyes, _))) && !m.seated();
         let (mid, dist, fov): (V3, f32, f32) = if m.seated() {
-            (m.at + UP * 0.77, 0.74, 0.72)
+            (m.at + UP * 0.81, 0.74, 0.72)
         } else if head {
-            (m.at + UP * 1.68, 0.78, 0.72)
+            (m.at + UP * 1.76, 0.78, 0.72)
         } else {
-            (m.at + UP * 0.94, 2.35, 0.86)
+            (m.at + UP * 0.98, 2.42, 0.86)
         };
         let yaw = m.yaw + PI + m.turn.x;
         let mut c = Xf::from_yp(yaw, -m.turn.y - 0.04, mid);

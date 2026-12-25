@@ -153,7 +153,7 @@ const SELIM: Look = Look {
     face: Face { eyes: 0.05, nose: 0.1, lips: 0.12, cheek: 0.0035, jaw: 0.07, chin: 0.09, brow: 0.0006, smoke: 0.0, smile: 0.0012 },
     ink: true,
     hair: 0.0,
-    height: 1.83,
+    height: 1.91,
     ..BASE
 };
 const DEFNE: Look = Look {
@@ -162,7 +162,7 @@ const DEFNE: Look = Look {
     face: Face { eyes: 0.14, nose: 0.2, lips: 0.42, cheek: 0.003, jaw: -0.09, chin: -0.1, brow: 0.001, smoke: 0.72, smile: 0.0032 },
     hips: 1.15,
     hair: 0.0,
-    height: 1.7,
+    height: 1.78,
     ..BASE
 };
 

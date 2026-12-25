@@ -75,6 +75,7 @@ fn prologue() {
 }
 
 fn homecoming() {
+  note("Cezaevi atölyesinde altı yılda biriktirdiğin para cebinde.", "Six years of prison workshop pay are in your pocket.")
   goal("Kahveye git", "Go to the coffee house")
   say("Selim", "Altı yıl. Limanın kokusu bile değişmemiş.", "Six years. Even the smell of the port is the same.")
   say("Selim", "Nermin kahveyi hâlâ işletiyorsa Ozan'ın yerini bilir.", "If Nermin still runs the coffee house, she'll know where Ozan is.")

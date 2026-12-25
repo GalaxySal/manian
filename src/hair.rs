@@ -831,7 +831,7 @@ mod tests {
         for g in (0..CUTS.len()).map(|k| full.cut(k).0).chain((0..TRIMS.len()).map(|k| full.trim(k).0)) {
             let (v, i) = s.grow(&g, false);
             assert!(v.len() < 65_535 && i.iter().all(|i| usize::from(*i) < v.len()));
-            let ok = |p: [f32; 3]| p.iter().all(|c| c.is_finite()) && p.at(0).abs() < 0.25 && (1.2..1.95).contains(&p.at(1)) && p.at(2).abs() < 0.4;
+            let ok = |p: [f32; 3]| p.iter().all(|c| c.is_finite()) && p.at(0).abs() < 0.25 && (1.25..2.03).contains(&p.at(1)) && p.at(2).abs() < 0.4;
             assert!(v.iter().all(|v| ok(v.v.pos)), "{g:?}");
         }
         let (v, i) = hers.grow(&WAVES, false);

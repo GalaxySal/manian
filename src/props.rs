@@ -363,10 +363,21 @@ pub fn build(kind: usize, low: bool) -> Mesh {
     m
 }
 
+/// How far a phone leans back in the palm, so that its glass meets the eyes.
+const LEAN: f32 = -0.9;
+const REST: V3 = V3 { x: 0.0, y: 0.045, z: -0.035 };
+/// The frame of a phone's middle in its mesh: up its length, out of its glass.
+pub fn held() -> Xf {
+    Xf::axis(v3(1.0, 0.0, 0.0), LEAN).then(Xf::at(REST))
+}
+/// The way a phone lies in its mesh, undone.
+pub fn unheld() -> Xf {
+    Xf::at(REST * -1.0).then(Xf::axis(v3(1.0, 0.0, 0.0), -LEAN))
+}
 /// A phone lying in the palm: glass towards the face, camera bump on the back.
 pub fn handset(shell: [u8; 4], best: bool) -> Mesh {
     let mut m = Mesh::default();
-    let body = Xf::axis(v3(1.0, 0.0, 0.0), 0.9).then(Xf::at(v3(0.0, 0.045, -0.035)));
+    let body = held();
     let at = |x: f32, y: f32, z: f32| Xf { t: body.point(v3(x, y, z)), ..body };
     let soft = crate::interior::soft;
     let glass = rgb(0.5, 0.62, 0.68, 0.95);
@@ -403,7 +414,7 @@ pub fn flagship(m: &mut Mesh, body: Xf, shell: [u8; 4]) {
 /// The small rounded phone Selim had before prison: a home key under the screen and a shell like a pebble.
 pub fn old_handset() -> Mesh {
     let mut m = Mesh::default();
-    let body = Xf::axis(v3(1.0, 0.0, 0.0), 0.9).then(Xf::at(v3(0.0, 0.035, -0.035)));
+    let body = Xf { t: REST - UP * 0.01, ..held() };
     let at = |x: f32, y: f32, z: f32| Xf { t: body.point(v3(x, y, z)), ..body };
     let (shell, rim, dark) = (rgb(0.86, 0.88, 0.9, 0.85), rgb(0.62, 0.65, 0.69, 0.95), rgb(0.03, 0.04, 0.05, 0.95));
     let soft = crate::interior::soft;

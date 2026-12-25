@@ -645,6 +645,13 @@ impl Body {
             };
             let hand = basis(r2.dir(bind.y).lerp(gun.dir(to.norm()), hold), r2.dir(bind.z).lerp(gun.dir(over.norm()), hold));
             let hand = if a.touch.on > 0.0 { basis(hand.y.lerp(flat.y, a.touch.on), hand.z.lerp(flat.z, a.touch.on)) } else { hand };
+            let hand = if side == 1 && a.phone > 0.0 {
+                // The palm turns up under the phone, the fingers slanting across its back.
+                let (lie, k) = (crate::props::held(), a.phone * (1.0 - a.call) * (1.0 - a.aim));
+                basis(hand.y.lerp((lie.y * 0.75 - X * 0.66).norm(), k), hand.z.lerp(lie.z * -1.0, k))
+            } else {
+                hand
+            };
             let hand = Xf { t: end, ..turn(bind, hand) };
             put(&mut g, b + 3, hand);
             if side == 1 {
@@ -821,7 +828,11 @@ impl Body {
             let y = v3(0.0, 0.86, 0.5).norm();
             let along = Xf { x: skull.dir(y.cross(-X)), y: skull.dir(y), z: skull.dir(-X), t: V3::default() };
             let at = crown.t + skull.dir(v3(0.097, -0.158, -0.022));
-            Xf { t: at - along.dir(v3(0.0, 0.04, -0.035)), ..along.then(Xf::axis(X, -0.9)) }
+            Xf { t: at - along.dir(v3(0.0, 0.0394, 0.022)), ..along }.then(crate::props::unheld())
+        } else if a.phone > 0.5 {
+            let lie = crate::props::held();
+            let along = Xf { t: V3::default(), ..root.then(lie) };
+            Xf { t: palm + along.dir(v3(-0.012, 0.03, 0.004)), ..along }.then(crate::props::unheld())
         } else {
             Xf { t: palm, ..dir }
         };

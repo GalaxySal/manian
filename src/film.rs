@@ -14,7 +14,7 @@ use crate::script::{Machine, Reply, Val};
 use crate::ui::{Col, Font, INK, MUSTARD, PAPER, Ui, fade, icon, tr};
 use crate::world::{CELL, Kind, LANE, M, World, Zone, ci, ni};
 
-const HEAD: f32 = 1.62;
+const HEAD: f32 = 1.66;
 /// Seconds the old phone rings, and when it leaves the picture for Selim's ear.
 const RINGS: f32 = 2.3;
 const HALIL: u32 = 4090;

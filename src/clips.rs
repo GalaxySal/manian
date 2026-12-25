@@ -104,10 +104,6 @@ fn head() -> Mesh {
     soft(&mut m, tex::FLAT, Xf::at(UP * 0.02), v3(0.02, 0.021, 0.017), 0.005, [240, 240, 238, 190]);
     m
 }
-/// The way a phone lies in its mesh, undone.
-fn unheld() -> Xf {
-    Xf::at(v3(0.0, -0.045, 0.035)).then(Xf::axis(v3(1.0, 0.0, 0.0), -0.9))
-}
 /// Capitals as the sign letters know them.
 fn capitals(s: &str) -> String {
     s.chars()
@@ -252,7 +248,7 @@ impl Game {
         let Some(m) = self.handset.get(2) else { return };
         let body = Xf { x: f.y, y: f.x * -1.0, z: f.z, t: f.point(v3(-0.008, 0.0, 0.0056)) };
         let mut push = |m: &Shared, xf: Xf, emissive: f32| s.push(Object { mesh: m.clone(), xf, tint: [1.0; 4], shadow: false, emissive });
-        push(m, body.then(unheld()), 0.0);
+        push(m, body.then(crate::props::unheld()), 0.0);
         if let Some(face) = &self.clips.face.mesh {
             push(face, Xf { t: f.point(v3(-0.008, 0.0, 0.0056 + 0.0048)), ..f }, 1.4);
         }

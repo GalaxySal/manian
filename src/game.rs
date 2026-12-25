@@ -531,6 +531,12 @@ pub const HOSTS: [&str; 31] = [
     "inside", "home", "kill_car", "news", "letter", "title", "shot", "credit",
 ];
 pub const HERO: &str = "Selim";
+/// Eye height of Selim, who stands 1.91.
+pub const EYES: f32 = 1.72;
+/// What six years in the prison workshop left him.
+const SAVINGS: i64 = 3500;
+/// What a game began with before saves of version 2.
+const POCKET: i64 = 350;
 pub const HOME: (i32, i32) = (24, 336);
 
 pub fn usage_name(u: Use) -> [&'static str; 2] {
@@ -745,7 +751,7 @@ impl Game {
     pub fn reset(&mut self) {
         let home = self.spot(HOME.0, HOME.1);
         let p = slide(&self.streamer, home.at(self.world.ground(home).0), 0.4, 1.8);
-        self.me = Me { pos: p, hp: 100.0, money: 350, breath: 1.0, lungs: 1.0, anim: Anim::new(1), ..Me::default() };
+        self.me = Me { pos: p, hp: 100.0, money: SAVINGS, breath: 1.0, lungs: 1.0, anim: Anim::new(1), ..Me::default() };
         put(&mut self.me.owned, 0, true);
         self.me.look = v2(0.6, -0.12);
         self.focus = p;
@@ -1076,7 +1082,7 @@ impl Game {
             let rel = self.me.pos - o;
             let t = rel.xz().dot(d.xz()) / d.xz().len2().max(1e-4);
             let q = o + d * t - self.me.pos;
-            if t > 0.0 && t < best && q.xz().len() < 0.32 && q.y > 0.0 && q.y < 1.85 {
+            if t > 0.0 && t < best && q.xz().len() < 0.32 && q.y > 0.0 && q.y < 1.92 {
                 best = t;
                 hit = Hit::Me;
             }
@@ -3126,7 +3132,7 @@ impl Game {
         }
         let a = self.me.anim.aim;
         let (wet, flat) = (self.me.anim.swim, self.me.anim.flat * self.me.anim.swim);
-        let tall = lerp(lerp(lerp(1.62, 1.12, self.me.anim.crouch), 1.55, wet), 0.74, smooth(0.0, 1.0, self.me.anim.sit));
+        let tall = lerp(lerp(lerp(EYES, 1.18, self.me.anim.crouch), 1.55, wet), 0.74, smooth(0.0, 1.0, self.me.anim.sit));
         let tall = lerp(tall, 0.4, self.me.anim.bout.low.min(1.0));
         if self.eye() == View::First && self.me.hp > 0.0 {
             let f = heading(self.me.yaw);
@@ -4433,7 +4439,7 @@ impl Game {
         {
             let h = xf.then(pose.hand);
             s.objects.push(Object { mesh: m.clone(), xf: h, tint: [1.0; 4], shadow: false, emissive: 0.0 });
-            let body = h.then(Xf::axis(v3(1.0, 0.0, 0.0), 0.9).then(Xf::at(v3(0.0, 0.045, -0.035))));
+            let body = h.then(props::held());
             self.draw_back(&mut s.objects, body);
             self.draw_held_lead(s, body.point(v3(0.0, -0.077, 0.0)), body.y);
         }
@@ -4635,7 +4641,7 @@ impl Game {
         let join = |v: &[f32]| v.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ");
         let p = self.room.as_ref().map_or(self.me.pos, |r| r.building.door_pos());
         let mut put = |k: &str, v: String| m.insert(k.to_string(), v);
-        put("version", "1".into());
+        put("version", "2".into());
         put("pos", join(&p.arr()));
         put("look", join(&[self.me.look.x, self.me.look.y]));
         put("money", self.me.money.to_string());
@@ -4698,6 +4704,10 @@ impl Game {
         self.me.pos.y = self.world.ground(self.me.pos.xz()).0;
         self.me.look = v2(get("look").at(0), get("look").at(1));
         self.me.money = m.get("money").and_then(|v| v.parse().ok()).unwrap_or(0);
+        if m.get("version").is_some_and(|v| v == "1") {
+            self.me.money += SAVINGS - POCKET;
+            self.note(tr("Cezaevi atölyesinden kalan alacağın yatırıldı.", "Your back pay from the prison workshop has arrived."));
+        }
         let b = get("body");
         self.me.hp = b.at(0).clamp(1.0, 100.0);
         self.me.armor = b.at(1).clamp(0.0, 100.0);

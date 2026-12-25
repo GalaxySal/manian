@@ -530,7 +530,7 @@ impl Game {
         let Some(t) = self.office.crew.get(k) else { return };
         let seat = Xf::yaw(t.yaw, t.seat);
         self.me.pos = seat.point(v3(off.x, -SEAT, off.y));
-        let to = seat.point(if off.y > 0.2 { GLASS } else { BOARD }) - self.me.pos - UP * 1.62;
+        let to = seat.point(if off.y > 0.2 { GLASS } else { BOARD }) - self.me.pos - UP * crate::game::EYES;
         self.me.look = v2(yaw_of(to), (to.y / to.xz().len()).atan());
     }
     /// Sends the k-th one off at once.

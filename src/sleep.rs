@@ -149,9 +149,9 @@ impl Sleep {
 pub fn lying(pose: usize, x: f32) -> Xf {
     let (across, up) = (v3(1.0, 0.0, 0.0), v3(0.0, 0.0, 1.0));
     match pose {
-        SIDE => Xf { x: -UP, y: up, z: -across, t: v3(x - 0.14, 0.16, -0.7) },
-        BACK => Xf { x: across, y: up, z: -UP, t: v3(x, 0.065, -0.74) },
-        _ => Xf { x: -across, y: up, z: UP, t: v3(x * 0.68, 0.07, -0.66) },
+        SIDE => Xf { x: -UP, y: up, z: -across, t: v3(x - 0.14, 0.16, -0.77) },
+        BACK => Xf { x: across, y: up, z: -UP, t: v3(x, 0.065, -0.8) },
+        _ => Xf { x: -across, y: up, z: UP, t: v3(x * 0.68, 0.07, -0.73) },
     }
 }
 /// Selim's place in a double bed is on the left; his wife keeps the other half.
@@ -508,9 +508,8 @@ impl Game {
     pub fn lay_phone(&self, scene: &mut Scene, flat: Xf) {
         let Some(m) = self.handset.get(2) else { return };
         // The mesh is modelled tilted in a palm; here it lies.
-        let turn = Xf { x: flat.x, y: flat.z * -1.0, z: UP, t: V3::default() }.then(Xf::axis(v3(1.0, 0.0, 0.0), -0.9));
-        let middle = Xf::axis(v3(1.0, 0.0, 0.0), 0.9).point(v3(0.0, 0.045, -0.035));
-        scene.indoor.push(Object { mesh: m.clone(), xf: Xf { t: flat.t + UP * 0.005 - turn.dir(middle), ..turn }, tint: [1.0; 4], shadow: false, emissive: 0.0 });
+        let turn = Xf { x: flat.x, y: flat.z * -1.0, z: UP, t: flat.t + UP * 0.005 }.then(crate::props::unheld());
+        scene.indoor.push(Object { mesh: m.clone(), xf: turn, tint: [1.0; 4], shadow: false, emissive: 0.0 });
     }
     #[cfg(feature = "probe")]
     pub fn probe_sleep(&mut self, pose: usize) {
