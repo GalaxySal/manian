@@ -81,7 +81,7 @@ float3 lp=a_pos; float4 nn=a_nrm*2.0-1.0; float3 rel; float3 nr; float4 col=a_co
     q+=w*float3(dot(vb[b].xyz,nn.xyz),dot(vb[b+1].xyz,nn.xyz),dot(vb[b+2].xyz,nn.xyz));
   }
   lp=p; nn.xyz=q;
-  float4 pal=vb[198+int(a_col.r*255.0+0.5)];
+  float4 pal=vb[204+int(a_col.r*255.0+0.5)];
   col=float4(pal.rgb*(a_col.g*1.6-0.3),pal.a);
 #endif
 #if defined(INSTANCED)

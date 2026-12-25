@@ -14,7 +14,7 @@ use std::rc::Rc;
 pub const SIDE: usize = 0;
 pub const BACK: usize = 1;
 const NAMES: [[&str; 2]; 3] = [["Yan yatış", "On the side"], ["Sırtüstü", "On the back"], ["Yüzüstü", "Face down"]];
-const ABOUT: [[&str; 2]; 3] = [["Dizler karna çekili", "Knees drawn up"], ["Bir el karında", "One hand on the belly"], ["Kollar yastıkta", "Arms round the pillow"]];
+const ABOUT: [[&str; 2]; 3] = [["Dizler karna çekili", "Knees drawn up"], ["Bir el karında", "One hand on the belly"], ["Bir kol yastıkta", "One arm on the pillow"]];
 /// Colours of bed linen, shared with the beds themselves.
 pub const LINEN: [[u8; 4]; 4] = [[112, 126, 142, 15], [168, 118, 92, 15], [126, 138, 112, 15], [206, 196, 178, 15]];
 /// Seconds one night takes on screen.
@@ -61,7 +61,7 @@ impl Roll {
     /// The body's frame above the bed and what its limbs do.
     fn lie(self, body: &Body, x: f32) -> (Xf, Anim) {
         let k = smooth(0.0, 1.0, self.t);
-        let a = Anim { rest: 1.0, lay: self.from, over: (self.to, k), ..Anim::new(1) };
+        let a = Anim { rest: 1.0, lay: self.from, over: (self.to, k), flip: x > 0.0, ..Anim::new(1) };
         let (from, to) = (lying(self.from, x), lying(self.to, x));
         if self.t >= 1.0 {
             return (to, a);
@@ -151,7 +151,7 @@ pub fn lying(pose: usize, x: f32) -> Xf {
     match pose {
         SIDE => Xf { x: -UP, y: up, z: -across, t: v3(x - 0.14, 0.16, -0.77) },
         BACK => Xf { x: across, y: up, z: -UP, t: v3(x, 0.065, -0.8) },
-        _ => Xf { x: -across, y: up, z: UP, t: v3(x * 0.68, 0.07, -0.73) },
+        _ => Xf { x: -across, y: up, z: UP, t: v3(x * 0.85, 0.07, -0.73) },
     }
 }
 /// Selim's place in a double bed is on the left; his wife keeps the other half.
@@ -626,6 +626,44 @@ mod tests {
         }
     }
     #[test]
+    fn the_arm_along_the_body_lies_clear_of_it() {
+        let list = people::load_plain();
+        let nearest = |a: &[V3], b: &[V3]| a.iter().flat_map(|p| b.iter().map(move |q| (*p - *q).len())).fold(f32::MAX, f32::min);
+        let hands: Vec<_> = [(people::NIGHT, -0.4, 0), (crate::spouse::NIGHT, 0.4, 1)]
+            .into_iter()
+            .filter_map(|(k, x, side)| {
+                let body = list.get(k)?;
+                let (f, a) = Roll::still(2).lie(body, x);
+                let [hand, lap] = body.hand_and_lap(&body.pose(&a).bones, side).map(|l| l.into_iter().map(|p| f.point(p)).collect::<Vec<_>>());
+                let gap = nearest(&hand, &lap);
+                println!("body {k}: hand {gap} from the hip");
+                Some((hand, gap))
+            })
+            .collect();
+        let between = hands.first().zip(hands.last()).map_or(0.0, |(a, b)| nearest(&a.0, &b.0));
+        println!("hands {between} apart");
+        assert!(hands.len() == 2 && hands.iter().all(|h| h.1 > 0.03) && between > 0.03);
+    }
+    #[test]
+    fn a_couple_keeps_arms_and_legs_apart() {
+        let list = people::load_plain();
+        let place = v3(-0.4, 1.6, 0.0);
+        let limbs = |k: usize, pose: usize, x: f32| {
+            let along = |body: &Body| {
+                let (f, a) = Roll::still(pose).lie(body, x);
+                let j = body.joints(&body.pose(&a).bones);
+                let bone = |(a, b): (usize, usize)| (0..=6).map(move |i| (a, b, i as f32 / 6.0));
+                [(7, 8), (8, 9), (12, 13), (13, 14), (16, 17), (17, 18), (20, 21), (21, 22)].into_iter().flat_map(bone).map(|(a, b, t)| f.point(j.at(a).lerp(j.at(b), t))).collect::<Vec<_>>()
+            };
+            list.get(k).map(along).unwrap_or_default()
+        };
+        for pose in [SIDE, BACK, 2] {
+            let (him, her) = (limbs(people::NIGHT, pose, place.x), limbs(crate::spouse::NIGHT, pose, wife_place(place).x));
+            let near = him.iter().flat_map(|p| her.iter().map(move |q| (*p - *q).len())).fold(f32::MAX, f32::min);
+            assert!(near > 0.1, "pose {pose}: limbs come within {near}");
+        }
+    }
+    #[test]
     fn a_couple_shares_the_bed_however_they_lie() {
         let list = people::load_plain();
         let place = v3(-0.4, 1.6, 0.0);
@@ -639,7 +677,9 @@ mod tests {
         for pose in [SIDE, BACK, 2] {
             let (him, her) = (skin(people::NIGHT, pose, place.x), skin(crate::spouse::NIGHT, pose, wife_place(place).x));
             assert!(!him.is_empty() && !her.is_empty());
-            assert!(her.iter().all(|p| p.x < 0.86), "pose {pose}: she hangs over the edge");
+            let edge = him.iter().chain(&her).map(|p| p.x.abs()).fold(0.0, f32::max);
+            println!("edge {edge}");
+            assert!(edge < 0.86, "pose {pose}: somebody hangs over the edge, {edge}");
             // Skin of one inside the other shows as points closer than their own thickness in many places.
             let close = him.iter().step_by(5).filter(|p| her.iter().step_by(5).any(|q| (**p - *q).len2() < 0.0004)).count();
             println!("pose {pose} close {close}");

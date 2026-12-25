@@ -734,7 +734,7 @@ impl Renderer {
             if seen(k.xf.t + UP, 1.6) {
                 Self::place(k.xf, eye);
                 ffi::constants(1, 0, &k.bones);
-                ffi::constants(1, people::BONES as u32 * 3, &k.palette);
+                ffi::constants(1, people::RIG as u32 * 3, &k.palette);
                 self.call(k.mesh.vb, k.mesh.ib, 0, k.mesh.count, (0, 0, 0));
             }
         }

@@ -9,6 +9,10 @@ use std::rc::Rc;
 
 pub const DATA: &[u8] = include_bytes!("../assets/people.bin");
 pub const BONES: usize = 66;
+/// The bones above and two more, one at each hip.
+pub const RIG: usize = BONES + 2;
+/// Upper legs, left and right.
+const THIGHS: [u8; 2] = [16, 20];
 /// Matches the joint order written by `tools/bake`.
 const PARENT: [usize; BONES] = [
     0, 0, 1, 2, 3, 4, 2, 6, 7, 8, 9, 2, 11, 12, 13, 14, 0, 16, 17, 18, 0, 20, 21, 22, 9, 24, 25, 9, 27, 28, 10, 30, 9, 32, 33, 9, 35, 36, 14, 38, 39, 14, 41, 42, 15, 44, 14, 46, 47, 14, 49, 50, 4, 4,
@@ -29,7 +33,11 @@ pub struct Body {
     trunk: Vec<V3>,
     /// Points of the coarse skin with the bones that carry them.
     hull: Vec<SkinVertex>,
+    /// Half the width of the dressed hips.
+    flank: f32,
 }
+/// Height of the resting hand on the belly, from the chest joint.
+const BELLY: f32 = -0.17;
 impl Body {
     /// How far the clothes stand out from the chest joint near a point, on the breast (-1) or the back (1).
     pub fn girth(&self, x: f32, y: f32, side: f32) -> f32 {
@@ -74,8 +82,9 @@ pub fn parse(data: &[u8]) -> (Vec<Plain>, [Scalp; 2]) {
             let joints = std::array::from_fn(|_| r.v3());
             let lods = std::array::from_fn(|_| {
                 let (nv, ni) = ((r.u32() as usize).min(r.0.len() / 36), (r.u32() as usize).min(r.0.len() / 2));
-                let verts: Vec<SkinVertex> =
+                let mut verts: Vec<SkinVertex> =
                     (0..nv).map(|_| SkinVertex { v: Vertex { pos: r.v3().arr(), nrm: r.bytes(), uv: [r.f32(), r.f32()], col: r.bytes() }, bones: r.bytes(), weights: r.bytes() }).collect();
+                verts.iter_mut().for_each(round_hips);
                 let idx: Vec<u16> = (0..ni).map(|_| u16::from_le_bytes(r.bytes())).collect();
                 if ni % 2 == 1 {
                     r.take(2);
@@ -94,6 +103,30 @@ pub fn parse(data: &[u8]) -> (Vec<Plain>, [Scalp; 2]) {
     }
     (bodies, [his, hers])
 }
+/// Hands the skin shared by the pelvis and an upper leg to the bone between them, which keeps the hip full when the leg folds.
+fn round_hips(v: &mut SkinVertex) {
+    let slot = |v: &SkinVertex, b: u8| v.bones.iter().zip(v.weights).position(|(x, w)| *x == b && w > 0);
+    for (k, thigh) in THIGHS.into_iter().enumerate() {
+        let (Some(a), Some(b)) = (slot(v, 0), slot(v, thigh)) else { continue };
+        let (wa, wb) = (v.weights.at(a), v.weights.at(b));
+        let m = wa.min(wb);
+        let free = v.weights.iter().position(|w| *w == 0).unwrap_or(if wa < wb { a } else { b });
+        put(&mut v.weights, a, wa - m);
+        put(&mut v.weights, b, wb - m);
+        // Without a free slot the emptied one takes both halves.
+        put(&mut v.bones, free, (BONES + k) as u8);
+        put(&mut v.weights, free, m.saturating_mul(2));
+    }
+}
+/// The bone that carries most of a point.
+fn carrier(v: &SkinVertex) -> usize {
+    v.bones.iter().zip(v.weights).max_by_key(|x| x.1).map_or(0, |x| usize::from(*x.0))
+}
+const LAP: [usize; 5] = [0, THIGHS[0] as usize, THIGHS[1] as usize, BONES, BONES + 1];
+fn flank(b: &Plain) -> f32 {
+    let low = b.joints.at(0).y - 0.2..b.joints.at(0).y + 0.05;
+    b.lods.iter().take(1).flat_map(|l| &l.0).filter(|v| low.contains(&v.v.pos.at(1)) && LAP.contains(&carrier(v))).map(|v| v.v.pos.at(0).abs()).fold(0.0, f32::max)
+}
 fn hull(b: &Plain) -> Vec<SkinVertex> {
     b.lods.get(1).map(|l| l.0.clone()).unwrap_or_default()
 }
@@ -101,7 +134,7 @@ fn hull(b: &Plain) -> Vec<SkinVertex> {
 #[cfg(test)]
 pub fn load_plain() -> Vec<Body> {
     let (list, _) = parse(DATA);
-    list.into_iter().map(|b| Body { female: b.female, joints: b.joints, trunk: Vec::new(), hull: hull(&b), lods: Default::default() }).collect()
+    list.into_iter().map(|b| Body { female: b.female, joints: b.joints, trunk: Vec::new(), hull: hull(&b), flank: flank(&b), lods: Default::default() }).collect()
 }
 pub fn load() -> (Vec<Body>, [Scalp; 2]) {
     let (mut bodies, mut scalps) = parse(DATA);
@@ -117,7 +150,7 @@ pub fn load() -> (Vec<Body>, [Scalp; 2]) {
         let (c, near) = (b.joints.at(2), |p: &V3| p.x.abs() < 0.2 && p.y.abs() < 0.3);
         b.lods.iter().take(1).flat_map(|l| &l.0).map(|v| v.v.pos).map(|[x, y, z]| v3(x, y, z) - c).filter(near).collect()
     };
-    (bodies.into_iter().map(|b| Body { female: b.female, joints: b.joints, trunk: trunk(&b), hull: hull(&b), lods: b.lods.map(up) }).collect(), scalps)
+    (bodies.into_iter().map(|b| Body { female: b.female, joints: b.joints, trunk: trunk(&b), hull: hull(&b), flank: flank(&b), lods: b.lods.map(up) }).collect(), scalps)
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -175,6 +208,8 @@ pub struct Anim {
     pub look: f32,
     /// Fingers on a keyboard.
     pub touch: Touch,
+    /// Face down, the left side is the one spread out.
+    pub flip: bool,
     /// Lying in bed, in which of the ways to sleep, and how far the eyes have closed.
     pub rest: f32,
     pub lay: usize,
@@ -440,7 +475,7 @@ impl Body {
         chain(&mut g, 2, Xf::axis(UP, twist * 0.55).then(Xf::axis(X, bend * 0.5 + breath * 0.01)));
         let glance = (a.time * 0.21 + a.seed * 31.0).sin() * (a.time * 0.53 + a.seed * 7.0).sin() * 0.45 * (1.0 - a.aim) * (1.0 - a.touch.on * 0.85) * (1.0 - mv * 0.6) * (1.0 - a.rest);
         // Face down the head turns to one side to breathe.
-        let counter = -twist + glance + a.look + a.lain([0.0, 0.14, 1.25]) * a.rest;
+        let counter = -twist + glance + a.look + a.lain([0.0, 0.14, if a.flip { -1.25 } else { 1.25 }]) * a.rest;
         // Freestyle: the right arm's angle decides body roll and when the head turns to breathe.
         let crawl = a.swim * a.flat * (1.0 - a.under);
         let sweep = |t: f32| if t < 0.55 { smooth(0.0, 0.55, t) * PI } else { PI + (t - 0.55) / 0.45 * PI };
@@ -593,10 +628,10 @@ impl Body {
                 let spot = |lay: usize| match (lay, side) {
                     (crate::sleep::SIDE, 1) => (chest.point(v3(0.06, 0.24, -0.25)), v3(-2.0, -0.6, -1.0)),
                     (crate::sleep::SIDE, _) => (chest.point(v3(0.12, 0.0, -0.36)), v3(-0.3, -1.0, -0.2)),
-                    (crate::sleep::BACK, 1) => (hips.t + v3(0.03, 0.15, -0.135), v3(1.0, 0.0, 0.1)),
+                    (crate::sleep::BACK, 1) => (chest.point(v3(0.1, BELLY, -0.035 - [0.1, 0.03, -0.04].map(|x| self.girth(x, BELLY, -1.0)).into_iter().fold(0.0, f32::max))), v3(1.0, 0.0, -0.2)),
                     (crate::sleep::BACK, _) => (hips.t + v3(-0.3, -0.04, 0.0), v3(-1.0, 0.0, 0.2)),
-                    (_, 1) => (chest.point(v3(0.27, 0.36, -0.03)), v3(1.0, -0.3, 0.0)),
-                    _ => (chest.point(v3(-0.3, 0.3, -0.03)), v3(-1.0, -0.3, 0.0)),
+                    _ if (side == 1) != a.flip => (chest.point(v3(s * 0.23, 0.45, -0.03)), v3(s, -0.3, 0.0)),
+                    _ => (hips.t + v3(s * (self.flank + if self.female { 0.1 } else { 0.06 }), -0.09, -0.02), v3(s, 0.0, 0.5)),
                 };
                 let ((p, out), (q, next)) = (spot(a.lay), spot(a.over.0));
                 target = target.lerp(p.lerp(q, a.over.1), a.rest);
@@ -649,6 +684,20 @@ impl Body {
                 // The palm turns up under the phone, the fingers slanting across its back.
                 let (lie, k) = (crate::props::held(), a.phone * (1.0 - a.call) * (1.0 - a.aim));
                 basis(hand.y.lerp((lie.y * 0.75 - X * 0.66).norm(), k), hand.z.lerp(lie.z * -1.0, k))
+            } else {
+                hand
+            };
+            let hand = if side == 1 && a.rest > 0.0 {
+                // On his back the palm lies flat on the belly, fingers across it.
+                let k = a.rest * a.lain([0.0, 1.0, 0.0]);
+                basis(hand.y.lerp(v3(-0.98, 0.16, 0.05), k), hand.z.lerp(v3(0.0, 0.0, -1.0), k))
+            } else {
+                hand
+            };
+            let hand = if a.rest > 0.0 && (side == 1) == a.flip {
+                // Face down, the arm along the body ends in a hand half turned to it.
+                let k = a.rest * a.lain([0.0, 0.0, 1.0]);
+                basis(hand.y.lerp(v3(s * 0.06, -1.0, 0.0), k), hand.z.lerp(v3(s * 0.8, 0.0, -0.6), k))
             } else {
                 hand
             };
@@ -768,8 +817,8 @@ impl Body {
                     (crate::sleep::SIDE, 1) => (v3(0.05, -0.6, -0.12), -0.4, -Z),
                     (crate::sleep::SIDE, _) => (v3(-0.02, -0.46, -0.27), -0.4, -Z),
                     (crate::sleep::BACK, _) => (v3(s * 0.13, straight, 0.0), -0.5, v3(s * 0.4, 0.0, -1.0)),
-                    (_, 1) => (v3(0.24, -0.52, 0.0), -1.1, v3(1.0, 0.35, 0.0)),
-                    _ => (v3(-0.11, straight, 0.0), -1.15, -Z),
+                    _ if (side == 1) != a.flip => (v3(s * 0.14, -0.67, 0.0), -1.1, v3(s, 0.35, 0.0)),
+                    _ => (v3(s * 0.11, straight, 0.0), -1.15, -Z),
                 };
                 let ((p, toes, out), (q, turned, next)) = (spot(a.lay), spot(a.over.0));
                 foot = foot.lerp(hips.t + p.lerp(q, a.over.1), a.rest);
@@ -809,11 +858,18 @@ impl Body {
             let pivot = v3(hips.t.x, lerp(hips.t.y, 0.17, w.low) + w.lift, hips.t.z);
             root = Xf { t: pivot - r.dir(hips.t), ..r };
         }
-        let mut bones = Vec::with_capacity(BONES * 3);
+        let mut bones = Vec::with_capacity(RIG * 3);
         for (i, m) in g.iter_mut().enumerate() {
             *m = root.then(*m);
             let skin = Xf { t: m.point(-self.j(i)), ..*m };
             bones.extend(skin.rows());
+        }
+        for b in THIGHS.map(usize::from) {
+            let (hip, leg) = (g.at(0), g.at(b));
+            let r = basis(hip.y + leg.y, hip.z + leg.z);
+            let full = 1.0 + 0.07 * (1.0 - hip.y.dot(leg.y)).clamp(0.0, 1.0);
+            let r = Xf { x: r.x * full, y: r.y * full, z: r.z * full, t: leg.t };
+            bones.extend(Xf { t: r.point(-self.j(b)), ..r }.rows());
         }
         let wrist = g.at(14);
         let torso = &g.at(2);
@@ -846,6 +902,15 @@ impl Body {
         Posed { bones, hand, crown, chest: *torso, cup, fists }
     }
 
+    /// Skin of the hand on one side, and of the hips and upper legs, in a pose.
+    #[cfg(test)]
+    pub fn hand_and_lap(&self, bones: &[[f32; 4]], side: usize) -> [Vec<V3>; 2] {
+        let f = FINGERS.at(side);
+        let hand = |b: usize| b == [9, 14].at(side) || b == [10, 15].at(side) || (f..f + 14).contains(&b);
+        let all = self.surface(bones);
+        let pick = |want: &dyn Fn(usize) -> bool| all.iter().zip(&self.hull).filter(|(_, v)| want(carrier(v))).map(|x| *x.0).collect();
+        [pick(&hand), pick(&|b| b == 1 || LAP.contains(&b))]
+    }
     /// The skin in a pose, as loose points.
     pub fn surface(&self, bones: &[[f32; 4]]) -> Vec<V3> {
         let rows = bones.as_chunks::<3>().0;
@@ -896,7 +961,7 @@ impl Body {
     /// Shrinks the head to its joint for views from inside it.
     pub fn headless(&self, bones: &mut [[f32; 4]]) {
         let j = self.j(4);
-        let part = |i: usize| (12..18).contains(&i) || i >= FACE * 3;
+        let part = |i: usize| (12..18).contains(&i) || (FACE * 3..BONES * 3).contains(&i);
         for (_, r) in bones.iter_mut().enumerate().filter(|(i, _)| part(*i)) {
             *r = [0.0, 0.0, 0.0, j.x * r[0] + j.y * r[1] + j.z * r[2] + r[3]];
         }

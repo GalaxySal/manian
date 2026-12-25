@@ -14,7 +14,7 @@ pub const max_textures = 1024;
 pub const max_targets = 256;
 pub const max_programs = 32;
 pub const low_regs = 24;
-pub const high_regs = 214;
+pub const high_regs = 220;
 pub const pixel_regs = 52;
 pub const fix_reg = 23;
 
