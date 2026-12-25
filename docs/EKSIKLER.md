@@ -67,10 +67,21 @@ Hepsinin sırası [PLAN.md](PLAN.md) içindeki "Kararlı sürüme kadar yapılac
 
 - **Ev:** Ocak yalnızca açılıp kapanır, buzdolabı boştur, yemek yapılmaz. Çamaşır ve kurutma makinesinde yalnızca tambur döner. Çay demlemenin animasyonu yoktur. Duş alınmaz. Ev sessizdir, misafir gelmez, arıza çıkmaz.
 - **Defne:** Dispanserde çalıştığı söylenir ama işe gitmez.
-- **Sokak:** Yayalar ve duraktakiler yürümek ya da durmak dışında bir şey yapmaz, sesli konuşmaz. Kıraathanede ve yemek yerlerinde müşteri yoktur. Berber saçı anında değiştirir. Halıcı, zincir market, internet kafe ve büyük elektronik mağazası yoktur, yalnızca bakkal vardır. Plajlarda insan yalnızca üç yerde ve seyrektir.
+- **Sokak:** Yayalar ve duraktakiler yürümek ya da durmak dışında bir şey yapmaz, sesli konuşmaz. Kıraathanede ve yemek yerlerinde müşteri yoktur. Berber saçı anında değiştirir. Dönerci, halıcı, zincir market, zincir fast food, internet kafe, büyük elektronik mağazası ve AVM yoktur, yalnızca bakkal vardır. Plajlarda insan yalnızca üç yerde ve seyrektir.
+- **Müstakil ev:** Köylerde ve şehir kenarlarında 1-3 katlı ayrı evler vardır ama bahçe duvarı, bahçe kapısı ve garajları yoktur; içleri apartman dairesi gibi kurulur. Malikane ve limuzin yoktur.
 - **Görüntü:** Büro ekranları, klavyeler, ürün resimleri ve tribünler yakından bulanıktır. Şehir duvarlarının neredeyse tamamı sıvadır.
 - **Çiftlik:** Yalnızca hasat, süt sağma ve yumurta toplama vardır. Sürme, ekim, sulama, yemleme, veteriner, sebze ve meyve yoktur; çiftlik satın alınamaz.
-- **Hizmet:** Elektrikçi ve sıhhi tesisatçı yoktur. Dispanserden başka sağlık kurumu yoktur. Kargocu apartman kapısında kalır. Belediye, okul servisi, ilkokul dışında okul, Ethernet kablosu ve fiber dışında internet hattı yoktur.
+- **Okul:** Dersin müfredatı ve programı yoktur.
+- **Haber:** Televizyon haberi yalnızca yazıdır; olay yerinden görüntü ve muhabir yoktur.
+- **Hizmet:** Elektrikçi ve sıhhi tesisatçı yoktur. Dispanserden başka sağlık kurumu yoktur. Kargocu apartman kapısında kalır. Belediye, valilik, kaymakamlık, okul servisi, ilkokul dışında okul, Ethernet kablosu ve fiber dışında internet hattı yoktur.
+- **Tatil:** Tatil köyü, bungalov, pansiyon ve otel yoktur. Haritadaki kamp alanlarında konaklanmaz.
+- **Mobil hat:** Ekranda yalnızca 4.5G yazar, 5G yoktur; bağlantı gerçek baz istasyonlarına bağlı değildir.
+- **Deniz ve pazar:** Kullanılabilen tekne, denizde balıkçı ve olta yoktur. Semt pazarı ve balıkçı dükkânı yoktur.
+- **İş yeri:** Selim dükkân ya da işletme satın alamaz.
+- **Selim'in arabası:** Oyun başında arabası yoktur; araç yalnızca ilandan satın alınır ve bırakıldığı yerde kalır, evin önünde park yeri yoktur.
+- **Elektrikli araç:** Elektrikli ya da hibrit otomobil, otobüs ve tır, araç şarj istasyonu yoktur.
+- **Cami:** Dışı iki minareli tek bir modeldir; avlusu ve şadırvanı yoktur. Mescit hiç yoktur.
+- **Güvenlik:** Helikopter ve özel harekât yoktur.
 - **Ulaşım:** Takside, şehirlerarası otobüste ve feribotta yol gösterilmez. Durak yalnızca sıradaki hattı yazar, maç günü ek sefer yoktur.
-- **Hikâye:** Prologdaki eski Telva telefona ne olduğu anlatılmaz. Köylerde imece yoktur. Polise durup derdini anlatmak mümkün değildir. Selim ile Defne'nin çocukluğundan söz edilmez.
-- **Bilgisayar:** Liman'da çöp kutusu, pano, sağ tık menüsü ve bildirim merkezi yoktur. Üç oyun vardır. Telefonun sistemi Martı 5, yalnızca güncelleme listesinde geçer; kendine özgü tasarımı ve sistem sayfası yoktur, lansman izlenmez, sosyal medya yoktur.
+- **Hikâye:** Prologdaki eski Telva telefona ne olduğu anlatılmaz. Köylerde imece yoktur. Prologdaki şehir bugünkünün aynısıdır, altı yılın farkı görünmez. Takvimde gün ve ay vardır, yıl yoktur. Selim'in kız kardeşi ve Defne'nin abisi oyunda yoktur. Defne'nin kızlık soyadı hiçbir yerde geçmez. Polise durup derdini anlatmak mümkün değildir. Selim ile Defne'nin çocukluğundan söz edilmez.
+- **Bilgisayar:** Liman'da çöp kutusu, pano, sağ tık menüsü ve bildirim merkezi yoktur. Tarayıcıda arama motoru yoktur. Oyun konsolu yoktur. Kavisli monitör ve panel türleri (TN, IPS, VA, OLED) yoktur. Telefona uygulama yüklenemez, uygulama mağazası yoktur. Üç oyun vardır. Telefonun sistemi Martı 5, yalnızca güncelleme listesinde geçer; kendine özgü tasarımı ve sistem sayfası yoktur, lansman izlenmez, sosyal medya yoktur.

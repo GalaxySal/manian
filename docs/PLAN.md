@@ -39,23 +39,64 @@ Oyun baştan sona oynandıktan sonra çıkan liste. Maddeler sırayla ve tek tek
 |---|---|---|
 | 1 | Hemen göze çarpanlar | Başlangıç parası, televizyondaki resim hatası, ters duran telefon, Selim 191 ve Defne 178 cm **bitti**; ekranların, klavyelerin, ürünlerin ve stadyumun netliği kaldı |
 | 2 | Sesler | Önce komşular, sonra yoldakiler; örnekler onaylanmadan toplu üretim yapılmaz |
+| 2b | Spiker ve haberler | Maçın tamamını oyuna göre seslendiren spiker ve yorumcu; olay yerinden canlı görüntülü, muhabirli televizyon haberi |
 | 3 | Evin sesleri | Buzdolabı, saat, su, komşu gürültüsü, sokak |
 | 4 | Şehrin dokuları | Tuğla, taş, seramik, ahşap; bütün cepheler sıva olmaz |
+| 4b | Müstakil evler | Bahçe duvarı, kapı, garaj, veranda, iç merdiven; köy evi, taş ev, villa, yazlık, bağ evi, malikane; satın alınıp yaşanabilir |
+| 4c | Cami ve mescit | Avlu, şadırvan, son cemaat yeri, mihrap, minber, kürsü, kadınlar mahfili; köy, mahalle ve ulu cami; otogar, AVM, hastane ve iş yerinde mescit; vakitler, cemaat; saygılı, içinde şiddet yok |
 | 5 | Defne'nin işi ve kıyafetler | Haftada beş gün dispanser, iki gün izin, haftalık maaş; Selim, Defne, komşular ve yoldakiler güne, havaya ve yaptıkları işe göre giyinir |
 | 6 | Hikâye ve şiddetsiz yollar | Prologdaki eski Telva telefonun akıbeti; Tahsilat, Hurda ve Görüş Günü görevleri; polise durup anlatma, kanıt, zararı karşılama ve uzlaşma; rüşvet yok |
 | 7 | Kapıya kadar hizmet | Kargocu daireye çıkar; ev arızaları, elektrikçi, sıhhi tesisatçı ve saha ekipleri; Ethernet kablosu; internet hatları ve tarifeleri |
-| 8 | Okul | Yürüyerek ve servisle giden çocuklar; anaokulu, ortaokul, lise, üniversite, halk eğitim |
+| 8 | Okul | Yürüyerek ve servisle giden çocuklar; kademeye göre müfredat, ders programı ve gerçekten işlenen dersler; anaokulu, ortaokul, lise, üniversite, halk eğitim |
 | 9 | Çamaşır, kurutma ve duş | Makineleri doldurma, boşaltma ve çalışma animasyonu; kapalı kapı ve buğulu cam ardında duş, çıplaklık gösterilmez, isteğe bağlıdır |
 | 10 | Mutfak ve misafir | Dolu ve no-frost buzdolabı, alışveriş, ocakta yemek, çay, kahve; Ozan'ın ve diğerlerinin gelişi; çocukluk anıları |
-| 11 | Sokak hayatı | Yolda ve durakta uğraşan insanlar, kıraathane, yemek yerleri, gerçekten tıraş eden berber, dükkânlar, halıcı, zincir marketler, eczane, internet kafe, büyük elektronik mağazaları, kalabalık ve çok sayıda plaj |
+| 11 | Sokak hayatı | Yolda ve durakta uğraşan insanlar, kıraathane, yemek yerleri, dönerci, zincir fast food, gerçekten tıraş eden berber, dükkânlar, halıcı, zincir marketler, eczane, internet kafe, büyük elektronik mağazaları, kalabalık ve çok sayıda plaj |
+| 11a | Semt pazarı | Haftanın gününe göre kurulan tezgâhlar, pazarcılar, tartı, pazarlık, balıkçı tezgâhı, köylü ürünleri |
+| 11b | AVM | Yürünen katlar, yürüyen merdiven, asansör, otopark, mağazalar, yemek katı, sinema, oyun alanı, güvenlik ve temizlik çalışanları |
 | 12 | Duraklar ve maç günü | Ulaşım kartı ve telefon uygulaması, duraktan geçen bütün hatlar, taraftarlar, stadyum seferleri |
-| 13 | Belediye ve sağlık | Aile sağlığı merkezi, eczane, devlet hastanesi, özel hastane, diş kliniği, ambulans; Şehirlerde ve kasabalarda belediye, köylerde muhtarlık; çözüm hattı ve ekipler. Gerçek kanun, parti ve kişi geçmez |
+| 13 | Belediye ve sağlık | Aile sağlığı merkezi, eczane, devlet hastanesi, özel hastane, diş kliniği, ambulans; Şehirlerde ve kasabalarda belediye, köylerde muhtarlık; şehirlerde valilik, kasabalarda kaymakamlık ve hükümet konağı (nüfus, tapu, sosyal yardım); çözüm hattı ve ekipler. Gerçek kanun, parti ve kişi geçmez |
 | 13b | Çiftlik ve imece | Köylerde imece: hasat, ev, yol, kışlık hazırlık, düğün; Sürme, ekim, sulama ve gübre; mısır, domates, zeytin, üzüm, meyve; hayvan bakımı, veteriner, süt ve peynir; satın alınan çiftlik, pazar tezgâhı; zorunlu günlük bakım yok |
-| 14 | Yolculuk ve sahne | Taksi, şehirlerarası otobüs ve feribotta gerçek, istenirse atlanan yolculuk; şarkıcılar ve konserler |
-| 15 | Bilgisayar | Liman'ın görünümü aynı kalır, içi derinleşir; telefon da öyle; Lodos telefonların sistemi Martı: kendine özgü tasarım, çekirdek, sürümler, sistem sayfası; canlı izlenen ürün lansmanları; sosyal medya; yazılımcılar için kurgusal kod deposu sitesi (depo, dal, inceleme, otomatik test, sürüm); yeni oyunlar |
+| 14 | Yolculuk ve sahne | Limuzin ve şoförlü yolculuk; Taksi, şehirlerarası otobüs ve feribotta gerçek, istenirse atlanan yolculuk; şarkıcılar ve konserler |
+| 13c | Helikopter ve özel harekât | Polis, ambulans, yangın ve haber helikopteri; en üst arama seviyesinde özel harekât; teslim olma ve ikna her zaman mümkün |
+| 13d | Deniz | Balıkçı kayığı, trol, yelkenli, sürat teknesi, vapur, yük gemisi; kullanılabilen tekneler, dalga ve rüzgâr, liman ve marina; balıkçılık, olta, balık hali |
+| 13e | Selim'in iş yerleri | Satın alınan dükkân ve işletmeler; müdür ve çalışanlar işi yürütür, Selim'in her gün gitmesi gerekmez; maaş, vardiya, izin, telefondan özet; ihmal cezası yok |
+| 13f | Elektrikli araçlar | Elektrikli otomobil, kamyonet, otobüs ve tır; hibrit; menzil, geri kazanım, sessiz sürüş, ev ve yol şarjı; 2018'de seyrek, yıllar geçtikçe yaygın |
+| 14b | Tatil | Tatil köyü, bungalov, pansiyon, dağ evi, kamp alanı; rezervasyon, Defne ile kaçamak; yolculuk ve plaj işlerinin üstüne kurulur |
+| 15 | Bilgisayar | Liman'ın görünümü aynı kalır, içi derinleşir; telefon da öyle; Lodos telefonların sistemi Martı: kendine özgü tasarım, çekirdek, sürümler, sistem sayfası; canlı izlenen ürün lansmanları; düz ve kavisli monitörler, TN, IPS, VA ve OLED panellerin gerçekten görülen farkları; telefonda uygulama mağazası, yükleme, kaldırma, güncelleme, izinler ve depolama; televizyona bağlanan kurgusal oyun konsolu, kolu ve oyunları; oyundaki bütün sitelerde ve yerlerde gerçekten arayan iki kurgusal arama motoru; sosyal medya; yazılımcılar için kurgusal kod deposu sitesi (depo, dal, inceleme, otomatik test, sürüm); yeni oyunlar |
 | 16 | Son hazırlık | Kalan eksikler, online mod, F klavyeyle oynanış, ilk kararlı sürüm |
 
-**Aile geçmişi:** Selim, Kordelya'nın liman mahallesinde büyüdü. Babası vinççi Yusuf öldü, annesi terzi Hatice memleketinde yaşıyor. Ozan'dan sekiz yaş büyüktür. Defne, Sarnova yakınında bir köyde büyüdü; babası öğretmen Kemal, annesi Zehra, ablası Elif. İkisi, Defne Selim'in kesilen elini dikerken tanıştı.
+**Aile geçmişi:** Selim, Kordelya'nın liman mahallesinde büyüdü. Babası vinççi Yusuf öldü, annesi terzi Hatice memleketinde yaşıyor. Defne, Sarnova yakınında bir köyde büyüdü; babası öğretmen Kemal, annesi Zehra, ablası Elif. İkisi, Defne Selim'in kesilen elini dikerken tanıştı.
+
+**Mobil hat (7. maddeyle):** Kapsama gerçek baz istasyonlarından hesaplanır: uzaklık, tepe, bina, bodrum, tünel ve kalabalık etkiler. Arama, mesaj ve internet kapsama yoksa çalışmaz; 112 her şebekeden aranır.
+
+| Şebeke | Nerede |
+|---|---|
+| 2G / 3G | Dağlar ve uzak köyler |
+| 4.5G | Yerleşimlerin çoğu, anayollar |
+| 5G NSA | Şehirler; 4.5G çekirdeğine dayanır |
+| 5G SA | Büyük şehirlerin merkezi, stadyum, AVM; kendi çekirdeği, daha düşük gecikme |
+
+5G için 5G destekleyen telefon ve hat gerekir.
+
+**Yazılımcıların konuşmaları (15. maddeyle):** Lodos Yazılım'dakiler her uygulamanın ve sitenin hangi dil ve çerçeveyle yazılacağını aralarında tartışır, karara bağlar ve plan yapar. Karar, iş bölümü ve takvim kod deposunda da görünür; ekrandaki kod o dilde yazılır. Dil ve çerçeve adları kurgusaldır. Selim'in kullandığı programlar Electron benzeri olmaz.
+
+**Freemium yok:** Ne oyunda ne de oyun içindeki uygulama, site ve oyunlarda freemium bulunur: sonradan kilit açtıran özellik, reklamla bekletme, enerji, elmas ya da ganimet kutusu olmaz. Bir program ya bütünüyle ücretsizdir ya da bir kez satın alınır. İnternet, telefon hattı ve fatura gibi hizmetler bunun dışındadır.
+
+**Yıllar (6. maddeyle):** Prolog 2012'de, oyunun başı 2018'dedir; oyun 2025'e kadar sürebilir ve hikâye buna göre uzar. 5G oyunun içinde, yıllar ilerledikçe gelir. Takvim, araçlar, telefonlar, uygulamalar, tabelalar ve şehir yılına uyar. Yıllar oynadıkça kendiliğinden geçer ve oyun sıkıcılaşmaz: her mevsim yaklaşık üç oyun günü sürer, uyku ya da yolculukla sonraki mevsime geçilir. Görev, maç, randevu veya bekleyen iş varken takvim atlamaz; kira, fatura ve siparişler atlanan süre yüzünden birikmez. Her mevsim yeni bir olay getirir. Hız ayarlardan yavaşlatılabilir. Takvim 3 Eylül 2018 Pazartesi başlar.
+
+**Altı yıl önceki Kordelya (6. maddeyle):** Kordelya eski bir liman kasabasıdır; prolog sırasında yeni şehir olmuş, büyümenin başındadır. Prologda daha az bina, inşaatlar, boş arsalar, eski tabelalar, eski model araçlar ve 3G vardır. Selim altı yıl sonra döndüğünde yeni binaları, genişleyen yolları, 5G'yi ve kapanan dükkânları fark eder; bunu yolda ve sohbetlerde duyarız.
+
+**Selim'in kız kardeşi (6. maddeyle):** Selim'in bir kız kardeşi vardır ve Defne ile arası çok iyidir. Zeynep Karaca, Marenza hattında feribot kaptanı. Sesi önce kullanıcıya dinletilir.
+
+**Defne'nin abisi (6. maddeyle):** Defne'nin bir abisi vardır ve Selim'in en yakın arkadaşı gibidir. Mert, Sarnova'da köyleri dolaşan veteriner. Sesi önce kullanıcıya dinletilir.
+
+**Defne'nin kızlık soyadı (6. maddeyle):** Oyunda geçer. Aksoylu; evlenince Karaca, iş kartında Aksoylu Karaca. Babası Kemal, annesi Zehra, abisi Mert ve ablası Elif de bu aileden gelir.
+
+**Doğum yılları (6. maddeyle):** Selim 1991, Defne 1993. Mert 1989, Elif 1991, Zeynep 1992, Ozan 1994. Ozan böylece 2012'de sigorta dosyasını imzalayacak yaştadır. Zeynep 2018'de ikinci kaptandır, 2021'de kaptan olur. Selim ile Defne 2012 baharında tanışır, 2015'te cezaevinde sade bir nikâhla evlenir.
+
+**Selim'in arabası (1. maddeyle, küçük iş):** Evin önünde Selim'in kendi arabası durur, park yeri bellidir. İyi ama aşırı hızlı olmayan bir araba olacak. 2016 model, bakımlı, gece mavisi bir Doruk Ege; Defne, Zeynep ve Mert ikinci el almış, borcu bitmiştir. Çalınmaz, uzakta kalırsa eve getirtilir.
+
+**Selim'in evi (6. maddeyle):** Ev kira değildir. Ozan kendi birikimiyle satın alıp ağabeyine ve Defne'ye hediye etmiştir. Kiradan söz eden üç replik ve ses kayıtları değişir: `assets/story.mn` içinde Nermin ve Selim, `assets/defne.mn` içinde Defne.
 
 **Telva:** Prologdaki eski telefon gözaltında emanete alınır, tahliyede geri verilir ve evde mühürlü zarfta bulunur. Lodos 7'yi eve Ozan bırakmıştır. Telefoncu Telva'ya pil bulur; açılınca eski mesajlar, fotoğraflar ve yangını haber veren arama kaydı çıkar, bu kayıt Leyla'nın dosyasına girer. Onarmak isteğe bağlıdır, hikâyenin sonu değişmez.
 
